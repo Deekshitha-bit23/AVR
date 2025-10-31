@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +39,11 @@ import com.deeksha.avr.model.DetailedExpense
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.viewmodel.ReportsViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
+import com.deeksha.avr.viewmodel.ApproverProjectViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,12 +55,25 @@ fun DepartmentDetailScreen(
     onNavigateToReview: (String) -> Unit = {},
     onNavigateToDetail: (String) -> Unit = {},
     reportsViewModel: ReportsViewModel = hiltViewModel(),
-    projectViewModel: ProjectViewModel = hiltViewModel()
+    projectViewModel: ProjectViewModel = hiltViewModel(),
+    approverProjectViewModel: ApproverProjectViewModel = hiltViewModel()
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    var showMenu by remember { mutableStateOf(false) }
+    var showEditBudgetSheet by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showCannotDeleteDialog by remember { mutableStateOf(false) }
+    var newBudget by remember { mutableStateOf("") }
+    var isLoadingDelete by remember { mutableStateOf(false) }
     val reportData by reportsViewModel.reportData.collectAsState()
     val isLoading by reportsViewModel.isLoading.collectAsState()
     val projects by projectViewModel.projects.collectAsState()
     val currentProject = projects.find { it.id == projectId }
+    
+    // Load project data to get phases
+    LaunchedEffect(projectId) {
+        approverProjectViewModel.loadProjectBudgetSummary(projectId)
+    }
     
     // Filter expenses for this specific department
     val departmentExpenses = remember(reportData.detailedExpenses, departmentName) {
@@ -155,10 +175,375 @@ fun DepartmentDetailScreen(
                     )
                 }
             },
+            actions = {
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(
+                                color = Color(0xFFE3F2FD),
+                                shape = CircleShape
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More options",
+                            tint = Color(0xFF1976D2),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 8.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.background(
+                            color = Color.White,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    ) {
+                        // Edit Budget Item
+                        DropdownMenuItem(
+                            text = { 
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Edit Budget", 
+                                        color = Color.Black,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            onClick = {
+                                showMenu = false
+                                coroutineScope.launch {
+                                    // Calculate total budget across all phases for this department
+                                    val phases = approverProjectViewModel.getPhasesForProject(projectId)
+                                    val totalBudget = phases.sumOf { phase ->
+                                        phase.departments[departmentName] ?: 0.0
+                                    }
+                                    newBudget = if (totalBudget > 0) totalBudget.toString() else departmentBudget.toString()
+                                    showEditBudgetSheet = true
+                                }
+                            }
+                        )
+                        
+                        HorizontalDivider(
+                            color = Color(0xFFE5E5E5),
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        
+                        // Delete Department Item
+                        DropdownMenuItem(
+                            text = { 
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Delete Department", 
+                                        color = Color(0xFFD32F2F),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD32F2F),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            onClick = {
+                                showMenu = false
+                                coroutineScope.launch {
+                                    val canDelete = approverProjectViewModel.canDeleteDepartment(projectId, departmentName)
+                                    if (canDelete) {
+                                        showDeleteDialog = true
+                                    } else {
+                                        showCannotDeleteDialog = true
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.White
             )
         )
+        
+        // Edit Budget Bottom Sheet
+        if (showEditBudgetSheet) {
+            // State for current budget
+            var currentBudget by remember { mutableStateOf(departmentBudget) }
+            
+            // Calculate current budget when sheet opens
+            LaunchedEffect(showEditBudgetSheet) {
+                if (showEditBudgetSheet) {
+                    val phases = approverProjectViewModel.getPhasesForProject(projectId)
+                    val totalBudget = phases.sumOf { phase ->
+                        phase.departments[departmentName] ?: 0.0
+                    }
+                    currentBudget = if (totalBudget > 0) totalBudget else departmentBudget
+                }
+            }
+            
+            ModalBottomSheet(
+                onDismissRequest = { showEditBudgetSheet = false },
+                containerColor = Color.White,
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    // Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showEditBudgetSheet = false }) {
+                            Text(
+                                "Cancel", 
+                                color = Color(0xFF007AFF),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        Text(
+                            text = "Edit Budget",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                        TextButton(
+                            onClick = {
+                                val budgetValue = newBudget.toDoubleOrNull() ?: 0.0
+                                if (budgetValue >= 0) {
+                                    coroutineScope.launch {
+                                        val result = approverProjectViewModel.updateDepartmentBudgetInAllPhases(
+                                            projectId = projectId,
+                                            departmentName = departmentName,
+                                            newBudget = budgetValue
+                                        )
+                                        if (result.isSuccess) {
+                                            showEditBudgetSheet = false
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = newBudget.isNotBlank() && newBudget.toDoubleOrNull() != null
+                        ) {
+                            Text(
+                                "Save",
+                                color = if (newBudget.isNotBlank() && newBudget.toDoubleOrNull() != null) 
+                                    Color(0xFF007AFF) else Color(0xFFC7C7CC),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                    }
+                    
+                    Divider(
+                        color = Color(0xFFE5E5E5),
+                        thickness = 1.dp
+                    )
+                    
+                    // Content
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // "Edit budget for [Department Name]" label
+                        Text(
+                            text = "Edit budget for $departmentName",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Black
+                        )
+                        
+                        // "BUDGET DETAILS" label
+                        Text(
+                            text = "BUDGET DETAILS",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFF9E9E9E),
+                            letterSpacing = 0.5.sp
+                        )
+                        
+                        // Budget Input Field
+                        OutlinedTextField(
+                            value = newBudget,
+                            onValueChange = { 
+                                // Only allow numbers and decimal point
+                                if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d*$"))) {
+                                    newBudget = it
+                                }
+                            },
+                            label = { Text("Budget") },
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            prefix = { 
+                                Text(
+                                    FormatUtils.formatCurrency(newBudget.toDoubleOrNull() ?: 0.0),
+                                    color = Color.Gray,
+                                    fontSize = 16.sp
+                                )
+                            },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF007AFF),
+                                unfocusedBorderColor = Color(0xFFC7C7CC),
+                                focusedLabelColor = Color(0xFF007AFF),
+                                unfocusedLabelColor = Color(0xFF9E9E9E)
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        
+                        // Helper Text
+                        Text(
+                            text = "Current budget: ${FormatUtils.formatCurrency(currentBudget)}",
+                            fontSize = 12.sp,
+                            color = Color(0xFF9E9E9E),
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+        
+        // Delete Confirmation Dialog
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("Delete Department") },
+                text = { Text("Are you sure you want to delete this department? This will remove it from all phases.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            isLoadingDelete = true
+                            approverProjectViewModel.deleteDepartment(
+                                projectId = projectId,
+                                departmentName = departmentName,
+                                onSuccess = {
+                                    isLoadingDelete = false
+                                    showDeleteDialog = false
+                                    onNavigateBack()
+                                },
+                                onError = {
+                                    isLoadingDelete = false
+                                    showDeleteDialog = false
+                                }
+                            )
+                        },
+                        enabled = !isLoadingDelete
+                    ) {
+                        Text("Delete", color = Color(0xFFD32F2F))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) {
+                        Text("Cancel", color = Color(0xFF007AFF))
+                    }
+                }
+            )
+        }
+        
+        // Cannot Delete Dialog (from reference image)
+        if (showCannotDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showCannotDeleteDialog = false },
+                title = { 
+                    Text(
+                        "Cannot Delete Department",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = Color.Black
+                    ) 
+                },
+                text = { 
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            "There should be at least one department in each phase. Please add a new department before deleting this one.",
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = Color.Black
+                        )
+                        
+                        // Buttons - Only "Add Department" and "Cancel" as per reference
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    showCannotDeleteDialog = false
+                                    // Navigate to add department - for now just close
+                                    // You can add navigation here if needed
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = Color(0xFF007AFF)
+                                )
+                            ) {
+                                Text(
+                                    "Add Department", 
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                            TextButton(
+                                onClick = { showCannotDeleteDialog = false },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = Color(0xFF007AFF)
+                                )
+                            ) {
+                                Text(
+                                    "Cancel", 
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {},
+                shape = RoundedCornerShape(16.dp),
+                containerColor = Color.White
+            )
+        }
         
         if (isLoading) {
             Box(

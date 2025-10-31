@@ -45,15 +45,28 @@ import java.util.*
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Add
 
+// Draft model for building phases in the UI before saving
+data class PhaseDraft(
+    var phaseName: String = "",
+    var start: Date? = null,
+    var end: Date? = null,
+    var departments: MutableList<DepartmentBudget> = mutableListOf(),
+    var categories: MutableList<String> = mutableListOf()
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewProjectScreen(
     onNavigateBack: () -> Unit,
     onProjectCreated: () -> Unit,
+    onNavigateToReview: (String, String, String, String, String, List<PhaseDraft>, User?, List<User>) -> Unit = { _, _, _, _, _, _, _, _ -> },
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     var projectName by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var client by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("INR") }
     var startDate by remember { mutableStateOf<Date?>(null) }
     var endDate by remember { mutableStateOf<Date?>(null) }
     var showStartDatePicker by remember { mutableStateOf(false) }
@@ -142,8 +155,9 @@ fun NewProjectScreen(
     val successMessage by viewModel.successMessage.collectAsState()
     val availableApprovers by viewModel.availableApprovers.collectAsState()
     val availableUsers by viewModel.availableUsers.collectAsState()
-    val departmentBudgets by viewModel.departmentBudgets.collectAsState()
-    val totalAllocated by viewModel.totalAllocated.collectAsState()
+    val phases = remember { mutableStateListOf(PhaseDraft()) }
+    var activePhaseIndexForStart by remember { mutableStateOf<Int?>(null) }
+    var activePhaseIndexForEnd by remember { mutableStateOf<Int?>(null) }
     
     // Debug logging for available data
     LaunchedEffect(availableUsers) {
@@ -290,10 +304,96 @@ fun NewProjectScreen(
                                 unfocusedBorderColor = Color(0xFFE0E0E0)
                             )
                         )
+
+                        // Client
+                        OutlinedTextField(
+                            value = client,
+                            onValueChange = { client = it },
+                            label = { Text("Client") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF007AFF),
+                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                            )
+                        )
+
+                        // Location
+                        OutlinedTextField(
+                            value = location,
+                            onValueChange = { location = it },
+                            label = { Text("Location") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF007AFF),
+                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                            )
+                        )
+
+                        // Currency Picker (INR only for now)
+                        var currencyExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(
+                            expanded = currencyExpanded,
+                            onExpandedChange = { currencyExpanded = it }
+                        ) {
+                            OutlinedTextField(
+                                value = currency,
+                                onValueChange = { },
+                                readOnly = true,
+                                label = { Text("Currency") },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.KeyboardArrowDown,
+                                        contentDescription = "Select Currency",
+                                        tint = Color(0xFF007AFF)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF007AFF),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                )
+                            )
+                            ExposedDropdownMenu(
+                                expanded = currencyExpanded,
+                                onDismissRequest = { currencyExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("INR - Indian Rupee") },
+                                    onClick = {
+                                        currency = "INR"
+                                        currencyExpanded = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
                 
-                // TIMELINE Section - iOS White Card
+                // PHASES - List with add button
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "PHASES",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF8E8E93)
+                    )
+                    IconButton(onClick = { phases.add(PhaseDraft()) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Add Phase", tint = Color(0xFF007AFF))
+                    }
+                }
+
+                phases.forEachIndexed { index, phaseDraft ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
@@ -318,68 +418,175 @@ fun NewProjectScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "TIMELINE",
+                                text = "PHASE ${index + 1}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF8E8E93)
                             )
+                            Spacer(modifier = Modifier.weight(1f))
+                            if (phases.size > 1) {
+                                IconButton(onClick = { phases.removeAt(index) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Remove Phase", tint = Color(0xFFD32F2F))
+                                }
+                            }
                         }
-                
-                // Start Date
-                OutlinedTextField(
-                    value = startDate?.let { dateFormatter.format(it) } ?: "",
-                    onValueChange = { },
-                    readOnly = true,
-                    label = { Text("Start Date *") },
-                    trailingIcon = {
-                        Icon(
-                            Icons.Default.DateRange,
-                            contentDescription = "Select Date",
-                                    tint = Color(0xFF007AFF),
-                            modifier = Modifier.clickable { showStartDatePicker = true }
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showStartDatePicker = true },
+
+                        // Phase Name
+                        OutlinedTextField(
+                            value = phaseDraft.phaseName,
+                            onValueChange = { newText ->
+                                phases[index] = phases[index].copy(phaseName = newText)
+                            },
+                            label = { Text("Phase Name") },
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color(0xFF007AFF),
                                 unfocusedBorderColor = Color(0xFFE0E0E0)
                             )
-                )
-                
-                // End Date
-                OutlinedTextField(
-                    value = endDate?.let { dateFormatter.format(it) } ?: "",
-                    onValueChange = { },
-                    readOnly = true,
-                    label = { Text("End Date (Optional)") },
-                    trailingIcon = {
-                        Icon(
-                            Icons.Default.DateRange,
-                            contentDescription = "Select Date",
-                                    tint = Color(0xFF007AFF),
-                            modifier = Modifier.clickable { showEndDatePicker = true }
                         )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showEndDatePicker = true },
+
+                        // Phase Start Date
+                        OutlinedTextField(
+                            value = phaseDraft.start?.let { dateFormatter.format(it) } ?: "",
+                            onValueChange = { },
+                            readOnly = true,
+                            label = { Text("Start Date *") },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Default.DateRange,
+                                    contentDescription = "Select Date",
+                                    tint = Color(0xFF007AFF),
+                                    modifier = Modifier.clickable { activePhaseIndexForStart = index; showStartDatePicker = true }
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { activePhaseIndexForStart = index; showStartDatePicker = true },
                             shape = RoundedCornerShape(8.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color(0xFF007AFF),
                                 unfocusedBorderColor = Color(0xFFE0E0E0)
                             )
-                )
-                
-                Text(
-                    text = "Start date is mandatory. End date is optional.",
-                    fontSize = 12.sp,
-                            color = Color(0xFF8E8E93),
-                            modifier = Modifier.padding(top = 4.dp)
                         )
+
+                        // Phase End Date
+                        OutlinedTextField(
+                            value = phaseDraft.end?.let { dateFormatter.format(it) } ?: "",
+                            onValueChange = { },
+                            readOnly = true,
+                            label = { Text("End Date (Optional)") },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Default.DateRange,
+                                    contentDescription = "Select Date",
+                                    tint = Color(0xFF007AFF),
+                                    modifier = Modifier.clickable { activePhaseIndexForEnd = index; showEndDatePicker = true }
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { activePhaseIndexForEnd = index; showEndDatePicker = true },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF007AFF),
+                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                            )
+                        )
+
+                        // Inline error if end date is before start date
+                        if (phaseDraft.end != null && phaseDraft.start != null && phaseDraft.end!!.time < phaseDraft.start!!.time) {
+                            Text(
+                                text = "End Planned date must be on or after Start Planned date",
+                                color = Color(0xFFD32F2F),
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        // Departments for this phase
+                        var deptName by remember(index) { mutableStateOf("") }
+                        var deptAmt by remember(index) { mutableStateOf("") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = deptName,
+                                onValueChange = { deptName = it },
+                                label = { Text("DEPARTMENT") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF007AFF),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                ),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = deptAmt,
+                                onValueChange = { deptAmt = it },
+                                label = { Text("BUDGET") },
+                                placeholder = { Text("0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                prefix = { Text("₹") },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF007AFF),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                )
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                // Default to 0 if nothing is provided or if empty
+                                val amt = if (deptAmt.isBlank()) {
+                                    0.0
+                                } else {
+                                    deptAmt.toDoubleOrNull() ?: 0.0
+                                }
+                                if (deptName.isNotEmpty() && amt >= 0) {
+                                    val newList = phases[index].departments.toMutableList()
+                                    newList.add(DepartmentBudget(deptName, amt))
+                                    phases[index] = phases[index].copy(departments = newList)
+                                    deptName = ""
+                                    deptAmt = ""
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007AFF), contentColor = Color.White),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Add Department")
+                        }
+
+                        // Department list
+                        if (phaseDraft.departments.isNotEmpty()) {
+                            phaseDraft.departments.forEach { dept ->
+                                DepartmentBudgetItem(
+                                    department = dept,
+                                    onRemove = {
+                                        // Prevent removing the last department from a phase
+                                        if (phases[index].departments.size == 1) {
+                                            Toast.makeText(
+                                                context,
+                                                "Cannot remove the last department. Each phase must have at least one department.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            val newList = phases[index].departments.toMutableList()
+                                            newList.removeIf { it.departmentName == dept.departmentName }
+                                            phases[index] = phases[index].copy(departments = newList)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
+                }
                 }
                 
                 // TEAM ASSIGNMENT Section - iOS White Card
@@ -828,226 +1035,46 @@ fun NewProjectScreen(
                     }
                 }
                 
-                // DEPARTMENTS Section - iOS White Card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.padding(bottom = 16.dp)
-                ) {
-                    Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // Section Header
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = null,
-                                tint = Color(0xFF007AFF),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "DEPARTMENTS",
-                                fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8E8E93)
-                            )
-                        }
-                        
-                        // Department Budget Entry
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Department input field
-                            OutlinedTextField(
-                                value = departmentName,
-                                onValueChange = { departmentName = it },
-                                label = { Text("DEPARTMENT") },
-                                placeholder = { Text("e.g., Marketing") },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF007AFF),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0)
-                                ),
-                                singleLine = true
-                            )
-                            
-                            // Budget display field (read-only)
-                            OutlinedTextField(
-                                value = departmentBudgetAmount,
-                                onValueChange = { departmentBudgetAmount = it },
-                                label = { Text("BUDGET") },
-                                placeholder = { Text("₹0") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                prefix = { Text("₹") },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF007AFF),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0)
-                                )
-                            )
-                        }
-                        
-                        // Add Department Button
-                        Button(
-                            onClick = {
-                                if (departmentName.isNotEmpty() && departmentBudgetAmount.isNotEmpty()) {
-                                    val budget = departmentBudgetAmount.toDoubleOrNull() ?: 0.0
-                                    if (budget > 0) {
-                                        viewModel.addDepartmentBudget(departmentName, budget)
-                                        departmentName = ""
-                                        departmentBudgetAmount = ""
-                                    } else {
-                                        Toast.makeText(context, "Please enter a valid budget amount", Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    Toast.makeText(context, "Please enter both department name and budget", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF007AFF),
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Add Department",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        
-                        // Department Budget List
-                        if (departmentBudgets.isNotEmpty()) {
-                            departmentBudgets.forEach { dept ->
-                                DepartmentBudgetItem(
-                                    department = dept,
-                                    onRemove = { viewModel.removeDepartmentBudget(dept.departmentName) }
-                                )
-                            }
-                        }
-                        
-                        // Total Budget Display
-                        val totalBudgetValue = totalAllocated
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFFE8F5E9), RoundedCornerShape(8.dp))
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.AttachMoney,
-                                    contentDescription = null,
-                                    tint = Color(0xFF34A853),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Total Budget:",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.Black
-                                )
-                            }
-                            Text(
-                                text = "₹${String.format("%.2f", totalBudgetValue)}",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
-                            )
-                        }
-                    }
-                }
+                // Removed old shared departments section; departments are now managed per phase
                 
                 // Categories section removed as per user request
                 
-                // Create Project Button - iOS Style
+                // Review Button - iOS Style
                 Button(
                     onClick = {
-                        try {
-                            if (isFormValid(projectName, startDate, selectedApprover, selectedTeamMembers, departmentBudgets)) {
-                                android.util.Log.d("NewProjectScreen", "🚀 Creating project with:")
-                                android.util.Log.d("NewProjectScreen", "  📋 Name: $projectName")
-                                android.util.Log.d("NewProjectScreen", "  📅 Start Date: $startDate")
-                                android.util.Log.d("NewProjectScreen", "  👤 Manager: ${selectedApprover?.name} (${selectedApprover?.uid})")
-                                android.util.Log.d("NewProjectScreen", "  👥 Team Members: ${selectedTeamMembers.size}")
-                                android.util.Log.d("NewProjectScreen", "  💰 Budget: $totalAllocated")
-                                
-                                viewModel.createProject(
-                                    projectName = projectName,
-                                    description = description,
-                                    startDate = Timestamp(startDate!!),
-                                    endDate = endDate?.let { Timestamp(it) },
-                                    totalBudget = totalAllocated,
-                                    managerId = selectedApprover!!.phone,
-                                    teamMemberIds = selectedTeamMembers.map { it.phone },
-                                    departmentBudgets = departmentBudgets,
-                                    categories = projectCategories
-                                )
-                            } else {
-                                val validationError = getFormValidationError(projectName, startDate, selectedApprover, selectedTeamMembers, departmentBudgets)
-                                Toast.makeText(context, validationError, Toast.LENGTH_LONG).show()
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.e("NewProjectScreen", "❌ Error creating project: ${e.message}", e)
-                            Toast.makeText(context, "Error creating project: ${e.message}", Toast.LENGTH_LONG).show()
+                        // Navigate to Review screen instead of creating directly
+                        if (isFormValidForPhases(projectName, selectedApprover, selectedTeamMembers, phases)) {
+                            onNavigateToReview(
+                                projectName,
+                                description,
+                                client,
+                                location,
+                                currency,
+                                phases,
+                                selectedApprover,
+                                selectedTeamMembers
+                            )
+                        } else {
+                            val validationError = getPhaseFormValidationError(projectName, selectedApprover, selectedTeamMembers, phases)
+                            Toast.makeText(context, validationError, Toast.LENGTH_LONG).show()
                         }
                     },
-                    enabled = !isLoading && isFormValid(projectName, startDate, selectedApprover, selectedTeamMembers, departmentBudgets),
+                    enabled = !isLoading && isFormValidForPhases(projectName, selectedApprover, selectedTeamMembers, phases),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),  // iOS button height
+                        .height(56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF007AFF),  // iOS blue
-                        disabledContainerColor = Color(0xFF8E8E93)  // iOS gray when disabled
+                        containerColor = Color(0xFF007AFF),
+                        disabledContainerColor = Color(0xFF8E8E93)
                     ),
-                    shape = RoundedCornerShape(12.dp)  // iOS rounded corners
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Create Project",
-                                fontSize = 17.sp,  // iOS button text size
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White
-                        )
-                        }
-                    }
+                    Text(
+                        text = "Review",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
                 }
                 
                 // Error Message
@@ -1080,11 +1107,13 @@ fun NewProjectScreen(
         }
     }
     
-    // Start Date Picker
+    // Start Date Picker (per-phase)
     if (showStartDatePicker) {
         DatePickerDialog(
             onDateSelected = { selectedDate ->
-                startDate = selectedDate
+                activePhaseIndexForStart?.let { idx ->
+                    phases[idx] = phases[idx].copy(start = selectedDate)
+                }
                 showStartDatePicker = false
             },
             onDismiss = { showStartDatePicker = false },
@@ -1093,11 +1122,18 @@ fun NewProjectScreen(
         )
     }
     
-    // End Date Picker
+    // End Date Picker (per-phase)
     if (showEndDatePicker) {
         DatePickerDialog(
             onDateSelected = { selectedDate ->
-                endDate = selectedDate
+                activePhaseIndexForEnd?.let { idx ->
+                    val start = phases[idx].start
+                    if (start != null && selectedDate.time < start.time) {
+                        Toast.makeText(context, "End Planned date must be on or after Start Planned date", Toast.LENGTH_SHORT).show()
+                    } else {
+                        phases[idx] = phases[idx].copy(end = selectedDate)
+                    }
+                }
                 showEndDatePicker = false
             },
             onDismiss = { showEndDatePicker = false },
@@ -1632,33 +1668,55 @@ fun BudgetSummaryCard(
     }
 }
 
-fun isFormValid(
+fun isFormValidForPhases(
     projectName: String,
-    startDate: Date?,
     selectedApprover: User?,
     selectedTeamMembers: List<User>,
-    departmentBudgets: List<DepartmentBudget>
+    phases: List<PhaseDraft>
 ): Boolean {
-    return projectName.isNotEmpty() &&
-            startDate != null &&
-            selectedApprover != null &&
-            selectedTeamMembers.isNotEmpty() &&
-            departmentBudgets.isNotEmpty()
+    if (projectName.isEmpty()) return false
+    if (selectedApprover == null) return false
+    if (selectedTeamMembers.isEmpty()) return false
+    if (phases.isEmpty()) return false
+    // validate phase dates (start required; end optional but must be >= start)
+    phases.forEach { p ->
+        val start = p.start ?: return false
+        val end = p.end
+        if (end != null && end.time < start.time) return false
+        // Each phase must have at least one department
+        if (p.departments.isEmpty()) return false
+    }
+    return true
 }
 
-fun getFormValidationError(
+fun getPhaseFormValidationError(
     projectName: String,
-    startDate: Date?,
     selectedApprover: User?,
     selectedTeamMembers: List<User>,
-    departmentBudgets: List<DepartmentBudget>
+    phases: List<PhaseDraft>
 ): String {
-    return when {
-        projectName.isEmpty() -> "Project name is required"
-        startDate == null -> "Start date is required"
-        selectedApprover == null -> "Please select a project manager (approver)"
-        selectedTeamMembers.isEmpty() -> "Please select at least one team member"
-        departmentBudgets.isEmpty() -> "Please add at least one department with budget"
-        else -> "Please fill in all required fields"
+    if (projectName.isEmpty()) return "Project name is required"
+    if (selectedApprover == null) return "Please select a project manager (approver)"
+    if (selectedTeamMembers.isEmpty()) return "Please select at least one team member"
+    if (phases.isEmpty()) return "Please add at least one phase"
+    // Ensure every phase has start, and if end is present then start <= end
+    phases.forEachIndexed { idx, p ->
+        val phaseNumber = idx + 1
+        if (p.start == null) {
+            return "Phase $phaseNumber requires a Start Planned date"
+        }
+        if (p.end != null) {
+            // allow same-day, so only error if end before start
+            val startMillis = p.start!!.time
+            val endMillis = p.end!!.time
+            if (endMillis < startMillis) {
+                return "Phase $phaseNumber: End Planned date must be on or after Start Planned date"
+            }
+        }
+        // Each phase must have at least one department
+        if (p.departments.isEmpty()) {
+            return "Phase $phaseNumber must have at least one department"
+        }
     }
-} 
+    return ""
+}

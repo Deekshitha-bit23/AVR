@@ -17,6 +17,7 @@ import javax.inject.Inject
 import com.deeksha.avr.model.CategoryBudget
 import com.deeksha.avr.model.DepartmentBudgetBreakdown
 import com.deeksha.avr.model.ProjectBudgetSummary
+import com.deeksha.avr.model.PhaseBreakdown
 
 @HiltViewModel
 class ApproverProjectViewModel @Inject constructor(
@@ -32,6 +33,8 @@ class ApproverProjectViewModel @Inject constructor(
     
     private val _projectBudgetSummary = MutableStateFlow(ProjectBudgetSummary())
     val projectBudgetSummary: StateFlow<ProjectBudgetSummary> = _projectBudgetSummary.asStateFlow()
+    private val _phaseBreakdowns = MutableStateFlow<List<PhaseBreakdown>>(emptyList())
+    val phaseBreakdowns: StateFlow<List<PhaseBreakdown>> = _phaseBreakdowns.asStateFlow()
     
     private val _projectExpenses = MutableStateFlow<List<Expense>>(emptyList())
     val projectExpenses: StateFlow<List<Expense>> = _projectExpenses.asStateFlow()
@@ -89,6 +92,31 @@ class ApproverProjectViewModel @Inject constructor(
             }
         }
     }
+
+    fun addDepartmentToPhase(
+        projectId: String,
+        phaseId: String,
+        departmentName: String,
+        budget: Double
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = projectRepository.addDepartmentToPhase(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    departmentName = departmentName,
+                    budget = budget
+                )
+                if (result.isSuccess) {
+                    loadProjectBudgetSummary(projectId)
+                } else {
+                    Log.e("ApproverProjectVM", "Failed to add department to phase: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error adding department to phase: ${e.message}")
+            }
+        }
+    }
     
     fun selectProject(project: Project) {
         Log.d("ApproverProjectVM", "🎯 Project selected: ${project.name} (ID: ${project.id})")
@@ -129,6 +157,9 @@ class ApproverProjectViewModel @Inject constructor(
                 
                 Log.d("ApproverProjectVM", "📊 Loading expenses for project: ${project.name}")
                 
+                // Load phases for phase-wise budgets
+                val phases = projectRepository.getPhasesForProject(projectId)
+
                 // Load project expenses
                 expenseRepository.getProjectExpenses(projectId).collect { expenses ->
                     Log.d("ApproverProjectVM", "✅ Loaded ${expenses.size} expenses")
@@ -147,8 +178,33 @@ class ApproverProjectViewModel @Inject constructor(
                     val categoryBreakdown = calculateCategoryBreakdown(expenses, totalBudget)
                     Log.d("ApproverProjectVM", "📈 Category breakdown: ${categoryBreakdown.size} categories")
                     
-                    // Calculate department breakdown using explicit project department budgets
-                    val departmentBreakdown = calculateDepartmentBreakdown(expenses, project)
+                    // Build phase-wise breakdowns if phases exist; else use project-level department budgets
+                    val phaseBreakdowns = if (phases.isNotEmpty()) {
+                        phases.map { phase ->
+                            val breakdown = calculateDepartmentBreakdownFromMap(expenses, phase.departments)
+                            PhaseBreakdown(
+                                phaseId = phase.id,
+                                phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
+                                startDate = phase.startDate,
+                                endDate = phase.endDate,
+                                departments = breakdown,
+                                isActive = phase.isActive
+                            )
+                        }
+                    } else emptyList()
+
+                    val departmentBreakdown = if (phaseBreakdowns.isNotEmpty()) {
+                        // aggregate across phases
+                        val merged: MutableMap<String, Double> = mutableMapOf()
+                        phaseBreakdowns.forEach { pb ->
+                            pb.departments.forEach { d ->
+                                merged[d.department] = (merged[d.department] ?: 0.0) + d.budgetAllocated
+                            }
+                        }
+                        calculateDepartmentBreakdownFromMap(expenses, merged)
+                    } else {
+                        calculateDepartmentBreakdown(expenses, project)
+                    }
                     Log.d("ApproverProjectVM", "🏢 Department breakdown: ${departmentBreakdown.size} departments")
                     
                     // Get recent expenses (last 5)
@@ -175,6 +231,7 @@ class ApproverProjectViewModel @Inject constructor(
                     
                     Log.d("ApproverProjectVM", "✅ Budget summary created successfully")
                     _projectBudgetSummary.value = summary
+                    _phaseBreakdowns.value = phaseBreakdowns
                     _isLoading.value = false
                 }
             } catch (e: Exception) {
@@ -281,11 +338,117 @@ class ApproverProjectViewModel @Inject constructor(
         Log.d("ApproverProjectVM", "✅ Department breakdown computed: ${result.size} departments")
         return result
     }
+
+    private fun calculateDepartmentBreakdownFromMap(expenses: List<Expense>, departmentBudgets: Map<String, Double>): List<DepartmentBudgetBreakdown> {
+        val approvedExpenses = expenses.filter { it.status.name == "APPROVED" }
+        val spendByDepartment: Map<String, Double> = approvedExpenses
+            .groupBy { it.department.trim() }
+            .filter { it.key.isNotEmpty() }
+            .mapValues { entry -> entry.value.sumOf { it.amount } }
+
+        val breakdown = departmentBudgets.entries.map { (department, allocatedBudget) ->
+            val spent = spendByDepartment[department] ?: 0.0
+            val remaining = maxOf(0.0, allocatedBudget - spent)
+            val usedPercentage = if (allocatedBudget > 0) (spent / allocatedBudget) * 100 else 0.0
+            DepartmentBudgetBreakdown(
+                department = department,
+                budgetAllocated = allocatedBudget,
+                spent = spent,
+                remaining = remaining,
+                percentage = usedPercentage
+            )
+        }
+
+        // include departments with spend but no budget
+        val extras = spendByDepartment.keys
+            .filter { it.isNotEmpty() && !departmentBudgets.containsKey(it) }
+            .map { department ->
+                val spent = spendByDepartment[department] ?: 0.0
+                DepartmentBudgetBreakdown(
+                    department = department,
+                    budgetAllocated = 0.0,
+                    spent = spent,
+                    remaining = 0.0,
+                    percentage = 0.0
+                )
+            }
+
+        return (breakdown + extras).sortedByDescending { it.spent }
+    }
     
     fun refreshProjectData() {
         _selectedProject.value?.let { project ->
             Log.d("ApproverProjectVM", "🔄 Manually refreshing project data for: ${project.name}")
             loadProjectBudgetSummary(project.id)
+        }
+    }
+    
+    suspend fun canDeleteDepartment(projectId: String, departmentName: String): Boolean {
+        return projectRepository.canDeleteDepartment(projectId, departmentName)
+    }
+    
+    fun deleteDepartment(projectId: String, departmentName: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val result = projectRepository.deleteDepartmentFromAllPhases(projectId, departmentName)
+                if (result.isSuccess) {
+                    // Refresh project data
+                    loadProjectBudgetSummary(projectId)
+                    onSuccess()
+                } else {
+                    onError(result.exceptionOrNull()?.message ?: "Failed to delete department")
+                }
+            } catch (e: Exception) {
+                onError(e.message ?: "Error deleting department")
+            }
+        }
+    }
+    
+    suspend fun updateDepartmentBudget(projectId: String, phaseId: String, departmentName: String, newBudget: Double): Result<Unit> {
+        return try {
+            val result = projectRepository.updateDepartmentBudgetInPhase(projectId, phaseId, departmentName, newBudget)
+            if (result.isSuccess) {
+                loadProjectBudgetSummary(projectId)
+            }
+            result
+        } catch (e: Exception) {
+            Log.e("ApproverProjectVM", "Error updating department budget: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    suspend fun updateDepartmentBudgetInAllPhases(projectId: String, departmentName: String, newBudget: Double): Result<Unit> {
+        return try {
+            val phases = projectRepository.getPhasesForProject(projectId)
+            val results = phases.mapNotNull { phase ->
+                if (phase.departments.containsKey(departmentName)) {
+                    projectRepository.updateDepartmentBudgetInPhase(projectId, phase.id, departmentName, newBudget)
+                } else null
+            }
+            
+            if (results.isNotEmpty() && results.all { it.isSuccess }) {
+                loadProjectBudgetSummary(projectId)
+                Result.success(Unit)
+            } else {
+                val firstFailure = results.firstOrNull { it.isFailure }
+                Result.failure(firstFailure?.exceptionOrNull() ?: Exception("Failed to update budget"))
+            }
+        } catch (e: Exception) {
+            Log.e("ApproverProjectVM", "Error updating department budget in all phases: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    suspend fun getPhasesForProject(projectId: String) = projectRepository.getPhasesForProject(projectId)
+
+    fun updatePhaseActive(projectId: String, phaseId: String, isActive: Boolean) {
+        viewModelScope.launch {
+            val result = projectRepository.updatePhaseActive(projectId, phaseId, isActive)
+            if (result.isSuccess) {
+                loadProjectBudgetSummary(projectId)
+            } else {
+                Log.e("ApproverProjectVM", "Failed to update phase active: ${result.exceptionOrNull()?.message}")
+            }
         }
     }
 } 

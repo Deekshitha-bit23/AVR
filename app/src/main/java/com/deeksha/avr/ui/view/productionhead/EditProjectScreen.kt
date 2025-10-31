@@ -57,6 +57,9 @@ fun EditProjectScreen(
     // Form state
     var projectName by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var client by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("INR") }
     var selectedManagerId by remember { mutableStateOf("") }
     var selectedTeamMembers by remember { mutableStateOf(setOf<String>()) }
     var startDate by remember { mutableStateOf<Date?>(null) }
@@ -85,6 +88,9 @@ fun EditProjectScreen(
         editingProject?.let { project ->
             projectName = project.name
             description = project.description
+            client = project.client
+            location = project.location
+            currency = project.currency.ifEmpty { "INR" }
             selectedManagerId = project.managerId
             selectedTeamMembers = project.teamMembers.toSet()
             
@@ -190,6 +196,75 @@ fun EditProjectScreen(
                             unfocusedBorderColor = Color.Gray
                         )
                     )
+                }
+
+                // Client
+                item {
+                    OutlinedTextField(
+                        value = client,
+                        onValueChange = { client = it },
+                        label = { Text("Client") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF4285F4),
+                            unfocusedBorderColor = Color.Gray
+                        )
+                    )
+                }
+
+                // Location
+                item {
+                    OutlinedTextField(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = { Text("Location") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF4285F4),
+                            unfocusedBorderColor = Color.Gray
+                        )
+                    )
+                }
+
+                // Currency Picker (INR only)
+                item {
+                    var currencyExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(
+                        expanded = currencyExpanded,
+                        onExpandedChange = { currencyExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = currency,
+                            onValueChange = { },
+                            readOnly = true,
+                            label = { Text("Currency") },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select Currency"
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF4285F4),
+                                unfocusedBorderColor = Color.Gray
+                            )
+                        )
+                        ExposedDropdownMenu(
+                            expanded = currencyExpanded,
+                            onDismissRequest = { currencyExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("INR - Indian Rupee") },
+                                onClick = {
+                                    currency = "INR"
+                                    currencyExpanded = false
+                                }
+                            )
+                        }
+                    }
                 }
                 
                 // Start Date
@@ -673,6 +748,9 @@ fun EditProjectScreen(
                                     projectId = projectId,
                                     projectName = projectName,
                                     description = description,
+                                client = client,
+                                location = location,
+                                currency = currency,
                                     startDate = startTimestamp,
                                     endDate = endTimestamp,
                                     totalBudget = totalBudget,

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -71,6 +73,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DrawerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.ui.text.input.KeyboardType
+import com.deeksha.avr.model.PhaseBreakdown
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -368,22 +376,144 @@ fun ApproverProjectDashboardScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(16.dp)
                         ) {
-                            // Project Overview Section
+                            // Department Budgets Section
+                            val phaseBreakdowns by approverProjectViewModel.phaseBreakdowns.collectAsState()
+                            
+                            // Project Overview Section - show only ongoing phases here
                             ProjectOverviewSection(
                                 projectBudgetSummary = projectBudgetSummary,
                                 temporaryApproverUser = temporaryApproverUser,
                                 isLoadingTemporaryApprover = isLoadingTemporaryApprover,
-                                currentTemporaryApprover = currentTemporaryApprover
+                                currentTemporaryApprover = currentTemporaryApprover,
+                                phaseBreakdowns = phaseBreakdowns
                             )
                             
                             Spacer(modifier = Modifier.height(24.dp))
-                            
-                            // Department Budgets Section
-                            DepartmentBudgetsSection(
-                                departmentBreakdown = projectBudgetSummary.departmentBreakdown,
-                                onNavigateToDepartmentDetail = onNavigateToDepartmentDetail,
-                                projectId = projectId
-                            )
+                            if (phaseBreakdowns.isNotEmpty()) {
+                                // Filter ongoing phases: today within [start, end] (end can be null)
+                                val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                val today = java.util.Calendar.getInstance().time
+                                val ongoing = phaseBreakdowns.filter { pb ->
+                                    try {
+                                        val start = pb.startDate?.let { sdf.parse(it) }
+                                        val end = pb.endDate?.let { sdf.parse(it) }
+                                        val startsOk = start == null || !today.before(start)
+                                        val endsOk = end == null || !today.after(end)
+                                        startsOk && endsOk
+                                    } catch (_: Exception) { true }
+                                }
+
+                                ongoing.forEachIndexed { idx, pb ->
+                                    PhaseBudgetsSection(
+                                        title = pb.phaseTitle.ifEmpty { "Phase ${idx + 1}" },
+                                        departments = pb.departments,
+                                        onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
+                                        onAddDepartment = { deptName, amount ->
+                                            // Delegate to ViewModel to update Firestore
+                                            approverProjectViewModel.addDepartmentToPhase(
+                                                projectId = projectId,
+                                                phaseId = pb.phaseId,
+                                                departmentName = deptName,
+                                                budget = amount
+                                            )
+                                        },
+                                        startDate = pb.startDate,
+                                        endDate = pb.endDate,
+                                        isOngoing = true,
+                                        phaseId = pb.phaseId,
+                                        isActive = pb.isActive,
+                                        onToggleActive = { active ->
+                                            approverProjectViewModel.updatePhaseActive(projectId, pb.phaseId, active)
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                }
+                                // View All Phases button
+                                var showAllPhases by remember { mutableStateOf(false) }
+                                Button(
+                                    onClick = { showAllPhases = true },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFE3F2FD),
+                                        contentColor = Color(0xFF1976D2)
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                                ) { 
+                                    Text(
+                                        "View All Phases",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Normal
+                                    ) 
+                                }
+
+                                if (showAllPhases) {
+                                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                                    ModalBottomSheet(
+                                        onDismissRequest = { showAllPhases = false },
+                                        containerColor = Color(0xFFF5F5F7),
+                                        sheetState = sheetState
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .fillMaxHeight()
+                                                .padding(16.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = "All Phases",
+                                                fontSize = 28.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF111111)
+                                            )
+                                            phaseBreakdowns.forEachIndexed { idx2, pbAll ->
+                                                // Check if this phase is ongoing
+                                                val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                val today = java.util.Calendar.getInstance().time
+                                                val isPhaseOngoing = try {
+                                                    val start = pbAll.startDate?.let { sdf.parse(it) }
+                                                    val end = pbAll.endDate?.let { sdf.parse(it) }
+                                                    val startsOk = start == null || !today.before(start)
+                                                    val endsOk = end == null || !today.after(end)
+                                                    startsOk && endsOk
+                                                } catch (_: Exception) { false }
+                                                
+                                                PhaseBudgetsSection(
+                                                    title = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
+                                                    departments = pbAll.departments,
+                                                    onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
+                                                    onAddDepartment = { deptName, amount ->
+                                                        approverProjectViewModel.addDepartmentToPhase(
+                                                            projectId = projectId,
+                                                            phaseId = pbAll.phaseId,
+                                                            departmentName = deptName,
+                                                            budget = amount
+                                                        )
+                                                    },
+                                                    showAddButton = false,
+                                                    startDate = pbAll.startDate,
+                                                    endDate = pbAll.endDate,
+                                                    isOngoing = isPhaseOngoing,
+                                                    phaseId = pbAll.phaseId,
+                                                    isActive = pbAll.isActive,
+                                                    onToggleActive = { active ->
+                                                        approverProjectViewModel.updatePhaseActive(projectId, pbAll.phaseId, active)
+                                                    }
+                                                )
+                                            }
+                                            Spacer(Modifier.height(16.dp))
+                                        }
+                                    }
+                                }
+                            } else {
+                                DepartmentBudgetsSection(
+                                    departmentBreakdown = projectBudgetSummary.departmentBreakdown,
+                                    onNavigateToDepartmentDetail = onNavigateToDepartmentDetail,
+                                    projectId = projectId
+                                )
+                            }
                             
                             Spacer(modifier = Modifier.height(24.dp))
                             
@@ -846,7 +976,8 @@ private fun ProjectOverviewSection(
     projectBudgetSummary: ProjectBudgetSummary,
     temporaryApproverUser: User?,
     isLoadingTemporaryApprover: Boolean,
-    currentTemporaryApprover: TemporaryApprover?
+    currentTemporaryApprover: TemporaryApprover?,
+    phaseBreakdowns: List<PhaseBreakdown> = emptyList()
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -898,13 +1029,17 @@ private fun ProjectOverviewSection(
         } else {
             // Show ACTIVE status card when no temp approver assigned
             Card(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(110.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                shape = RoundedCornerShape(12.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp)
                 ) {
                     // Green circle indicator
                     Box(
@@ -1047,7 +1182,7 @@ modifier = Modifier.fillMaxSize(),
             )
         }
         
-        // Departments Card - Dynamic count (only departments with allocated budgets)
+        // Phases Card - Dynamic count (showing number of phases)
         Card(
             modifier = Modifier
                 .weight(1f)
@@ -1065,16 +1200,16 @@ modifier = Modifier.fillMaxSize(),
                 // Icon at the top
                 Icon(
                     imageVector = Icons.Default.Folder,
-                    contentDescription = "Departments",
+                    contentDescription = "Phases",
                     tint = Color(0xFF9C27B0),
                     modifier = Modifier.size(24.dp)
                 )
                 
                 // Bottom section - Number and Label
                 Column {
-                    // Number
+                    // Number - showing phases count
                     Text(
-                        text = projectBudgetSummary.departmentBreakdown.count { it.budgetAllocated > 0 }.toString(),
+                        text = phaseBreakdowns.size.toString(),
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
@@ -1086,7 +1221,7 @@ modifier = Modifier.fillMaxSize(),
                     
                     // Label
                     Text(
-                        text = "Departments",
+                        text = "Phases",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Normal,
                         color = Color.Gray,
@@ -1296,6 +1431,297 @@ private fun DepartmentBudgetsSection(
                     color = Color.Gray,
                     textAlign = TextAlign.Center
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhaseBudgetsSection(
+    title: String,
+    departments: List<DepartmentBudgetBreakdown>,
+    onNavigateToDepartmentDetail: (String) -> Unit,
+    onAddDepartment: (String, Double) -> Unit,
+    showAddButton: Boolean = true,
+    verticalList: Boolean = false,
+    startDate: String? = null,
+    endDate: String? = null,
+    isOngoing: Boolean = false,
+    phaseId: String,
+    isActive: Boolean = true,
+    onToggleActive: (Boolean) -> Unit = {}
+) {
+    var showAddDeptSheet by remember { mutableStateOf(false) }
+    var newDeptName by remember { mutableStateOf("") }
+    var newDeptBudget by remember { mutableStateOf("") }
+
+    // Phase title row
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black
+            )
+            
+            // Date display below phase title
+            if (startDate != null || endDate != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DateRange,
+                        contentDescription = null,
+                        tint = Color(0xFF8E8E93),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = when {
+                            // For ongoing phases: prioritize end date, otherwise show start date
+                            isOngoing -> {
+                                when {
+                                    endDate != null -> "Until: $endDate"
+                                    startDate != null -> "Since: $startDate"
+                                    else -> ""
+                                }
+                            }
+                            // For non-ongoing phases: show both dates if available, otherwise show what's available
+                            else -> {
+                                when {
+                                    startDate != null && endDate != null -> "Since: $startDate - Until: $endDate"
+                                    endDate != null -> "Until: $endDate"
+                                    startDate != null -> "Since: $startDate"
+                                    else -> ""
+                                }
+                            }
+                        },
+                        fontSize = 14.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                }
+            }
+        }
+        
+        // In Progress badge, toggle and plus icon (only for ongoing phases)
+        if (isOngoing) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF81C784)),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Text(
+                        text = "In Progress",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                Switch(
+                    checked = activeState,
+                    onCheckedChange = { newVal ->
+                        activeState = newVal
+                        onToggleActive(newVal)
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = Color(0xFF007AFF),
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = Color(0xFFBDBDBD)
+                    )
+                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Color(0xFF007AFF), CircleShape)
+                        .clickable { showAddDeptSheet = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Department",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        } else if (showAddButton) {
+            IconButton(onClick = { showAddDeptSheet = true }) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Department",
+                    tint = Color(0xFF007AFF)
+                )
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    if (departments.isNotEmpty()) {
+        // Always show departments horizontally (side-by-side)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(departments) { department ->
+                DepartmentBudgetCard(
+                    department = department,
+                    onClick = { onNavigateToDepartmentDetail(department.department) }
+                )
+            }
+        }
+    } else {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "No department budgets allocated",
+                    fontSize = 16.sp,
+                    color = Color.Gray,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+
+    if (showAddDeptSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAddDeptSheet = false },
+            containerColor = Color.White,
+        ) {
+            val isSaveEnabled = newDeptName.isNotBlank()
+            
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(0.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                // Header with Cancel, Title, and Save
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { showAddDeptSheet = false }) {
+                        Text("Cancel", color = Color(0xFF007AFF))
+                    }
+                    Text(
+                        text = "Add Department",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    TextButton(
+                        onClick = {
+                            if (isSaveEnabled) {
+                                val amount = newDeptBudget.toDoubleOrNull() ?: 0.0
+                                onAddDepartment(newDeptName.trim(), amount)
+                                newDeptName = ""
+                                newDeptBudget = ""
+                                showAddDeptSheet = false
+                            }
+                        },
+                        enabled = isSaveEnabled
+                    ) {
+                        Text(
+                            "Save",
+                            color = if (isSaveEnabled) Color(0xFF007AFF) else Color(0xFFC7C7CC)
+                        )
+                    }
+                }
+                
+                Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
+                
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Light grey field with project name
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF2F2F7)),
+                        shape = RoundedCornerShape(8.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Text(
+                            text = "Add a department to $title",
+                            modifier = Modifier.padding(16.dp),
+                            fontSize = 16.sp,
+                            color = Color(0xFF000000)
+                        )
+                    }
+                    
+                    // DEPARTMENT DETAILS label
+                    Text(
+                        text = "DEPARTMENT DETAILS",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color(0xFF8E8E93),
+                        letterSpacing = 0.5.sp
+                    )
+                    
+                    // Department name field
+                    OutlinedTextField(
+                        value = newDeptName,
+                        onValueChange = { newDeptName = it },
+                        label = { Text("Department name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF007AFF),
+                            unfocusedBorderColor = Color(0xFFC7C7CC)
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    
+                    // Budget field
+                    OutlinedTextField(
+                        value = newDeptBudget,
+                        onValueChange = { newDeptBudget = it },
+                        label = { Text("Budget (₹)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF007AFF),
+                            unfocusedBorderColor = Color(0xFFC7C7CC)
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    
+                    // Helper text
+                    Text(
+                        text = "Budget is optional and can be 0",
+                        fontSize = 13.sp,
+                        color = Color(0xFF8E8E93),
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

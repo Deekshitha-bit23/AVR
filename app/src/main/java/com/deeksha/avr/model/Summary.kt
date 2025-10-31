@@ -71,6 +71,16 @@ data class ProjectBudgetSummary(
     val approvedExpensesCount: Int = 0
 )
 
+// Phase-wise department breakdown to support phase sections in dashboards
+data class PhaseBreakdown(
+    val phaseId: String,
+    val phaseTitle: String,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val departments: List<DepartmentBudgetBreakdown>,
+    val isActive: Boolean = true
+)
+
 // Approval summary for approvers
 data class ApprovalSummary(
     val totalPendingCount: Int = 0,

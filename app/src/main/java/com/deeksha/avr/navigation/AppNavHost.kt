@@ -63,6 +63,7 @@ import com.deeksha.avr.ui.view.user.UserExpenseChatScreen
 import com.deeksha.avr.ui.view.productionhead.ProductionHeadProjectSelectionScreen
 import com.deeksha.avr.ui.view.productionhead.CreateUserScreen
 import com.deeksha.avr.ui.view.productionhead.NewProjectScreen
+import com.deeksha.avr.ui.view.productionhead.ReviewProjectScreen
 import com.deeksha.avr.ui.view.productionhead.EditProjectScreen
 import com.deeksha.avr.ui.view.productionhead.ProductionHeadMainScreen
 import com.deeksha.avr.ui.view.productionhead.ViewAllUsersScreen
@@ -74,6 +75,7 @@ import com.deeksha.avr.ui.view.productionhead.ProductionHeadReports
 import com.deeksha.avr.ui.view.productionhead.ProductionHeadAnalytics
 import com.deeksha.avr.ui.view.productionhead.ProductionHeadOverallReports
 import com.deeksha.avr.ui.view.productionhead.ProductionHeadCategoryDetail
+import com.deeksha.avr.viewmodel.ProductionHeadViewModel
 import com.deeksha.avr.ui.view.productionhead.DelegationScreen
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
@@ -1401,9 +1403,38 @@ fun AppNavHost(
         }
         
         composable(Screen.NewProject.route) {
+            // This ViewModel instance will be the source of truth for review data.
+            val viewModel: ProductionHeadViewModel = hiltViewModel()
             NewProjectScreen(
                 onNavigateBack = { navController.popBackStack() },
-                onProjectCreated = { navController.popBackStack() }
+                onProjectCreated = { navController.popBackStack() },
+                onNavigateToReview = { projectName, description, client, location, currency, phases, approver, teamMembers ->
+                    // Store data temporarily in ViewModel and navigate
+                    viewModel.setReviewData(projectName, description, client, location, currency, phases, approver, teamMembers)
+                    navController.navigate(Screen.ReviewProject.route)
+                },
+                viewModel = viewModel
+            )
+        }
+        
+        composable(Screen.ReviewProject.route) {
+            // Scope to the NewProject destination so we share the SAME ViewModel instance
+            val parentEntry = remember(navController) { navController.getBackStackEntry(Screen.NewProject.route) }
+            val viewModel: ProductionHeadViewModel = hiltViewModel(parentEntry)
+            val reviewData by viewModel.reviewData.collectAsState()
+            
+            ReviewProjectScreen(
+                projectName = reviewData.projectName,
+                description = reviewData.description,
+                client = reviewData.client,
+                location = reviewData.location,
+                currency = reviewData.currency,
+                phases = reviewData.phases,
+                selectedApprover = reviewData.approver,
+                selectedTeamMembers = reviewData.teamMembers,
+                onNavigateBack = { navController.popBackStack() },
+                onProjectCreated = { navController.popBackStack() },
+                viewModel = viewModel
             )
         }
         
