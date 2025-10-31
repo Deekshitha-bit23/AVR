@@ -405,6 +405,22 @@ class ProjectRepository @Inject constructor(
                 )
             ).await()
 
+            // Update project total budget - sum of all department budgets across all active phases
+            val projectRef = firestore.collection("Project1").document(projectId)
+            val allPhases = getPhasesForProject(projectId)
+            val newTotalBudget = allPhases
+                .filter { it.isActive }
+                .sumOf { phase ->
+                    phase.departments.values.sum()
+                }
+            
+            projectRef.update(
+                mapOf(
+                    "totalBudget" to newTotalBudget,
+                    "budget" to newTotalBudget
+                )
+            ).await()
+
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error adding department to phase: ${e.message}", e)
@@ -450,6 +466,22 @@ class ProjectRepository @Inject constructor(
                 )
             ).await()
 
+            // Update project total budget - sum of all department budgets across all active phases
+            val projectRef = firestore.collection("Project1").document(projectId)
+            val allPhases = getPhasesForProject(projectId)
+            val newTotalBudget = allPhases
+                .filter { it.isActive }
+                .sumOf { phase ->
+                    phase.departments.values.sum()
+                }
+            
+            projectRef.update(
+                mapOf(
+                    "totalBudget" to newTotalBudget,
+                    "budget" to newTotalBudget
+                )
+            ).await()
+
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error updating department budget: ${e.message}", e)
@@ -487,6 +519,22 @@ class ProjectRepository @Inject constructor(
                 mapOf(
                     "departments" to updated,
                     "updatedAt" to com.google.firebase.Timestamp.now()
+                )
+            ).await()
+
+            // Update project total budget - sum of all department budgets across all active phases
+            val projectRef = firestore.collection("Project1").document(projectId)
+            val allPhases = getPhasesForProject(projectId)
+            val newTotalBudget = allPhases
+                .filter { it.isActive }
+                .sumOf { phase ->
+                    phase.departments.values.sum()
+                }
+            
+            projectRef.update(
+                mapOf(
+                    "totalBudget" to newTotalBudget,
+                    "budget" to newTotalBudget
                 )
             ).await()
 

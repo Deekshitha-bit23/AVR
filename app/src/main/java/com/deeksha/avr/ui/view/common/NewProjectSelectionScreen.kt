@@ -400,6 +400,7 @@ fun NewProjectSelectionScreen(
                             subtitle = "Logout from your account",
                             onClick = {
                                 showMenu = false
+                                authViewModel.logout()
                                 onLogout()
                             },
                             titleColor = Color.Red,

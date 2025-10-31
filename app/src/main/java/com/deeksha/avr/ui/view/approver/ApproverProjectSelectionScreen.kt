@@ -240,7 +240,7 @@ fun ApproverProjectSelectionScreen(
                             icon = Icons.Default.ExitToApp,
                             iconColor = Color.White,
                             iconBackgroundColor = Color.Red,
-                            title = "Sign Out",
+                            title = "Sign Outs",
                             subtitle = "Logout from your account",
                             onClick = {
                                 showMenu = false

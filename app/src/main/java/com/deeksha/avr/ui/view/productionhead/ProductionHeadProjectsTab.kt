@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.viewmodel.AuthViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
@@ -35,7 +36,7 @@ fun ProductionHeadProjectsTab(
     onNavigateToNewProject: () -> Unit,
     onNavigateToEditProject: (String) -> Unit,
     onLogout: () -> Unit,
-    projectViewModel: ProjectViewModel = hiltViewModel()
+    projectViewModel: ProjectViewModel = hiltViewModel() ,
 ) {
     val projects by projectViewModel.projects.collectAsState()
     val isLoading by projectViewModel.isLoading.collectAsState()
@@ -510,7 +511,8 @@ private fun String.capitalize(): String {
 @Composable
 private fun MenuBottomSheet(
     onDismiss: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    AuthViewModel: AuthViewModel = hiltViewModel()
 ) {
     Column(
         modifier = Modifier
@@ -581,7 +583,11 @@ private fun MenuBottomSheet(
             subtitle = "Logout from your account",
             titleColor = Color.Red,
             subtitleColor = Color.Red,
-            onClick = onLogout,
+            onClick = {
+//                showMenu = false
+                AuthViewModel.logout()
+                onLogout()
+            }, //AuthViewModel
             containerColor = Color(0xFFFFEBEE)
         )
         

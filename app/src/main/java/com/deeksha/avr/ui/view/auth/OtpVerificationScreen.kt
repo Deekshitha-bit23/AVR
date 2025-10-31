@@ -141,7 +141,7 @@ fun OtpVerificationScreen(
     ) {
         // Top App Bar
         TopAppBar(
-            title = { Text("Verify OTP") },
+            title = { Text("Verify OTP2") },
             navigationIcon = {
                 IconButton(onClick = {
                     authViewModel.clearPhoneAuthState()
@@ -284,7 +284,7 @@ fun OtpVerificationScreen(
                     )
                 } else {
                     Text(
-                        text = "Verify OTP",
+                        text = "Verify OTP1",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )

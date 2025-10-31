@@ -157,41 +157,52 @@ class ApproverProjectViewModel @Inject constructor(
                 
                 Log.d("ApproverProjectVM", "📊 Loading expenses for project: ${project.name}")
                 
-                // Load phases for phase-wise budgets
-                val phases = projectRepository.getPhasesForProject(projectId)
+                    // Load phases for phase-wise budgets
+                    val phases = projectRepository.getPhasesForProject(projectId)
 
-                // Load project expenses
-                expenseRepository.getProjectExpenses(projectId).collect { expenses ->
-                    Log.d("ApproverProjectVM", "✅ Loaded ${expenses.size} expenses")
-                    _projectExpenses.value = expenses
-                    
-                    // Calculate budget summary
-                    val totalBudget = project.budget
-                    val approvedExpenses = expenses.filter { it.status.name == "APPROVED" }
-                    val totalSpent = approvedExpenses.sumOf { it.amount }
-                    val totalRemaining = totalBudget - totalSpent
-                    val spentPercentage = if (totalBudget > 0) (totalSpent / totalBudget) * 100 else 0.0
-                    
-                    Log.d("ApproverProjectVM", "💰 Budget: $totalBudget, Spent: $totalSpent, Remaining: $totalRemaining")
-                    
-                    // Calculate category breakdown
-                    val categoryBreakdown = calculateCategoryBreakdown(expenses, totalBudget)
-                    Log.d("ApproverProjectVM", "📈 Category breakdown: ${categoryBreakdown.size} categories")
-                    
-                    // Build phase-wise breakdowns if phases exist; else use project-level department budgets
-                    val phaseBreakdowns = if (phases.isNotEmpty()) {
-                        phases.map { phase ->
-                            val breakdown = calculateDepartmentBreakdownFromMap(expenses, phase.departments)
-                            PhaseBreakdown(
-                                phaseId = phase.id,
-                                phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
-                                startDate = phase.startDate,
-                                endDate = phase.endDate,
-                                departments = breakdown,
-                                isActive = phase.isActive
-                            )
+                    // Load project expenses
+                    expenseRepository.getProjectExpenses(projectId).collect { expenses ->
+                        Log.d("ApproverProjectVM", "✅ Loaded ${expenses.size} expenses")
+                        _projectExpenses.value = expenses
+                        
+                        // Calculate total budget from all active phases' departments (sum of all department budgets)
+                        val totalBudget = if (phases.isNotEmpty()) {
+                            // Sum all department budgets across all active phases only
+                            phases
+                                .filter { it.isActive } // Only count active phases
+                                .sumOf { phase ->
+                                    phase.departments.values.sum()
+                                }
+                        } else {
+                            // Fallback to project.budget if no phases
+                            project.budget
                         }
-                    } else emptyList()
+                        
+                        val approvedExpenses = expenses.filter { it.status.name == "APPROVED" }
+                        val totalSpent = approvedExpenses.sumOf { it.amount }
+                        val totalRemaining = totalBudget - totalSpent
+                        val spentPercentage = if (totalBudget > 0) (totalSpent / totalBudget) * 100 else 0.0
+                        
+                        Log.d("ApproverProjectVM", "💰 Budget: $totalBudget, Spent: $totalSpent, Remaining: $totalRemaining")
+                        
+                        // Calculate category breakdown
+                        val categoryBreakdown = calculateCategoryBreakdown(expenses, totalBudget)
+                        Log.d("ApproverProjectVM", "📈 Category breakdown: ${categoryBreakdown.size} categories")
+                        
+                        // Build phase-wise breakdowns if phases exist; else use project-level department budgets
+                        val phaseBreakdowns = if (phases.isNotEmpty()) {
+                            phases.map { phase ->
+                                val breakdown = calculateDepartmentBreakdownFromMap(expenses, phase.departments)
+                                PhaseBreakdown(
+                                    phaseId = phase.id,
+                                    phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
+                                    startDate = phase.startDate,
+                                    endDate = phase.endDate,
+                                    departments = breakdown,
+                                    isActive = phase.isActive
+                                )
+                            }
+                        } else emptyList()
 
                     val departmentBreakdown = if (phaseBreakdowns.isNotEmpty()) {
                         // aggregate across phases
