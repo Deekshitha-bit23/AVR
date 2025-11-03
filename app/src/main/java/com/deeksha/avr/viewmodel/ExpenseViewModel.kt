@@ -50,6 +50,9 @@ class ExpenseViewModel @Inject constructor(
     private val _selectedProject = MutableStateFlow<Project?>(null)
     val selectedProject: StateFlow<Project?> = _selectedProject.asStateFlow()
 
+    private val _phases = MutableStateFlow<List<com.deeksha.avr.model.Phase>>(emptyList())
+    val phases: StateFlow<List<com.deeksha.avr.model.Phase>> = _phases.asStateFlow()
+
     // Additional properties for TrackSubmissionsScreen compatibility
     private val _statusCounts = MutableStateFlow(StatusCounts())
     val statusCounts: StateFlow<StatusCounts> = _statusCounts.asStateFlow()
@@ -85,11 +88,23 @@ class ExpenseViewModel @Inject constructor(
             return projectCategories
         }
 
-    // Get departments dynamically from selected project
+    // Get departments dynamically from selected project and phase
     val departments: List<String>
         get() {
+            val formData = _formData.value
+            val selectedPhaseId = formData.phaseId
+            
+            // If phase is selected, get departments from that phase
+            if (selectedPhaseId.isNotEmpty()) {
+                val phase = _phases.value.find { it.id == selectedPhaseId }
+                val depts = phase?.departments?.keys?.toList() ?: emptyList()
+                Log.d("ExpenseViewModel", "🔍 Getting departments from phase ${phase?.phaseName}: $depts")
+                return depts
+            }
+            
+            // Otherwise, get from project (fallback for backward compatibility)
             val depts = _selectedProject.value?.departmentBudgets?.keys?.toList() ?: emptyList()
-            Log.d("ExpenseViewModel", "🔍 Getting departments: $depts from project: ${_selectedProject.value?.name}")
+            Log.d("ExpenseViewModel", "🔍 Getting departments from project: ${_selectedProject.value?.name}: $depts")
             return depts
         }
 
@@ -140,6 +155,18 @@ class ExpenseViewModel @Inject constructor(
     fun setSelectedProject(project: Project) {
         _selectedProject.value = project
         Log.d("ExpenseViewModel", "✅ Set selected project: ${project.name} with departments: ${project.departmentBudgets.keys}")
+        
+        // Load phases for this project
+        viewModelScope.launch {
+            try {
+                val phases = projectRepository.getPhasesForProject(project.id)
+                _phases.value = phases
+                Log.d("ExpenseViewModel", "✅ Loaded ${phases.size} phases for project: ${project.name}")
+            } catch (e: Exception) {
+                Log.e("ExpenseViewModel", "❌ Error loading phases: ${e.message}")
+                _phases.value = emptyList()
+            }
+        }
     }
 
     fun loadProjectExpenses(projectId: String) {
@@ -181,6 +208,16 @@ class ExpenseViewModel @Inject constructor(
         _formData.value = when (field) {
             "date" -> currentData.copy(date = value)
             "amount" -> currentData.copy(amount = value)
+            "phaseId" -> {
+                // When phase changes, clear department selection and update phase name
+                val phase = _phases.value.find { it.id == value }
+                currentData.copy(
+                    phaseId = value,
+                    phaseName = phase?.phaseName ?: "",
+                    department = "" // Clear department when phase changes
+                )
+            }
+            "phaseName" -> currentData.copy(phaseName = value)
             "department" -> currentData.copy(department = value)
             "category" -> currentData.copy(category = value)
             "description" -> currentData.copy(description = value)
@@ -221,6 +258,92 @@ class ExpenseViewModel @Inject constructor(
                     return@launch
                 }
                 
+                // Validate phase selection
+                if (formData.phaseId.isEmpty()) {
+                    _error.value = "Please select a phase"
+                    _isSubmitting.value = false
+                    return@launch
+                }
+                
+                // Validate that selected phase is active (enabled)
+                val selectedPhase = _phases.value.find { it.id == formData.phaseId }
+                if (selectedPhase == null) {
+                    _error.value = "Selected phase not found"
+                    _isSubmitting.value = false
+                    return@launch
+                }
+                
+                // Get project to check status
+                val project = _selectedProject.value
+                if (project != null) {
+                    val projectStatus = project.status.uppercase()
+                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER")
+                    if (isProjectDisabled) {
+                        _error.value = "Cannot add expense: Project is disabled."
+                        _isSubmitting.value = false
+                        return@launch
+                    }
+                }
+                
+                // Check if phase is not active
+                if (!selectedPhase.isActive) {
+                    _error.value = "Cannot add expense: Selected phase is disabled. Please enable the phase first."
+                    _isSubmitting.value = false
+                    return@launch
+                }
+                
+                // Check phase dates
+                val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                val today = Calendar.getInstance()
+                today.set(Calendar.HOUR_OF_DAY, 0)
+                today.set(Calendar.MINUTE, 0)
+                today.set(Calendar.SECOND, 0)
+                today.set(Calendar.MILLISECOND, 0)
+                
+                // Check if end date has passed
+                if (!selectedPhase.endDate.isNullOrEmpty()) {
+                    try {
+                        val endDate = dateFormat.parse(selectedPhase.endDate)
+                        endDate?.let {
+                            val cal = Calendar.getInstance()
+                            cal.time = it
+                            cal.set(Calendar.HOUR_OF_DAY, 0)
+                            cal.set(Calendar.MINUTE, 0)
+                            cal.set(Calendar.SECOND, 0)
+                            cal.set(Calendar.MILLISECOND, 0)
+                            if (cal.before(today)) {
+                                _error.value = "Cannot add expense: Phase end date has passed."
+                                _isSubmitting.value = false
+                                return@launch
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // Invalid date format, skip date check
+                    }
+                }
+                
+                // Check if start date is in the future
+                if (!selectedPhase.startDate.isNullOrEmpty()) {
+                    try {
+                        val startDate = dateFormat.parse(selectedPhase.startDate)
+                        startDate?.let {
+                            val cal = Calendar.getInstance()
+                            cal.time = it
+                            cal.set(Calendar.HOUR_OF_DAY, 0)
+                            cal.set(Calendar.MINUTE, 0)
+                            cal.set(Calendar.SECOND, 0)
+                            cal.set(Calendar.MILLISECOND, 0)
+                            if (cal.after(today)) {
+                                _error.value = "Cannot add expense: Phase start date is in the future."
+                                _isSubmitting.value = false
+                                return@launch
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // Invalid date format, skip date check
+                    }
+                }
+                
                 if (formData.department.isEmpty()) {
                     _error.value = "Please select a department"
                     _isSubmitting.value = false
@@ -237,8 +360,7 @@ class ExpenseViewModel @Inject constructor(
                     return@launch
                 }
                 
-                // Parse date
-                val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                // Parse date (reuse dateFormat from above)
                 val parsedDate = try {
                     dateFormat.parse(formData.date)
                 } catch (e: Exception) {

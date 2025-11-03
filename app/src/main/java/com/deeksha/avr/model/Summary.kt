@@ -29,6 +29,8 @@ data class StatusCounts(
 data class ExpenseFormData(
     val date: String = "",
     val amount: String = "",
+    val phaseId: String = "",
+    val phaseName: String = "",
     val department: String = "",
     val category: String = "",
     val description: String = "",

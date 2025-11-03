@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,12 +94,79 @@ fun AddExpenseScreen(
     var showAttachmentDialog by remember { mutableStateOf(false) }
     var selectedAttachmentUri by remember { mutableStateOf<Uri?>(null) }
     var selectedAttachmentName by remember { mutableStateOf<String?>(null) }
+    var showPhaseDropdown by remember { mutableStateOf(false) }
     var showDepartmentDropdown by remember { mutableStateOf(false) }
     var showCategoryDropdown by remember { mutableStateOf(false) }
     var isOtherCategorySelected by remember { mutableStateOf(false) }
     var showBudgetExceededDialog by remember { mutableStateOf(false) }
     
+    // Get phases from viewmodel
+    val phases by expenseViewModel.phases.collectAsState()
+    
     val context = LocalContext.current
+    
+    // Helper function to check if phase is disabled
+    fun isPhaseDisabled(phase: com.deeksha.avr.model.Phase): Boolean {
+        // Check if project is disabled (INACTIVE, COMPLETED, HANDOVER)
+        val projectStatus = project.status.uppercase()
+        val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER")
+        
+        // Check if phase is not active
+        if (!phase.isActive) return true
+        
+        // Check phase dates
+        val dateFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+        val today = java.util.Calendar.getInstance()
+        today.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        today.set(java.util.Calendar.MINUTE, 0)
+        today.set(java.util.Calendar.SECOND, 0)
+        today.set(java.util.Calendar.MILLISECOND, 0)
+        
+        // Check if end date has passed
+        if (!phase.endDate.isNullOrEmpty()) {
+            try {
+                val endDate = dateFormat.parse(phase.endDate)
+                endDate?.let {
+                    val cal = java.util.Calendar.getInstance()
+                    cal.time = it
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    cal.set(java.util.Calendar.MINUTE, 0)
+                    cal.set(java.util.Calendar.SECOND, 0)
+                    cal.set(java.util.Calendar.MILLISECOND, 0)
+                    if (cal.before(today)) {
+                        return true // End date has passed
+                    }
+                }
+            } catch (e: Exception) {
+                // Invalid date format, skip date check
+            }
+        }
+        
+        // Check if start date is in the future
+        if (!phase.startDate.isNullOrEmpty()) {
+            try {
+                val startDate = dateFormat.parse(phase.startDate)
+                startDate?.let {
+                    val cal = java.util.Calendar.getInstance()
+                    cal.time = it
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    cal.set(java.util.Calendar.MINUTE, 0)
+                    cal.set(java.util.Calendar.SECOND, 0)
+                    cal.set(java.util.Calendar.MILLISECOND, 0)
+                    if (cal.after(today)) {
+                        return true // Start date is in the future
+                    }
+                }
+            } catch (e: Exception) {
+                // Invalid date format, skip date check
+            }
+        }
+        
+        return isProjectDisabled
+    }
+    
+    // Check if project is disabled
+    val isProjectDisabled = project.status.uppercase() in listOf("INACTIVE", "COMPLETED", "HANDOVER")
     
     // Predefined category options for USER role with an 'Other' option
     val predefinedCategories = remember {
@@ -398,23 +467,23 @@ fun AddExpenseScreen(
                             )
                         }
                         
-                        // Department Field
+                        // Phase Field
                         Column {
                             Text(
-                                text = "Department",
+                                text = "Phase",
                                 fontSize = 16.sp,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                             ExposedDropdownMenuBox(
-                                expanded = showDepartmentDropdown,
-                                onExpandedChange = { showDepartmentDropdown = !showDepartmentDropdown }
+                                expanded = showPhaseDropdown,
+                                onExpandedChange = { showPhaseDropdown = !showPhaseDropdown }
                             ) {
                                 OutlinedTextField(
-                                    value = formData.department,
+                                    value = formData.phaseName.ifEmpty { "" },
                                     onValueChange = { },
                                     readOnly = true,
-                                    placeholder = { Text("Labour", color = Color.Black) },
+                                    placeholder = { Text("Select Phase", color = Color(0xFF999999)) },
                                     trailingIcon = {
                                         Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
                                     },
@@ -431,7 +500,194 @@ fun AddExpenseScreen(
                                 )
                                 
                                 ExposedDropdownMenu(
-                                    expanded = showDepartmentDropdown,
+                                    expanded = showPhaseDropdown,
+                                    onDismissRequest = { showPhaseDropdown = false }
+                                ) {
+                                    if (phases.isEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("No phases available") },
+                                            onClick = { }
+                                        )
+                                    } else {
+                                        phases.forEach { phase ->
+                                            val isDisabled = isPhaseDisabled(phase)
+                                            val phaseDisplayName = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}"
+                                            
+                                            DropdownMenuItem(
+                                                text = { 
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .background(
+                                                                if (isDisabled) Color(0xFFF5F5F5) else Color.Transparent,
+                                                                RoundedCornerShape(4.dp)
+                                                            )
+                                                            .padding(vertical = 4.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Text(
+                                                                text = phaseDisplayName,
+                                                                color = if (isDisabled) Color(0xFF999999) else Color.Black,
+                                                                fontSize = 16.sp
+                                                            )
+                                                        }
+                                                        if (isDisabled) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Info,
+                                                                contentDescription = "Disabled",
+                                                                tint = Color(0xFF999999),
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                onClick = {
+                                                    if (!isDisabled) {
+                                                        expenseViewModel.updateFormField("phaseId", phase.id)
+                                                        showPhaseDropdown = false
+                                                    }
+                                                },
+                                                enabled = !isDisabled
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            // Show message if phase is disabled
+                            if (formData.phaseId.isNotEmpty()) {
+                                val selectedPhase = phases.find { it.id == formData.phaseId }
+                                if (selectedPhase != null && isPhaseDisabled(selectedPhase)) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    val reason = when {
+                                        !selectedPhase.isActive -> "This phase is disabled. Please enable it to add expenses."
+                                        selectedPhase.endDate?.let { endDate ->
+                                            try {
+                                                val dateFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                val parsedDate = dateFormat.parse(endDate)
+                                                parsedDate?.let {
+                                                    val cal = java.util.Calendar.getInstance()
+                                                    cal.time = it
+                                                    val today = java.util.Calendar.getInstance()
+                                                    today.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    today.set(java.util.Calendar.MINUTE, 0)
+                                                    today.set(java.util.Calendar.SECOND, 0)
+                                                    today.set(java.util.Calendar.MILLISECOND, 0)
+                                                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    cal.set(java.util.Calendar.MINUTE, 0)
+                                                    cal.set(java.util.Calendar.SECOND, 0)
+                                                    cal.set(java.util.Calendar.MILLISECOND, 0)
+                                                    cal.before(today)
+                                                }
+                                            } catch (e: Exception) {
+                                                false
+                                            }
+                                        } == true -> "This phase has ended. Cannot add expenses."
+                                        selectedPhase.startDate?.let { startDate ->
+                                            try {
+                                                val dateFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                val parsedDate = dateFormat.parse(startDate)
+                                                parsedDate?.let {
+                                                    val cal = java.util.Calendar.getInstance()
+                                                    cal.time = it
+                                                    val today = java.util.Calendar.getInstance()
+                                                    today.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    today.set(java.util.Calendar.MINUTE, 0)
+                                                    today.set(java.util.Calendar.SECOND, 0)
+                                                    today.set(java.util.Calendar.MILLISECOND, 0)
+                                                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    cal.set(java.util.Calendar.MINUTE, 0)
+                                                    cal.set(java.util.Calendar.SECOND, 0)
+                                                    cal.set(java.util.Calendar.MILLISECOND, 0)
+                                                    cal.after(today)
+                                                }
+                                            } catch (e: Exception) {
+                                                false
+                                            }
+                                        } == true -> "This phase has not started yet. Cannot add expenses."
+                                        isProjectDisabled -> "Project is disabled. Cannot add expenses."
+                                        else -> "This phase is disabled. Please enable it to add expenses."
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFF9800),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = reason,
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFFF9800)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // Department Field
+                        Column {
+                            Text(
+                                text = "Department",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            val isPhaseSelected = formData.phaseId.isNotEmpty()
+                            val selectedPhase = phases.find { it.id == formData.phaseId }
+                            val isPhaseEnabled = selectedPhase != null && !isPhaseDisabled(selectedPhase) && !isProjectDisabled
+                            
+                            ExposedDropdownMenuBox(
+                                expanded = showDepartmentDropdown,
+                                onExpandedChange = { 
+                                    if (isPhaseSelected && isPhaseEnabled) {
+                                        showDepartmentDropdown = !showDepartmentDropdown
+                                    }
+                                }
+                            ) {
+                                OutlinedTextField(
+                                    value = formData.department,
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    enabled = isPhaseSelected && isPhaseEnabled,
+                                    placeholder = { 
+                                        Text(
+                                            if (!isPhaseSelected) "Select Phase first" else "Select Department", 
+                                            color = if (isPhaseSelected && isPhaseEnabled) Color.Black else Color(0xFF999999)
+                                        ) 
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Default.ArrowDropDown, 
+                                            contentDescription = null, 
+                                            tint = if (isPhaseSelected && isPhaseEnabled) Color(0xFF999999) else Color(0xFFCCCCCC)
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF4285F4),
+                                        unfocusedBorderColor = if (isPhaseSelected && isPhaseEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                        focusedTextColor = Color.Black,
+                                        unfocusedTextColor = if (isPhaseSelected && isPhaseEnabled) Color.Black else Color(0xFF999999),
+                                        disabledBorderColor = Color(0xFFCCCCCC),
+                                        disabledTextColor = Color(0xFF999999)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                
+                                ExposedDropdownMenu(
+                                    expanded = showDepartmentDropdown && isPhaseSelected && isPhaseEnabled,
                                     onDismissRequest = { showDepartmentDropdown = false }
                                 ) {
                                     if (expenseViewModel.departments.isEmpty()) {
@@ -462,46 +718,69 @@ fun AddExpenseScreen(
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
+                            val categoryPhase = phases.find { it.id == formData.phaseId }
+                            val isCategoryEnabled = !isProjectDisabled && 
+                                categoryPhase != null && 
+                                !isPhaseDisabled(categoryPhase) &&
+                                formData.department.isNotEmpty()
+                            
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 ExposedDropdownMenuBox(
-                                    expanded = showCategoryDropdown,
-                                    onExpandedChange = { showCategoryDropdown = !showCategoryDropdown },
+                                    expanded = showCategoryDropdown && isCategoryEnabled,
+                                    onExpandedChange = { 
+                                        if (isCategoryEnabled) {
+                                            showCategoryDropdown = !showCategoryDropdown
+                                        }
+                                    },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     OutlinedTextField(
                                         value = formData.category,
                                         onValueChange = {
-                                            isOtherCategorySelected = false
-                                            expenseViewModel.updateFormField("category", it)
+                                            if (isCategoryEnabled) {
+                                                isOtherCategorySelected = false
+                                                expenseViewModel.updateFormField("category", it)
+                                            }
                                         },
+                                        enabled = isCategoryEnabled,
+                                        readOnly = !isCategoryEnabled,
                                         placeholder = { 
                                             Text(
-                                                "Enter category name",
+                                                if (isProjectDisabled) "Project is disabled" 
+                                                else if (categoryPhase != null && isPhaseDisabled(categoryPhase)) "Phase is disabled"
+                                                else if (formData.department.isEmpty()) "Select Department first"
+                                                else "Enter category name",
                                                 color = Color(0xFF999999)
                                             ) 
                                         },
                                         trailingIcon = {
-                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
+                                            if (isCategoryEnabled) {
+                                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
+                                            } else {
+                                                Icon(Icons.Default.Info, contentDescription = "Locked", tint = Color(0xFF999999), modifier = Modifier.size(18.dp))
+                                            }
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .menuAnchor(),
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedBorderColor = Color(0xFF4285F4),
-                                            unfocusedBorderColor = Color(0xFFE0E0E0),
+                                            unfocusedBorderColor = if (isCategoryEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
                                             focusedTextColor = Color.Black,
-                                            unfocusedTextColor = Color.Black
+                                            unfocusedTextColor = if (isCategoryEnabled) Color.Black else Color(0xFF999999),
+                                            disabledBorderColor = Color(0xFFCCCCCC),
+                                            disabledTextColor = Color(0xFF999999)
                                         ),
                                         shape = RoundedCornerShape(8.dp),
                                         singleLine = true
                                     )
                                     
                                     ExposedDropdownMenu(
-                                        expanded = showCategoryDropdown,
+                                        expanded = showCategoryDropdown && isCategoryEnabled,
                                         onDismissRequest = { showCategoryDropdown = false }
                                     ) {
                                         val availableCategories = predefinedCategories.filter {
@@ -536,18 +815,21 @@ fun AddExpenseScreen(
                                 // Plus button no longer needed when using predefined list; keeping space
                                 Spacer(modifier = Modifier.width(0.dp))
                             }
-                            if (isOtherCategorySelected) {
+                            if (isOtherCategorySelected && isCategoryEnabled) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 OutlinedTextField(
                                     value = formData.category,
                                     onValueChange = { expenseViewModel.updateFormField("category", it) },
                                     placeholder = { Text("Specify category", color = Color(0xFF999999)) },
                                     modifier = Modifier.fillMaxWidth(),
+                                    enabled = isCategoryEnabled,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = Color(0xFF4285F4),
                                         unfocusedBorderColor = Color(0xFFE0E0E0),
                                         focusedTextColor = Color.Black,
-                                        unfocusedTextColor = Color.Black
+                                        unfocusedTextColor = Color.Black,
+                                        disabledBorderColor = Color(0xFFCCCCCC),
+                                        disabledTextColor = Color(0xFF999999)
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     singleLine = true
@@ -740,13 +1022,25 @@ fun AddExpenseScreen(
                             )
                         }
                     },
-                    enabled = !isSubmitting && formData.amount.isNotEmpty() && formData.department.isNotEmpty() && formData.category.isNotEmpty(),
+                    enabled = !isSubmitting && 
+                        !isProjectDisabled &&
+                        formData.amount.isNotEmpty() && 
+                        formData.phaseId.isNotEmpty() && 
+                        formData.department.isNotEmpty() && 
+                        formData.category.isNotEmpty() &&
+                        phases.find { it.id == formData.phaseId }?.let { !isPhaseDisabled(it) } == true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
                         .padding(bottom = 16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSubmitting || (!formData.amount.isNotEmpty() || !formData.department.isNotEmpty() || !formData.category.isNotEmpty())) Color(0xFFCCCCCC) else Color(0xFF4285F4),
+                        containerColor = if (isSubmitting || 
+                            isProjectDisabled ||
+                            !formData.amount.isNotEmpty() || 
+                            !formData.phaseId.isNotEmpty() || 
+                            !formData.department.isNotEmpty() || 
+                            !formData.category.isNotEmpty() ||
+                            phases.find { it.id == formData.phaseId }?.let { isPhaseDisabled(it) } == true) Color(0xFFCCCCCC) else Color(0xFF4285F4),
                         disabledContainerColor = Color(0xFFCCCCCC)
                     ),
                     shape = RoundedCornerShape(12.dp)

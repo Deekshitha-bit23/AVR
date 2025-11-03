@@ -137,16 +137,24 @@ fun AppNavHost(
                 // Navigate directly by role (no Splash)
                 when (role) {
                     UserRole.USER -> navController.navigate(Screen.ProjectSelection.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                        restoreState = true
                     }
                     UserRole.APPROVER -> navController.navigate(Screen.ApproverProjectSelection.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                        restoreState = true
                     }
                     UserRole.ADMIN -> navController.navigate(Screen.AdminDashboard.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                        restoreState = true
                     }
                     UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                        restoreState = true
                     }
                 }
             }
@@ -188,16 +196,24 @@ fun AppNavHost(
                     // Directly navigate to the appropriate destination (no Splash)
                     when (role) {
                         UserRole.USER -> navController.navigate(Screen.ProjectSelection.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
+                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                         UserRole.APPROVER -> navController.navigate(Screen.ApproverProjectSelection.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
+                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                         UserRole.ADMIN -> navController.navigate(Screen.AdminDashboard.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
+                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                         UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
+                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
                 }
@@ -245,11 +261,28 @@ fun AppNavHost(
                     val currentUser = authState.user
                     if (currentUser != null && authState.isAuthenticated) {
                         android.util.Log.d("Navigation", "🎯 User data loaded. Routing to ${currentUser.role} flow")
-                        
-                        // Navigate to splash screen for all roles
-                        android.util.Log.d("Navigation", "🎯 Routing to Splash screen")
-                        navController.navigate(Screen.Splash.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
+                        // Navigate directly based on role (no Splash)
+                        when (currentUser.role) {
+                            UserRole.USER -> navController.navigate(Screen.ProjectSelection.route) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                            UserRole.APPROVER -> navController.navigate(Screen.ApproverProjectSelection.route) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                            UserRole.ADMIN -> navController.navigate(Screen.AdminDashboard.route) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                            UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     } else {
                         android.util.Log.w("Navigation", "⚠️ User data not loaded, navigation failed")
