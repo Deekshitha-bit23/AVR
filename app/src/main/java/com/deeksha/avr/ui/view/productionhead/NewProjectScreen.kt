@@ -155,9 +155,63 @@ fun NewProjectScreen(
     val successMessage by viewModel.successMessage.collectAsState()
     val availableApprovers by viewModel.availableApprovers.collectAsState()
     val availableUsers by viewModel.availableUsers.collectAsState()
+    val reviewData by viewModel.reviewData.collectAsState()
     val phases = remember { mutableStateListOf(PhaseDraft()) }
     var activePhaseIndexForStart by remember { mutableStateOf<Int?>(null) }
     var activePhaseIndexForEnd by remember { mutableStateOf<Int?>(null) }
+    
+    // Track which reviewData we've loaded to prevent re-loading the same data
+    var loadedReviewDataKey by remember { mutableStateOf<String?>(null) }
+    
+    // Load data from reviewData when available (e.g., when returning from Review screen via Edit button)
+    // This happens when user clicks "Edit" on Review screen and navigates back
+    LaunchedEffect(reviewData.projectName) {
+        // Create a unique key from reviewData to detect changes
+        val reviewDataKey = if (reviewData.projectName.isNotEmpty()) {
+            "${reviewData.projectName}_${reviewData.phases.size}_${reviewData.teamMembers.size}"
+        } else {
+            null
+        }
+        
+        // Load if we have reviewData and haven't loaded this specific data yet
+        if (reviewData.projectName.isNotEmpty() && loadedReviewDataKey != reviewDataKey) {
+            android.util.Log.d("NewProjectScreen", "Loading data from reviewData: ${reviewData.projectName}")
+            
+            // Populate all form fields from reviewData
+            projectName = reviewData.projectName
+            description = reviewData.description
+            client = reviewData.client
+            location = reviewData.location
+            currency = reviewData.currency.ifEmpty { "INR" }
+            selectedApprover = reviewData.approver
+            selectedTeamMembers = reviewData.teamMembers.toList()
+            
+            // Clear existing phases and populate from reviewData
+            phases.clear()
+            reviewData.phases.forEach { phase ->
+                phases.add(
+                    PhaseDraft(
+                        phaseName = phase.phaseName,
+                        start = phase.start,
+                        end = phase.end,
+                        departments = phase.departments.toMutableList(),
+                        categories = phase.categories.toMutableList()
+                    )
+                )
+            }
+            
+            // If no phases in reviewData, ensure at least one empty phase exists
+            if (phases.isEmpty()) {
+                phases.add(PhaseDraft())
+            }
+            
+            loadedReviewDataKey = reviewDataKey
+            android.util.Log.d("NewProjectScreen", "Successfully loaded reviewData. Phases: ${phases.size}, Approver: ${reviewData.approver?.name}, Team Members: ${reviewData.teamMembers.size}")
+        } else if (reviewData.projectName.isEmpty()) {
+            // Reset key when reviewData is cleared
+            loadedReviewDataKey = null
+        }
+    }
     
     // Debug logging for available data
     LaunchedEffect(availableUsers) {
@@ -177,6 +231,9 @@ fun NewProjectScreen(
     // Handle success
     LaunchedEffect(successMessage) {
         if (successMessage != null) {
+            // Clear review data after successful project creation
+            viewModel.setReviewData("", "", "", "", "", emptyList(), null, emptyList())
+            loadedReviewDataKey = null
             onProjectCreated()
             viewModel.clearSuccessMessage()
         }

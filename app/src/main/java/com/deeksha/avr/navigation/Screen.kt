@@ -5,6 +5,7 @@ sealed class Screen(val route: String) {
     object Login : Screen("login")
     object OtpVerification : Screen("otp_verification")
     object AccessRestricted : Screen("access_restricted")
+    object Splash : Screen("splash")
     
     // Common Screens
     object ProjectSelection : Screen("project_selection")

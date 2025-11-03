@@ -176,10 +176,46 @@ class ExpenseRepository @Inject constructor(
                 "receiptNumber" to expense.receiptNumber
             )
             
-            val docRef = firestore.collection("projects")
+            // Store expense in Project1 collection (primary location)
+            val docRef = firestore.collection("Project1")
                 .document(expense.projectId)
                 .collection("expenses")
                 .add(expenseData).await()
+            
+            // Also store in projects collection for backward compatibility
+            try {
+                firestore.collection("projects")
+                    .document(expense.projectId)
+                    .collection("expenses")
+                    .document(docRef.id)
+                    .set(expenseData)
+                    .await()
+            } catch (e: Exception) {
+                Log.w("ExpenseRepository", "⚠️ Failed to sync expense to projects collection: ${e.message}")
+            }
+            
+            // Check if this is the first expense and update project status from DRAFT to ACTIVE
+            try {
+                val expensesSnapshot = firestore.collection("Project1")
+                    .document(expense.projectId)
+                    .collection("expenses")
+                    .get()
+                    .await()
+                
+                // If this is the first expense, update project status
+                if (expensesSnapshot.documents.size == 1) {
+                    val projectRef = firestore.collection("Project1").document(expense.projectId)
+                    val projectDoc = projectRef.get().await()
+                    val currentStatus = projectDoc.getString("status") ?: "DRAFT"
+                    
+                    if (currentStatus == "DRAFT") {
+                        projectRef.update("status", "ACTIVE", "updatedAt", Timestamp.now()).await()
+                        Log.d("ExpenseRepository", "✅ Updated project ${expense.projectId} status from DRAFT to ACTIVE")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("ExpenseRepository", "⚠️ Failed to update project status: ${e.message}")
+            }
                 
             Log.d("ExpenseRepository", "✅ Successfully added expense with ID: ${docRef.id} to project: ${expense.projectId}")
             Result.success(docRef.id)

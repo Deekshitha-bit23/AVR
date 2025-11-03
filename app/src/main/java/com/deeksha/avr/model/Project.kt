@@ -14,7 +14,7 @@ data class Project(
     @PropertyName("spent") val spent: Double = 0.0,
     @PropertyName("startDate") val startDate: Timestamp? = null,
     @PropertyName("endDate") val endDate: Timestamp? = null,
-    @PropertyName("status") val status: String = "ACTIVE",
+    @PropertyName("status") val status: String = "DRAFT",
     @PropertyName("managerId") val managerId: String = "",
     @PropertyName("approverIds") val approverIds: List<String> = emptyList(),
     @PropertyName("productionHeadIds") val productionHeadIds: List<String> = emptyList(),

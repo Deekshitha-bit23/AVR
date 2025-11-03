@@ -58,6 +58,7 @@ import com.deeksha.avr.model.CategoryBudget
 import com.deeksha.avr.model.DepartmentBudgetBreakdown
 import com.deeksha.avr.model.ProjectBudgetSummary
 import com.deeksha.avr.model.User
+import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.model.TemporaryApprover
 import com.deeksha.avr.repository.AuthRepository
 import kotlinx.coroutines.launch
@@ -267,7 +268,7 @@ fun ApproverProjectDashboardScreen(
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "ACTIVE",
+                                text = projectBudgetSummary.project?.status ?: "ACTIVE",
                                 fontSize = 12.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center
@@ -298,14 +299,16 @@ fun ApproverProjectDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Edit project button only (notification icon removed)
-                        IconButton(onClick = { onNavigateToEditProject(projectId) }) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Project",
-                                tint = Color(0xFF4285F4),
-                                modifier = Modifier.size(20.dp)
-                            )
+                        // Edit project button only for Production Head role
+                        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                            IconButton(onClick = { onNavigateToEditProject(projectId) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit Project",
+                                    tint = Color(0xFF4285F4),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 },
@@ -424,7 +427,8 @@ fun ApproverProjectDashboardScreen(
                                         isActive = pb.isActive,
                                         onToggleActive = { active ->
                                             approverProjectViewModel.updatePhaseActive(projectId, pb.phaseId, active)
-                                        }
+                                        },
+                                        userRole = authState.user?.role
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
@@ -500,7 +504,8 @@ fun ApproverProjectDashboardScreen(
                                                     isActive = pbAll.isActive,
                                                     onToggleActive = { active ->
                                                         approverProjectViewModel.updatePhaseActive(projectId, pbAll.phaseId, active)
-                                                    }
+                                                    },
+                                                    userRole = authState.user?.role
                                                 )
                                             }
                                             Spacer(Modifier.height(16.dp))
@@ -1041,18 +1046,22 @@ private fun ProjectOverviewSection(
                         .fillMaxSize()
                         .padding(16.dp)
                 ) {
-                    // Green circle indicator
+                    // Status circle indicator (green for ACTIVE, orange for DRAFT)
+                    val isDraft = projectBudgetSummary.project?.status == "DRAFT"
                     Box(
                         modifier = Modifier
                             .size(12.dp)
-                            .background(Color(0xFF4CAF50), CircleShape)
+                            .background(
+                                if (isDraft) Color(0xFFFF9800) else Color(0xFF4CAF50),
+                                CircleShape
+                            )
                     )
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     
-                    // ACTIVE text - matching other cards' main value size
+                    // Status text - matching other cards' main value size
                     Text(
-                        text = "ACTIVE",
+                        text = projectBudgetSummary.project?.status ?: "ACTIVE",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -1450,7 +1459,8 @@ private fun PhaseBudgetsSection(
     isOngoing: Boolean = false,
     phaseId: String,
     isActive: Boolean = true,
-    onToggleActive: (Boolean) -> Unit = {}
+    onToggleActive: (Boolean) -> Unit = {},
+    userRole: UserRole? = null
 ) {
     var showAddDeptSheet by remember { mutableStateOf(false) }
     var newDeptName by remember { mutableStateOf("") }
@@ -1510,7 +1520,7 @@ private fun PhaseBudgetsSection(
             }
         }
         
-        // In Progress badge, toggle and plus icon (only for ongoing phases)
+        // In Progress badge, toggle and plus icon (only for ongoing phases and Production Head role)
         if (isOngoing) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1529,36 +1539,42 @@ private fun PhaseBudgetsSection(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
-                var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                Switch(
-                    checked = activeState,
-                    onCheckedChange = { newVal ->
-                        activeState = newVal
-                        onToggleActive(newVal)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFF007AFF),
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Color(0xFFBDBDBD)
-                    )
-                )
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(Color(0xFF007AFF), CircleShape)
-                        .clickable { showAddDeptSheet = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add Department",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                // Toggle switch - only for Production Head
+                if (userRole == UserRole.PRODUCTION_HEAD) {
+                    var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                    Switch(
+                        checked = activeState,
+                        onCheckedChange = { newVal ->
+                            activeState = newVal
+                            onToggleActive(newVal)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFF007AFF),
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFFBDBDBD)
+                        )
                     )
                 }
+                // Plus icon - only for Production Head
+                if (userRole == UserRole.PRODUCTION_HEAD) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0xFF007AFF), CircleShape)
+                            .clickable { showAddDeptSheet = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add Department",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
-        } else if (showAddButton) {
+        } else if (showAddButton && userRole == UserRole.PRODUCTION_HEAD) {
             IconButton(onClick = { showAddDeptSheet = true }) {
                 Icon(
                     imageVector = Icons.Default.Add,

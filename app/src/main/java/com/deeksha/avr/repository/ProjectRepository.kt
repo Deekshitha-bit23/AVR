@@ -372,6 +372,70 @@ class ProjectRepository @Inject constructor(
             Result.failure(e)
         }
     }
+    
+    /**
+     * Check if a project can be deleted (must be in DRAFT status with no expenses)
+     */
+    suspend fun canDeleteProject(projectId: String): Boolean {
+        return try {
+            val projectRef = firestore.collection("Project1").document(projectId)
+            val projectDoc = projectRef.get().await()
+            
+            if (!projectDoc.exists()) {
+                return false
+            }
+            
+            val status = projectDoc.getString("status") ?: "ACTIVE"
+            if (status != "DRAFT") {
+                return false
+            }
+            
+            // Check if there are any expenses
+            val expensesSnapshot = projectRef.collection("expenses").limit(1).get().await()
+            val hasExpenses = expensesSnapshot.documents.isNotEmpty()
+            
+            // Can delete only if DRAFT and no expenses
+            !hasExpenses
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error checking if project can be deleted: ${e.message}")
+            false
+        }
+    }
+    
+    /**
+     * Delete a project and all its subcollections (phases, expenses, etc.)
+     */
+    suspend fun deleteProject(projectId: String): Result<Unit> {
+        return try {
+            val projectRef = firestore.collection("Project1").document(projectId)
+            
+            // First verify the project can be deleted
+            if (!canDeleteProject(projectId)) {
+                return Result.failure(Exception("Project cannot be deleted. It must be in DRAFT status with no expenses."))
+            }
+            
+            // Delete all phases
+            val phasesSnapshot = projectRef.collection("phases").get().await()
+            phasesSnapshot.documents.forEach { phaseDoc ->
+                phaseDoc.reference.delete().await()
+            }
+            
+            // Delete all expenses (should be empty, but clean up anyway)
+            val expensesSnapshot = projectRef.collection("expenses").get().await()
+            expensesSnapshot.documents.forEach { expenseDoc ->
+                expenseDoc.reference.delete().await()
+            }
+            
+            // Delete the project document itself
+            projectRef.delete().await()
+            
+            Log.d("ProjectRepository", "✅ Successfully deleted project: $projectId")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error deleting project: ${e.message}")
+            Result.failure(e)
+        }
+    }
 
     /**
      * Add or update a single department allocation under a specific phase document.

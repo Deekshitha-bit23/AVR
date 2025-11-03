@@ -359,9 +359,14 @@ private fun ProjectCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Status badge with green dot
+                    // Status badge (green for ACTIVE, orange for DRAFT)
+                    val isDraft = project.status == "DRAFT"
+                    val statusColor = if (isDraft) Color(0xFFFF9800) else Color(0xFF4CAF50)
+                    val statusBgColor = if (isDraft) Color(0xFFFFF3E0) else Color(0xFFE8F5E9)
+                    val statusText = if (isDraft) "Draft" else "Active"
+                    
                     Surface(
-                        color = Color(0xFFE8F5E9),
+                        color = statusBgColor,
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Row(
@@ -372,14 +377,14 @@ private fun ProjectCard(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF4CAF50))
+                                    .background(statusColor)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Active",
+                                text = statusText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0xFF4CAF50)
+                                color = statusColor
                             )
                         }
                     }

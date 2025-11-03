@@ -287,7 +287,7 @@ class ProductionHeadViewModel @Inject constructor(
                     spent = 0.0,
                     startDate = startDate,
                     endDate = endDate,
-                    status = "ACTIVE",
+                    status = "DRAFT", // Projects start as DRAFT until first expense is added
                     managerId = managerId,
                     teamMembers = teamMemberIds,
                     createdAt = Timestamp.now(),
@@ -435,7 +435,8 @@ class ProductionHeadViewModel @Inject constructor(
         teamMemberIds: List<String>,
         departmentBudgets: List<DepartmentBudget>,
         categories: List<String> = emptyList(),
-        phases: List<Phase> = emptyList()
+        phases: List<Phase> = emptyList(),
+        status: String? = null
     ) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -475,7 +476,7 @@ class ProductionHeadViewModel @Inject constructor(
                     spent = _editingProject.value?.spent ?: 0.0, // Preserve spent amount
                     startDate = startDate,
                     endDate = endDate,
-                    status = _editingProject.value?.status ?: "ACTIVE", // Preserve status
+                    status = status ?: _editingProject.value?.status ?: "DRAFT", // Use provided status or preserve existing
                     managerId = managerId,
                     approverIds = _editingProject.value?.approverIds ?: emptyList(), // Preserve approvers
                     productionHeadIds = _editingProject.value?.productionHeadIds ?: emptyList(), // Preserve production heads
@@ -839,6 +840,51 @@ class ProductionHeadViewModel @Inject constructor(
         _editingProject.value = null
         _isEditMode.value = false
         clearProjectForm()
+    }
+    
+    // Can delete project state
+    private val _canDeleteProject = MutableStateFlow<Boolean?>(null)
+    val canDeleteProject: StateFlow<Boolean?> = _canDeleteProject.asStateFlow()
+    
+    /**
+     * Check if a project can be deleted (DRAFT status with no expenses)
+     */
+    fun checkCanDeleteProject(projectId: String) {
+        viewModelScope.launch {
+            try {
+                val canDelete = projectRepository.canDeleteProject(projectId)
+                _canDeleteProject.value = canDelete
+            } catch (e: Exception) {
+                android.util.Log.e("ProductionHeadViewModel", "Error checking if project can be deleted: ${e.message}")
+                _canDeleteProject.value = false
+            }
+        }
+    }
+    
+    /**
+     * Delete a project (only if in DRAFT status with no expenses)
+     */
+    fun deleteProject(projectId: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val result = projectRepository.deleteProject(projectId)
+                result.fold(
+                    onSuccess = {
+                        _successMessage.value = "Project deleted successfully"
+                        _editingProject.value = null
+                        _canDeleteProject.value = false
+                    },
+                    onFailure = { exception ->
+                        _error.value = exception.message ?: "Failed to delete project"
+                    }
+                )
+            } catch (e: Exception) {
+                _error.value = "Error deleting project: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
     }
     
 
