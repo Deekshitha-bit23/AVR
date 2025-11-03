@@ -92,7 +92,7 @@ class ApproverProjectViewModel @Inject constructor(
             }
         }
     }
-
+    
     fun addDepartmentToPhase(
         projectId: String,
         phaseId: String,
@@ -157,14 +157,14 @@ class ApproverProjectViewModel @Inject constructor(
                 
                 Log.d("ApproverProjectVM", "📊 Loading expenses for project: ${project.name}")
                 
-                    // Load phases for phase-wise budgets
-                    val phases = projectRepository.getPhasesForProject(projectId)
+                // Load phases for phase-wise budgets
+                val phases = projectRepository.getPhasesForProject(projectId)
 
-                    // Load project expenses
-                    expenseRepository.getProjectExpenses(projectId).collect { expenses ->
-                        Log.d("ApproverProjectVM", "✅ Loaded ${expenses.size} expenses")
-                        _projectExpenses.value = expenses
-                        
+                // Load project expenses
+                expenseRepository.getProjectExpenses(projectId).collect { expenses ->
+                    Log.d("ApproverProjectVM", "✅ Loaded ${expenses.size} expenses")
+                    _projectExpenses.value = expenses
+                    
                         // Calculate total budget from all active phases' departments (sum of all department budgets)
                         val totalBudget = if (phases.isNotEmpty()) {
                             // Sum all department budgets across all active phases only
@@ -178,21 +178,21 @@ class ApproverProjectViewModel @Inject constructor(
                             project.budget
                         }
                         
-                        val approvedExpenses = expenses.filter { it.status.name == "APPROVED" }
-                        val totalSpent = approvedExpenses.sumOf { it.amount }
-                        val totalRemaining = totalBudget - totalSpent
-                        val spentPercentage = if (totalBudget > 0) (totalSpent / totalBudget) * 100 else 0.0
-                        
-                        Log.d("ApproverProjectVM", "💰 Budget: $totalBudget, Spent: $totalSpent, Remaining: $totalRemaining")
-                        
-                        // Calculate category breakdown
-                        val categoryBreakdown = calculateCategoryBreakdown(expenses, totalBudget)
-                        Log.d("ApproverProjectVM", "📈 Category breakdown: ${categoryBreakdown.size} categories")
-                        
-                        // Build phase-wise breakdowns if phases exist; else use project-level department budgets
-                        val phaseBreakdowns = if (phases.isNotEmpty()) {
-                            phases.map { phase ->
-                                val breakdown = calculateDepartmentBreakdownFromMap(expenses, phase.departments)
+                    val approvedExpenses = expenses.filter { it.status.name == "APPROVED" }
+                    val totalSpent = approvedExpenses.sumOf { it.amount }
+                    val totalRemaining = totalBudget - totalSpent
+                    val spentPercentage = if (totalBudget > 0) (totalSpent / totalBudget) * 100 else 0.0
+                    
+                    Log.d("ApproverProjectVM", "💰 Budget: $totalBudget, Spent: $totalSpent, Remaining: $totalRemaining")
+                    
+                    // Calculate category breakdown
+                    val categoryBreakdown = calculateCategoryBreakdown(expenses, totalBudget)
+                    Log.d("ApproverProjectVM", "📈 Category breakdown: ${categoryBreakdown.size} categories")
+                    
+                    // Build phase-wise breakdowns if phases exist; else use project-level department budgets
+                    val phaseBreakdowns = if (phases.isNotEmpty()) {
+                        phases.map { phase ->
+                            val breakdown = calculateDepartmentBreakdownFromMap(expenses, phase.departments)
                                 PhaseBreakdown(
                                     phaseId = phase.id,
                                     phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
@@ -201,8 +201,8 @@ class ApproverProjectViewModel @Inject constructor(
                                     departments = breakdown,
                                     isActive = phase.isActive
                                 )
-                            }
-                        } else emptyList()
+                        }
+                    } else emptyList()
 
                     val departmentBreakdown = if (phaseBreakdowns.isNotEmpty()) {
                         // aggregate across phases

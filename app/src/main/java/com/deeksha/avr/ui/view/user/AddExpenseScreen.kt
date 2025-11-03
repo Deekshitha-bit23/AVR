@@ -94,9 +94,34 @@ fun AddExpenseScreen(
     var selectedAttachmentName by remember { mutableStateOf<String?>(null) }
     var showDepartmentDropdown by remember { mutableStateOf(false) }
     var showCategoryDropdown by remember { mutableStateOf(false) }
+    var isOtherCategorySelected by remember { mutableStateOf(false) }
     var showBudgetExceededDialog by remember { mutableStateOf(false) }
     
     val context = LocalContext.current
+    
+    // Predefined category options for USER role with an 'Other' option
+    val predefinedCategories = remember {
+        listOf(
+            "Labour",
+            "Raw Materials (cement/steel/sand/bricks)",
+            "Ready-Mix / Precast (RMC, precast items)",
+            "Equipment/Machinery Hire",
+            "Tools & Consumables (bits, blades, smalls)",
+            "Subcontractor Services",
+            "Transport & Logistics (freight, loading)",
+            "Site Utilities (power, water, fuel, internet)",
+            "Safety & Compliance (PPE, audits)",
+            "Permits & Regulatory Fees",
+            "Testing & Quality (soil/cube tests, inspections)",
+            "Waste & Disposal (debris, haulage)",
+            "Temporary Works (scaffolding, shuttering/formwork)",
+            "Finishes & Fixtures (tiles, paint, sanitary, lights)",
+            "Repairs & Rework / Snag-fix",
+            "Maintenance (post-handover window)",
+            "Misc / Other (notes required)",
+            "Other"
+        )
+    }
     
     // Set the selected project in the view model so departments can be loaded
     LaunchedEffect(project) {
@@ -449,7 +474,10 @@ fun AddExpenseScreen(
                                 ) {
                                     OutlinedTextField(
                                         value = formData.category,
-                                        onValueChange = { expenseViewModel.updateFormField("category", it) },
+                                        onValueChange = {
+                                            isOtherCategorySelected = false
+                                            expenseViewModel.updateFormField("category", it)
+                                        },
                                         placeholder = { 
                                             Text(
                                                 "Enter category name",
@@ -476,16 +504,11 @@ fun AddExpenseScreen(
                                         expanded = showCategoryDropdown,
                                         onDismissRequest = { showCategoryDropdown = false }
                                     ) {
-                                        val availableCategories = expenseViewModel.categories.filter { 
+                                        val availableCategories = predefinedCategories.filter {
                                             it.contains(formData.category, ignoreCase = true) || formData.category.isEmpty()
                                         }
-                                        
-                                        if (expenseViewModel.categories.isEmpty()) {
-                                            DropdownMenuItem(
-                                                text = { Text("No categories configured for this project") },
-                                                onClick = { }
-                                            )
-                                        } else if (availableCategories.isEmpty()) {
+
+                                        if (availableCategories.isEmpty()) {
                                             DropdownMenuItem(
                                                 text = { Text("No matching categories") },
                                                 onClick = { }
@@ -495,7 +518,13 @@ fun AddExpenseScreen(
                                                 DropdownMenuItem(
                                                     text = { Text(category) },
                                                     onClick = {
-                                                        expenseViewModel.updateFormField("category", category)
+                                                        if (category == "Other") {
+                                                            isOtherCategorySelected = true
+                                                            expenseViewModel.updateFormField("category", "")
+                                                        } else {
+                                                            isOtherCategorySelected = false
+                                                            expenseViewModel.updateFormField("category", category)
+                                                        }
                                                         showCategoryDropdown = false
                                                     }
                                                 )
@@ -504,30 +533,26 @@ fun AddExpenseScreen(
                                     }
                                 }
                                 
-                                // Plus button for adding categories
-                                IconButton(
-                                    onClick = { 
-                                        // Placeholder for adding category functionality
-                                        // Currently just allows typing in the field
-                                    },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(Color(0xFF4285F4), RoundedCornerShape(20.dp))
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = "Add category",
-                                        tint = Color.White
-                                    )
-                                }
+                                // Plus button no longer needed when using predefined list; keeping space
+                                Spacer(modifier = Modifier.width(0.dp))
                             }
-                            // Hint text for multiple categories
-                            Text(
-                                text = "Add multiple categories by tapping the + button",
-                                fontSize = 12.sp,
-                                color = Color(0xFF999999),
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
+                            if (isOtherCategorySelected) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = formData.category,
+                                    onValueChange = { expenseViewModel.updateFormField("category", it) },
+                                    placeholder = { Text("Specify category", color = Color(0xFF999999)) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF4285F4),
+                                        unfocusedBorderColor = Color(0xFFE0E0E0),
+                                        focusedTextColor = Color.Black,
+                                        unfocusedTextColor = Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    singleLine = true
+                                )
+                            }
                         }
                         
                         // Description Field

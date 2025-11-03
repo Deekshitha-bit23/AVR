@@ -134,10 +134,20 @@ fun AppNavHost(
                 val role = user.role
                 android.util.Log.d("AppNavHost", "🎯 Processing role navigation for role: $role")
                 
-                // Navigate to splash screen first, which will then route to the appropriate dashboard
-                android.util.Log.d("AppNavHost", "🎯 Navigating to Splash screen")
-                navController.navigate(Screen.Splash.route) {
-                    popUpTo(Screen.Login.route) { inclusive = true }
+                // Navigate directly by role (no Splash)
+                when (role) {
+                    UserRole.USER -> navController.navigate(Screen.ProjectSelection.route) {
+                        popUpTo(Screen.Login.route) { inclusive = true }
+                    }
+                    UserRole.APPROVER -> navController.navigate(Screen.ApproverProjectSelection.route) {
+                        popUpTo(Screen.Login.route) { inclusive = true }
+                    }
+                    UserRole.ADMIN -> navController.navigate(Screen.AdminDashboard.route) {
+                        popUpTo(Screen.Login.route) { inclusive = true }
+                    }
+                    UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
+                        popUpTo(Screen.Login.route) { inclusive = true }
+                    }
                 }
             }
         }
@@ -175,10 +185,20 @@ fun AppNavHost(
                     android.util.Log.d("Navigation", "🎯 Direct navigation callback received")
                     android.util.Log.d("Navigation", "🎯 Received role: $role")
                     android.util.Log.d("Navigation", "🎯 Role type: ${role.javaClass.simpleName}")
-                    // Navigate to splash screen for all roles
-                    android.util.Log.d("Navigation", "🎯 Navigating to Splash screen")
-                    navController.navigate(Screen.Splash.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
+                    // Directly navigate to the appropriate destination (no Splash)
+                    when (role) {
+                        UserRole.USER -> navController.navigate(Screen.ProjectSelection.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                        UserRole.APPROVER -> navController.navigate(Screen.ApproverProjectSelection.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                        UserRole.ADMIN -> navController.navigate(Screen.AdminDashboard.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                        UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
                     }
                 }
             )
@@ -202,48 +222,7 @@ fun AppNavHost(
             )
         }
         
-        // Splash Screen - shows logo and routes to appropriate dashboard based on role
-        composable(Screen.Splash.route) {
-            val authState by authViewModel.authState.collectAsState()
-            val user = authState.user
-            
-            SplashScreen(
-                onNavigateNext = {
-                    when (user?.role) {
-                        UserRole.USER -> {
-                            android.util.Log.d("SplashScreen", "🎯 Navigating USER to ProjectSelection")
-                            navController.navigate(Screen.ProjectSelection.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        }
-                        UserRole.APPROVER -> {
-                            android.util.Log.d("SplashScreen", "🎯 Navigating APPROVER to ApproverProjectSelection")
-                            navController.navigate(Screen.ApproverProjectSelection.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        }
-                        UserRole.ADMIN -> {
-                            android.util.Log.d("SplashScreen", "🎯 Navigating ADMIN to AdminDashboard")
-                            navController.navigate(Screen.AdminDashboard.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        }
-                        UserRole.PRODUCTION_HEAD -> {
-                            android.util.Log.d("SplashScreen", "🎯 Navigating PRODUCTION_HEAD to ProductionHeadDashboard")
-                            navController.navigate(Screen.ProductionHeadDashboard.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        }
-                        null -> {
-                            // Fallback to login if no user
-                            navController.navigate(Screen.Login.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        }
-                    }
-                }
-            )
-        }
+        // Splash screen removed – direct navigation is handled above
         
         composable(
             route = "otp_verification/{phoneNumber}",
