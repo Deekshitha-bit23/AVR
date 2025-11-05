@@ -24,7 +24,8 @@ data class Expense(
     @PropertyName("reviewedAt") val reviewedAt: Timestamp? = null,
     @PropertyName("reviewedBy") val reviewedBy: String = "",
     @PropertyName("reviewComments") val reviewComments: String = "",
-    @PropertyName("receiptNumber") val receiptNumber: String = ""
+    @PropertyName("receiptNumber") val receiptNumber: String = "",
+    @PropertyName("phaseId") val phaseId: String = ""
 )
 
 enum class ExpenseStatus {

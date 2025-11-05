@@ -26,11 +26,13 @@ class BudgetValidationService @Inject constructor(
     
     /**
      * Validates if a new expense would exceed the department's allocated budget
+     * Now checks department budget in the selected phase instead of project level
      */
     suspend fun validateExpenseAgainstBudget(
         projectId: String,
         department: String,
-        newExpenseAmount: Double
+        newExpenseAmount: Double,
+        phaseId: String? = null
     ): BudgetValidationResult {
         return try {
             // Get project details
@@ -47,8 +49,27 @@ class BudgetValidationService @Inject constructor(
                 )
             }
             
-            // Get department budget allocation
-            val departmentBudget = project.departmentBudgets[department] ?: 0.0
+            var departmentBudget = 0.0
+            
+            // If phaseId is provided, check budget in that specific phase
+            if (!phaseId.isNullOrEmpty()) {
+                val phases = projectRepository.getPhasesForProject(projectId)
+                val selectedPhase = phases.find { it.id == phaseId }
+                
+                if (selectedPhase != null) {
+                    // Get department budget from the phase's departments map
+                    departmentBudget = selectedPhase.departments[department] ?: 0.0
+                    android.util.Log.d("BudgetValidationService", "📊 Phase-based budget check: Phase=${selectedPhase.phaseName}, Department=$department, Budget=$departmentBudget")
+                } else {
+                    android.util.Log.w("BudgetValidationService", "⚠️ Phase not found: phaseId=$phaseId")
+                }
+            }
+            
+            // Fallback to project-level department budgets if phase budget is 0 or phaseId not provided
+            if (departmentBudget <= 0) {
+                departmentBudget = project.departmentBudgets[department] ?: 0.0
+                android.util.Log.d("BudgetValidationService", "📊 Project-level budget check: Department=$department, Budget=$departmentBudget")
+            }
             
             if (departmentBudget <= 0) {
                 return BudgetValidationResult(
@@ -62,8 +83,12 @@ class BudgetValidationService @Inject constructor(
                 )
             }
             
-            // Get current spending for this department
-            val currentSpent = getCurrentDepartmentSpending(projectId, department)
+            // Get current spending for this department in the specific phase (if phaseId provided)
+            val currentSpent = if (!phaseId.isNullOrEmpty()) {
+                getCurrentDepartmentSpendingForPhase(projectId, department, phaseId)
+            } else {
+                getCurrentDepartmentSpending(projectId, department)
+            }
             
             // Calculate remaining budget
             val remainingBudget = departmentBudget - currentSpent
@@ -111,6 +136,25 @@ class BudgetValidationService @Inject constructor(
                 .sumOf { it.amount }
         } catch (e: Exception) {
             android.util.Log.e("BudgetValidationService", "Error getting department spending: ${e.message}", e)
+            0.0
+        }
+    }
+    
+    /**
+     * Gets the current total spending for a specific department in a specific phase
+     */
+    private suspend fun getCurrentDepartmentSpendingForPhase(projectId: String, department: String, phaseId: String): Double {
+        return try {
+            val expenses = expenseRepository.getExpensesByProject(projectId).first()
+            expenses
+                .filter { 
+                    it.department == department && 
+                    it.phaseId == phaseId && 
+                    it.status == com.deeksha.avr.model.ExpenseStatus.APPROVED 
+                }
+                .sumOf { it.amount }
+        } catch (e: Exception) {
+            android.util.Log.e("BudgetValidationService", "Error getting department spending for phase: ${e.message}", e)
             0.0
         }
     }

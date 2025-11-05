@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -99,6 +101,9 @@ fun AddExpenseScreen(
     var showCategoryDropdown by remember { mutableStateOf(false) }
     var isOtherCategorySelected by remember { mutableStateOf(false) }
     var showBudgetExceededDialog by remember { mutableStateOf(false) }
+    
+    // LazyListState for auto-scrolling to error fields
+    val listState = rememberLazyListState()
     
     // Get phases from viewmodel
     val phases by expenseViewModel.phases.collectAsState()
@@ -197,12 +202,42 @@ fun AddExpenseScreen(
         expenseViewModel.setSelectedProject(project)
     }
     
-    // Real-time budget validation when amount or department changes
-    LaunchedEffect(formData.amount, formData.department) {
-        if (formData.amount.isNotEmpty() && formData.department.isNotEmpty()) {
+    // Real-time budget validation when amount, department, or phase changes
+    LaunchedEffect(formData.amount, formData.department, formData.phaseId) {
+        if (formData.amount.isNotEmpty() && formData.department.isNotEmpty() && formData.phaseId.isNotEmpty()) {
             val amount = formData.amount.toDoubleOrNull()
             if (amount != null && amount > 0) {
-                expenseViewModel.validateBudget(project.id, formData.department, amount)
+                expenseViewModel.validateBudget(project.id, formData.department, amount, formData.phaseId)
+            }
+        }
+    }
+    
+    // Auto-scroll to error field when error occurs
+    LaunchedEffect(error) {
+        error?.let { errorMessage ->
+            // Small delay to ensure the error message and LazyColumn have rendered
+            kotlinx.coroutines.delay(300)
+            
+            try {
+                // All form fields are in one item (the EXPENSE DETAILS Card)
+                // Item structure: 0=Project Details, 1=Success/Error (conditional), 2=Budget Warning, 3=EXPENSE DETAILS Card
+                // We need to scroll to the EXPENSE DETAILS Card item which contains all the form fields
+                val expenseDetailsItemIndex = 3 // Index of the EXPENSE DETAILS Card item
+                
+                // Scroll to the EXPENSE DETAILS section which contains all form fields
+                listState.animateScrollToItem(
+                    index = expenseDetailsItemIndex,
+                    scrollOffset = 0
+                )
+            } catch (e: Exception) {
+                // If scrolling fails, try to scroll to show error message
+                try {
+                    // Error message is at index 1 (if success message not shown) or 2 (if success message shown)
+                    val errorIndex = if (successMessage != null) 2 else 1
+                    listState.animateScrollToItem(errorIndex)
+                } catch (ex: Exception) {
+                    // Ignore scroll errors
+                }
             }
         }
     }
@@ -318,6 +353,7 @@ fun AddExpenseScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
+            state = listState,
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             // Project Details Card (matching design)
@@ -347,25 +383,7 @@ fun AddExpenseScreen(
                 }
             }
             
-            // Error Message
-            error?.let {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.Red.copy(alpha = 0.1f)
-                        )
-                    ) {
-                        Text(
-                            text = it,
-                            color = Color.Red,
-                            modifier = Modifier.padding(16.dp),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-            }
+            // Error Message - Hidden (errors now show inline with fields)
             
             // Budget Warning Component
             item {
@@ -396,48 +414,73 @@ fun AddExpenseScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Date Field - Pill-shaped button
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Date",
-                                fontSize = 16.sp,
-                                color = Color.Black,
-                                fontWeight = FontWeight.Normal
-                            )
-                            // Format date display
-                            val displayDate = if (formData.date.isNotEmpty()) {
-                                try {
-                                    val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                                    val outputFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                                    val date = inputFormat.parse(formData.date)
-                                    date?.let { outputFormat.format(it) } ?: formData.date
-                                } catch (e: Exception) {
-                                    formData.date
+                        // Helper function to get field-specific error
+                        fun getFieldError(fieldName: String): String? {
+                            return error?.let { err ->
+                                when {
+                                    fieldName == "date" && (err.contains("date", ignoreCase = true) || err.contains("Please select a date", ignoreCase = true)) -> err
+                                    fieldName == "amount" && (err.contains("amount", ignoreCase = true) || err.contains("Please enter a valid amount", ignoreCase = true)) -> err
+                                    fieldName == "phase" && (err.contains("phase", ignoreCase = true) || err.contains("Please select a phase", ignoreCase = true)) -> err
+                                    fieldName == "department" && (err.contains("department", ignoreCase = true) || err.contains("Please select a department", ignoreCase = true)) -> err
+                                    fieldName == "category" && (err.contains("category", ignoreCase = true) || err.contains("Please select a category", ignoreCase = true)) -> err
+                                    else -> null
                                 }
-                            } else {
-                                SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
                             }
-                            
-                            TextButton(
-                                onClick = { showDatePicker = true },
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier
-                                    .background(
-                                        Color(0xFFF5F5F5),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
+                        }
+                        
+                        // Date Field - Pill-shaped button
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = displayDate,
-                                    fontSize = 14.sp,
-                                    color = Color.Black
+                                    text = "Date",
+                                    fontSize = 16.sp,
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Normal
+                                )
+                                // Format date display
+                                val displayDate = if (formData.date.isNotEmpty()) {
+                                    try {
+                                        val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                        val outputFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                        val date = inputFormat.parse(formData.date)
+                                        date?.let { outputFormat.format(it) } ?: formData.date
+                                    } catch (e: Exception) {
+                                        formData.date
+                                    }
+                                } else {
+                                    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
+                                }
+                                
+                                TextButton(
+                                    onClick = { showDatePicker = true },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier
+                                        .background(
+                                            Color(0xFFF5F5F5),
+                                            shape = RoundedCornerShape(20.dp)
+                                        )
+                                ) {
+                                    Text(
+                                        text = displayDate,
+                                        fontSize = 14.sp,
+                                        color = Color.Black
+                                    )
+                                }
+                            }
+                            // Inline error for Date field
+                            getFieldError("date")?.let { errorMsg ->
+                                Text(
+                                    text = errorMsg,
+                                    color = Color(0xFFD32F2F),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                                 )
                             }
                         }
@@ -456,9 +499,13 @@ fun AddExpenseScreen(
                                 placeholder = { Text("0", color = Color(0xFF999999)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.fillMaxWidth(),
+                                isError = getFieldError("amount") != null,
+                                supportingText = getFieldError("amount")?.let { 
+                                    { Text(it, color = Color(0xFFD32F2F)) }
+                                },
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF4285F4),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedBorderColor = if (getFieldError("amount") != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                                    unfocusedBorderColor = if (getFieldError("amount") != null) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                     focusedTextColor = Color.Black,
                                     unfocusedTextColor = Color.Black
                                 ),
@@ -479,6 +526,7 @@ fun AddExpenseScreen(
                                 expanded = showPhaseDropdown,
                                 onExpandedChange = { showPhaseDropdown = !showPhaseDropdown }
                             ) {
+                                val phaseError = getFieldError("phase")
                                 OutlinedTextField(
                                     value = formData.phaseName.ifEmpty { "" },
                                     onValueChange = { },
@@ -490,9 +538,13 @@ fun AddExpenseScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .menuAnchor(),
+                                    isError = phaseError != null,
+                                    supportingText = phaseError?.let { 
+                                        { Text(it, color = Color(0xFFD32F2F)) }
+                                    },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF4285F4),
-                                        unfocusedBorderColor = Color(0xFFE0E0E0),
+                                        focusedBorderColor = if (phaseError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                                        unfocusedBorderColor = if (phaseError != null) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                         focusedTextColor = Color.Black,
                                         unfocusedTextColor = Color.Black
                                     ),
@@ -654,6 +706,7 @@ fun AddExpenseScreen(
                                     }
                                 }
                             ) {
+                                val departmentError = getFieldError("department")
                                 OutlinedTextField(
                                     value = formData.department,
                                     onValueChange = { },
@@ -675,9 +728,13 @@ fun AddExpenseScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .menuAnchor(),
+                                    isError = departmentError != null,
+                                    supportingText = departmentError?.let { 
+                                        { Text(it, color = Color(0xFFD32F2F)) }
+                                    },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF4285F4),
-                                        unfocusedBorderColor = if (isPhaseSelected && isPhaseEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                        focusedBorderColor = if (departmentError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                                        unfocusedBorderColor = if (departmentError != null) Color(0xFFD32F2F) else if (isPhaseSelected && isPhaseEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
                                         focusedTextColor = Color.Black,
                                         unfocusedTextColor = if (isPhaseSelected && isPhaseEnabled) Color.Black else Color(0xFF999999),
                                         disabledBorderColor = Color(0xFFCCCCCC),
@@ -738,6 +795,7 @@ fun AddExpenseScreen(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
+                                    val categoryError = getFieldError("category")
                                     OutlinedTextField(
                                         value = formData.category,
                                         onValueChange = {
@@ -767,9 +825,13 @@ fun AddExpenseScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .menuAnchor(),
+                                        isError = categoryError != null,
+                                        supportingText = categoryError?.let { 
+                                            { Text(it, color = Color(0xFFD32F2F)) }
+                                        },
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = Color(0xFF4285F4),
-                                            unfocusedBorderColor = if (isCategoryEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                            focusedBorderColor = if (categoryError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                                            unfocusedBorderColor = if (categoryError != null) Color(0xFFD32F2F) else if (isCategoryEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
                                             focusedTextColor = Color.Black,
                                             unfocusedTextColor = if (isCategoryEnabled) Color.Black else Color(0xFF999999),
                                             disabledBorderColor = Color(0xFFCCCCCC),

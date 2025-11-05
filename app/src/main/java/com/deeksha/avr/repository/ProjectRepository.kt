@@ -314,6 +314,18 @@ class ProjectRepository @Inject constructor(
             Result.failure(e)
         }
     }
+    
+    // Add a single phase to a project
+    suspend fun addPhaseToProject(projectId: String, phase: Phase): Result<String> {
+        return try {
+            val phasesCol = firestore.collection("Project1").document(projectId).collection("phases")
+            val docRef = phasesCol.add(phase).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error adding phase to project: ${e.message}")
+            Result.failure(e)
+        }
+    }
 
     // Fetch phases for a project - ONLY from Project1 collection
     suspend fun getPhasesForProject(projectId: String): List<Phase> {
@@ -360,6 +372,43 @@ class ProjectRepository @Inject constructor(
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    
+    // Update phase name, start date, and end date
+    suspend fun updatePhaseDetails(
+        projectId: String,
+        phaseId: String,
+        phaseName: String,
+        startDate: String?,
+        endDate: String?
+    ): Result<Unit> {
+        return try {
+            val updateData = mutableMapOf<String, Any>(
+                "phaseName" to phaseName,
+                "updatedAt" to com.google.firebase.Timestamp.now()
+            )
+            
+            if (startDate != null) {
+                updateData["startDate"] = startDate
+            }
+            
+            if (endDate != null) {
+                updateData["endDate"] = endDate
+            }
+            
+            firestore.collection("Project1")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .update(updateData)
+                .await()
+            
+            Log.d("ProjectRepository", "✅ Phase details updated successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error updating phase details: ${e.message}", e)
             Result.failure(e)
         }
     }

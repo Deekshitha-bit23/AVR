@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -80,6 +81,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.ui.text.input.KeyboardType
 import com.deeksha.avr.model.PhaseBreakdown
+import com.deeksha.avr.repository.ExpenseRepository
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.platform.LocalContext
+import java.util.Date
+import androidx.compose.foundation.rememberScrollState
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -406,6 +415,7 @@ fun ApproverProjectDashboardScreen(
                                     } catch (_: Exception) { true }
                                 }
 
+                                val expenseRepository = remember { ExpenseRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance()) }
                                 ongoing.forEachIndexed { idx, pb ->
                                     PhaseBudgetsSection(
                                         title = pb.phaseTitle.ifEmpty { "Phase ${idx + 1}" },
@@ -428,7 +438,9 @@ fun ApproverProjectDashboardScreen(
                                         onToggleActive = { active ->
                                             approverProjectViewModel.updatePhaseActive(projectId, pb.phaseId, active)
                                         },
-                                        userRole = authState.user?.role
+                                        userRole = authState.user?.role,
+                                        projectId = projectId,
+                                        expenseRepository = expenseRepository
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
@@ -452,6 +464,7 @@ fun ApproverProjectDashboardScreen(
                                 }
 
                                 if (showAllPhases) {
+                                    var showAddPhaseSheet by remember { mutableStateOf(false) }
                                     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                                     ModalBottomSheet(
                                         onDismissRequest = { showAllPhases = false },
@@ -466,12 +479,46 @@ fun ApproverProjectDashboardScreen(
                                                 .verticalScroll(rememberScrollState()),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Text(
-                                                text = "All Phases",
-                                                fontSize = 28.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF111111)
-                                            )
+                                            // Header with Back button (left) and Add Phase button (right)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                // Back button
+                                                IconButton(onClick = { showAllPhases = false }) {
+                                                    Icon(
+                                                        Icons.Default.ArrowBack,
+                                                        contentDescription = "Back",
+                                                        tint = Color.Black
+                                                    )
+                                                }
+                                                
+                                                // Title
+                                                Text(
+                                                    text = "All Phases",
+                                                    fontSize = 28.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF111111),
+                                                    modifier = Modifier.weight(1f),
+                                                    textAlign = TextAlign.Center
+                                                )
+                                                
+                                                // Add Phase button (only for Production Head)
+                                                if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                                                    IconButton(onClick = { showAddPhaseSheet = true }) {
+                                                        Icon(
+                                                            Icons.Default.Add,
+                                                            contentDescription = "Add Phase",
+                                                            tint = Color(0xFF007AFF)
+                                                        )
+                                                    }
+                                                } else {
+                                                    // Spacer to maintain layout when button is not shown
+                                                    Spacer(modifier = Modifier.size(48.dp))
+                                                }
+                                            }
+                                            val expenseRepositoryAllPhases = remember { ExpenseRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance()) }
                                             phaseBreakdowns.forEachIndexed { idx2, pbAll ->
                                                 // Check if this phase is ongoing
                                                 val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -484,6 +531,7 @@ fun ApproverProjectDashboardScreen(
                                                     startsOk && endsOk
                                                 } catch (_: Exception) { false }
                                                 
+                                                var showEditPhaseSheet by remember(idx2) { mutableStateOf(false) }
                                                 PhaseBudgetsSection(
                                                     title = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
                                                     departments = pbAll.departments,
@@ -505,11 +553,46 @@ fun ApproverProjectDashboardScreen(
                                                     onToggleActive = { active ->
                                                         approverProjectViewModel.updatePhaseActive(projectId, pbAll.phaseId, active)
                                                     },
-                                                    userRole = authState.user?.role
+                                                    userRole = authState.user?.role,
+                                                    projectId = projectId,
+                                                    expenseRepository = expenseRepositoryAllPhases,
+                                                    showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
+                                                    onEditClick = { showEditPhaseSheet = true },
+                                                    showDaysRemaining = true
                                                 )
+                                                
+                                                // Edit Phase Bottom Sheet
+                                                if (showEditPhaseSheet) {
+                                                    EditPhaseBottomSheet(
+                                                        projectId = projectId,
+                                                        phaseId = pbAll.phaseId,
+                                                        currentPhaseName = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
+                                                        currentStartDate = pbAll.startDate,
+                                                        currentEndDate = pbAll.endDate,
+                                                        onDismiss = { showEditPhaseSheet = false },
+                                                        onPhaseUpdated = {
+                                                            showEditPhaseSheet = false
+                                                            // Data will refresh automatically via loadProjectBudgetSummary
+                                                        },
+                                                        approverProjectViewModel = approverProjectViewModel
+                                                    )
+                                                }
                                             }
                                             Spacer(Modifier.height(16.dp))
                                         }
+                                    }
+                                    
+                                    // Add Phase Bottom Sheet
+                                    if (showAddPhaseSheet) {
+                                        AddPhaseBottomSheet(
+                                            projectId = projectId,
+                                            onDismiss = { showAddPhaseSheet = false },
+                                            onPhaseAdded = {
+                                                showAddPhaseSheet = false
+                                                // Data will refresh automatically via loadProjectBudgetSummary
+                                            },
+                                            approverProjectViewModel = approverProjectViewModel
+                                        )
                                     }
                                 }
                             } else {
@@ -1460,58 +1543,136 @@ private fun PhaseBudgetsSection(
     phaseId: String,
     isActive: Boolean = true,
     onToggleActive: (Boolean) -> Unit = {},
-    userRole: UserRole? = null
+    userRole: UserRole? = null,
+    projectId: String = "",
+    expenseRepository: ExpenseRepository? = null,
+    showEditButton: Boolean = false,
+    onEditClick: () -> Unit = {},
+    showDaysRemaining: Boolean = false
 ) {
     var showAddDeptSheet by remember { mutableStateOf(false) }
     var newDeptName by remember { mutableStateOf("") }
     var newDeptBudget by remember { mutableStateOf("") }
+    
+    // Calculate total budget for this phase
+    val totalPhaseBudget = departments.sumOf { it.budgetAllocated }
+    
+    // Calculate remaining amount from expenses
+    var phaseExpensesTotal by remember { mutableStateOf(0.0) }
+    var isLoadingExpenses by remember { mutableStateOf(false) }
+    
+    LaunchedEffect(phaseId, projectId) {
+        if (projectId.isNotEmpty() && phaseId.isNotEmpty() && expenseRepository != null) {
+            isLoadingExpenses = true
+            try {
+                phaseExpensesTotal = expenseRepository.getPhaseExpensesTotal(projectId, phaseId)
+            } catch (e: Exception) {
+                android.util.Log.e("PhaseBudgetsSection", "Error loading phase expenses: ${e.message}")
+            } finally {
+                isLoadingExpenses = false
+            }
+        }
+    }
+    
+    val remainingAmount = totalPhaseBudget - phaseExpensesTotal
 
-    // Phase title row
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black
-            )
-            
-            // Date display below phase title
-            if (startDate != null || endDate != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DateRange,
-                        contentDescription = null,
-                        tint = Color(0xFF8E8E93),
-                        modifier = Modifier.size(16.dp)
+        // Phase title row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                // Edit icon (only for Production Head in All Phases view)
+                if (showEditButton) {
+                    IconButton(
+                        onClick = onEditClick,
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Phase",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+        
+        // Date display below phase title
+        if (startDate != null || endDate != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DateRange,
+                    contentDescription = null,
+                    tint = Color(0xFF8E8E93),
+                    modifier = Modifier.size(16.dp)
+                )
+                if (showDaysRemaining && endDate != null) {
+                    // Calculate days remaining for All Phases modal
+                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    val daysRemaining = try {
+                        val endDateParsed = dateFormatter.parse(endDate)
+                        val today = java.util.Calendar.getInstance()
+                        today.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        today.set(java.util.Calendar.MINUTE, 0)
+                        today.set(java.util.Calendar.SECOND, 0)
+                        today.set(java.util.Calendar.MILLISECOND, 0)
+                        
+                        val endDateCal = java.util.Calendar.getInstance()
+                        endDateParsed?.let { endDateCal.time = it }
+                        endDateCal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        endDateCal.set(java.util.Calendar.MINUTE, 0)
+                        endDateCal.set(java.util.Calendar.SECOND, 0)
+                        endDateCal.set(java.util.Calendar.MILLISECOND, 0)
+                        
+                        val diffInMillis = endDateCal.timeInMillis - today.timeInMillis
+                        val diffInDays = (diffInMillis / (1000 * 60 * 60 * 24)).toInt()
+                        diffInDays
+                    } catch (e: Exception) {
+                        null
+                    }
+                    
+                    val (daysText, textColor) = when {
+                        daysRemaining == null -> Pair("", Color(0xFF8E8E93))
+                        daysRemaining < 0 -> Pair("Overdue", Color(0xFFD32F2F))
+                        daysRemaining < 5 -> Pair("$daysRemaining days remaining", Color(0xFFD32F2F))
+                        daysRemaining < 15 -> Pair("$daysRemaining days remaining", Color(0xFFFF9800))
+                        else -> Pair("$daysRemaining days remaining", Color(0xFF8E8E93))
+                    }
+                    
+                    Text(
+                        text = daysText,
+                        fontSize = 14.sp,
+                        color = textColor,
+                        fontWeight = if (daysRemaining != null && daysRemaining < 15) FontWeight.Medium else FontWeight.Normal
                     )
+                } else {
+                    // Show full dates for main overview section
                     Text(
                         text = when {
-                            // For ongoing phases: prioritize end date, otherwise show start date
-                            isOngoing -> {
-                                when {
-                                    endDate != null -> "Until: $endDate"
-                                    startDate != null -> "Since: $startDate"
-                                    else -> ""
-                                }
-                            }
-                            // For non-ongoing phases: show both dates if available, otherwise show what's available
-                            else -> {
-                                when {
-                                    startDate != null && endDate != null -> "Since: $startDate - Until: $endDate"
-                                    endDate != null -> "Until: $endDate"
-                                    startDate != null -> "Since: $startDate"
-                                    else -> ""
-                                }
-                            }
+                            startDate != null && endDate != null -> "Start: $startDate - End: $endDate"
+                            endDate != null -> "End: $endDate"
+                            startDate != null -> "Start: $startDate"
+                            else -> ""
                         },
                         fontSize = 14.sp,
                         color = Color(0xFF8E8E93)
@@ -1583,37 +1744,109 @@ private fun PhaseBudgetsSection(
                 )
             }
         }
-    }
-    Spacer(modifier = Modifier.height(8.dp))
-    if (departments.isNotEmpty()) {
-        // Always show departments horizontally (side-by-side)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(departments) { department ->
-                DepartmentBudgetCard(
-                    department = department,
-                    onClick = { onNavigateToDepartmentDetail(department.department) }
-                )
-            }
-        }
-    } else {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        // Total Budget and Remaining Amount Card - Above horizontal scrolling
+        if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(bottom = 12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Text(
-                    text = "No department budgets allocated",
-                    fontSize = 16.sp,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Total Budget
+                    Column {
+                        Text(
+                            text = "Total Budget",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (isLoadingExpenses) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color(0xFF4285F4),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = formatCurrencyWithoutDecimals(totalPhaseBudget),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                        }
+                    }
+                    
+                    // Remaining Amount
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Remaining",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (isLoadingExpenses) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color(0xFF4CAF50),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (remainingAmount >= 0) Color(0xFF4CAF50) else Color(0xFFFF5722)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        
+        if (departments.isNotEmpty()) {
+            // Always show departments horizontally (side-by-side)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(departments) { department ->
+                    DepartmentBudgetCard(
+                        department = department,
+                        onClick = { onNavigateToDepartmentDetail(department.department) }
+                    )
+                }
+            }
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "No department budgets allocated",
+                        fontSize = 16.sp,
+                        color = Color.Gray,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
@@ -2212,6 +2445,570 @@ private fun TeamMemberItem(
                 .size(8.dp)
                 .clip(CircleShape)
                 .background(if (user.isActive) Color(0xFF4CAF50) else Color(0xFF9E9E9E))
+        )
+    }
+}
+
+// Date Picker Dialog Composable
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerDialog(
+    onDateSelected: (Date) -> Unit,
+    onDismiss: () -> Unit,
+    datePickerState: DatePickerState,
+    title: String
+) {
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        onDateSelected(Date(millis))
+                    }
+                }
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        DatePicker(
+            state = datePickerState,
+            modifier = Modifier.padding(16.dp),
+            title = {
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(16.dp)
+                )
+            },
+            showModeToggle = false
+        )
+    }
+}
+
+// Add Phase Bottom Sheet
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddPhaseBottomSheet(
+    projectId: String,
+    onDismiss: () -> Unit,
+    onPhaseAdded: () -> Unit,
+    approverProjectViewModel: ApproverProjectViewModel
+) {
+    val context = LocalContext.current
+    var phaseName by remember { mutableStateOf("") }
+    var startDate by remember { mutableStateOf<Date?>(null) }
+    var endDate by remember { mutableStateOf<Date?>(null) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    val startDatePickerState = rememberDatePickerState()
+    val endDatePickerState = rememberDatePickerState()
+    
+    // Departments
+    var deptName by remember { mutableStateOf("") }
+    var deptAmt by remember { mutableStateOf("") }
+    var departments by remember { mutableStateOf<List<Pair<String, Double>>>(emptyList()) }
+    
+    val dateFormatter = remember { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()) }
+    
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            // Header with Cancel, Title, and Save
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = Color(0xFF007AFF))
+                }
+                Text(
+                    text = "Add Phase",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                val isSaveEnabled = phaseName.isNotBlank() && 
+                    startDate != null && 
+                    endDate != null && 
+                    endDate!!.time >= startDate!!.time &&
+                    departments.isNotEmpty()
+                TextButton(
+                    onClick = {
+                        if (isSaveEnabled) {
+                            val departmentsMap = departments.associate { it.first to it.second }
+                            approverProjectViewModel.addPhase(
+                                projectId = projectId,
+                                phaseName = phaseName.trim(),
+                                startDate = dateFormatter.format(startDate!!),
+                                endDate = dateFormatter.format(endDate!!),
+                                departments = departmentsMap
+                            )
+                            android.widget.Toast.makeText(context, "Phase added successfully", android.widget.Toast.LENGTH_SHORT).show()
+                            onPhaseAdded()
+                        }
+                    },
+                    enabled = isSaveEnabled
+                ) {
+                    Text(
+                        "Save",
+                        color = if (isSaveEnabled) Color(0xFF007AFF) else Color(0xFFC7C7CC)
+                    )
+                }
+            }
+            
+            Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
+            
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Phase Name
+                OutlinedTextField(
+                    value = phaseName,
+                    onValueChange = { phaseName = it },
+                    label = { Text("Phase Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF007AFF),
+                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                    )
+                )
+                
+                // Start Date
+                OutlinedTextField(
+                    value = startDate?.let { dateFormatter.format(it) } ?: "",
+                    onValueChange = { },
+                    readOnly = true,
+                    label = { Text("Start Date *") },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = "Select Date",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.clickable { showStartDatePicker = true }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showStartDatePicker = true },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF007AFF),
+                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                    )
+                )
+                
+                // End Date
+                OutlinedTextField(
+                    value = endDate?.let { dateFormatter.format(it) } ?: "",
+                    onValueChange = { },
+                    readOnly = true,
+                    label = { Text("End Date *") },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = "Select Date",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.clickable { showEndDatePicker = true }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showEndDatePicker = true },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF007AFF),
+                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                    )
+                )
+                
+                // Error if end date is before start date
+                if (endDate != null && startDate != null && endDate!!.time < startDate!!.time) {
+                    Text(
+                        text = "End Date must be on or after Start Date",
+                        color = Color(0xFFD32F2F),
+                        fontSize = 12.sp
+                    )
+                }
+                
+                Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
+                
+                // Department Section
+                Text(
+                    text = "DEPARTMENTS",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Color(0xFF8E8E93),
+                    letterSpacing = 0.5.sp
+                )
+                
+                // Department Name and Budget
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = deptName,
+                        onValueChange = { deptName = it },
+                        label = { Text("Department") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF007AFF),
+                            unfocusedBorderColor = Color(0xFFC7C7CC)
+                        ),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = deptAmt,
+                        onValueChange = { deptAmt = it },
+                        label = { Text("Budget (₹)") },
+                        placeholder = { Text("0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        prefix = { Text("₹") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF007AFF),
+                            unfocusedBorderColor = Color(0xFFC7C7CC)
+                        )
+                    )
+                }
+                
+                Button(
+                    onClick = {
+                        val amt = if (deptAmt.isBlank()) {
+                            0.0
+                        } else {
+                            deptAmt.toDoubleOrNull() ?: 0.0
+                        }
+                        if (deptName.isNotEmpty() && amt >= 0) {
+                            departments = departments + Pair(deptName.trim(), amt)
+                            deptName = ""
+                            deptAmt = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007AFF), contentColor = Color.White),
+                    shape = RoundedCornerShape(8.dp),
+                    enabled = deptName.isNotBlank()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Add Department")
+                }
+                
+                // Department list
+                if (departments.isNotEmpty()) {
+                    departments.forEachIndexed { index, dept ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = dept.first,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        text = formatCurrencyWithoutDecimals(dept.second),
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    departments = departments.filterIndexed { idx, _ -> idx != index }
+                                }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Remove",
+                                        tint = Color(0xFFD32F2F)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+    
+    // Start Date Picker
+    if (showStartDatePicker) {
+        DatePickerDialog(
+            onDateSelected = { selectedDate ->
+                startDate = selectedDate
+                showStartDatePicker = false
+            },
+            onDismiss = { showStartDatePicker = false },
+            datePickerState = startDatePickerState,
+            title = "Select Start Date"
+        )
+    }
+    
+    // End Date Picker
+    if (showEndDatePicker) {
+        DatePickerDialog(
+            onDateSelected = { selectedDate ->
+                if (startDate == null || selectedDate.time >= startDate!!.time) {
+                    endDate = selectedDate
+                } else {
+                    android.widget.Toast.makeText(context, "End Date must be on or after Start Date", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                showEndDatePicker = false
+            },
+            onDismiss = { showEndDatePicker = false },
+            datePickerState = endDatePickerState,
+            title = "Select End Date"
+        )
+    }
+}
+
+// Edit Phase Bottom Sheet
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditPhaseBottomSheet(
+    projectId: String,
+    phaseId: String,
+    currentPhaseName: String,
+    currentStartDate: String?,
+    currentEndDate: String?,
+    onDismiss: () -> Unit,
+    onPhaseUpdated: () -> Unit,
+    approverProjectViewModel: ApproverProjectViewModel
+) {
+    val context = LocalContext.current
+    var phaseName by remember { mutableStateOf(currentPhaseName) }
+    var startDate by remember { mutableStateOf<Date?>(null) }
+    var endDate by remember { mutableStateOf<Date?>(null) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    val startDatePickerState = rememberDatePickerState()
+    val endDatePickerState = rememberDatePickerState()
+    
+    val dateFormatter = remember { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()) }
+    
+    // Initialize dates from current values
+    LaunchedEffect(currentStartDate, currentEndDate) {
+        if (currentStartDate != null) {
+            try {
+                startDate = dateFormatter.parse(currentStartDate)
+            } catch (e: Exception) {
+                // Ignore parse errors
+            }
+        }
+        if (currentEndDate != null) {
+            try {
+                endDate = dateFormatter.parse(currentEndDate)
+            } catch (e: Exception) {
+                // Ignore parse errors
+            }
+        }
+    }
+    
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            // Header with Cancel, Title, and Save
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = Color(0xFF007AFF))
+                }
+                Text(
+                    text = "Edit Phase",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                val isSaveEnabled = phaseName.isNotBlank() && 
+                    startDate != null && 
+                    endDate != null && 
+                    endDate!!.time >= startDate!!.time
+                TextButton(
+                    onClick = {
+                        if (isSaveEnabled) {
+                            approverProjectViewModel.updatePhaseDetails(
+                                projectId = projectId,
+                                phaseId = phaseId,
+                                phaseName = phaseName.trim(),
+                                startDate = dateFormatter.format(startDate!!),
+                                endDate = dateFormatter.format(endDate!!)
+                            )
+                            android.widget.Toast.makeText(context, "Phase updated successfully", android.widget.Toast.LENGTH_SHORT).show()
+                            onPhaseUpdated()
+                        }
+                    },
+                    enabled = isSaveEnabled
+                ) {
+                    Text(
+                        "Save",
+                        color = if (isSaveEnabled) Color(0xFF007AFF) else Color(0xFFC7C7CC)
+                    )
+                }
+            }
+            
+            Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
+            
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Phase Name
+                OutlinedTextField(
+                    value = phaseName,
+                    onValueChange = { phaseName = it },
+                    label = { Text("Phase Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF007AFF),
+                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                    )
+                )
+                
+                // Start Date
+                OutlinedTextField(
+                    value = startDate?.let { dateFormatter.format(it) } ?: "",
+                    onValueChange = { },
+                    readOnly = true,
+                    label = { Text("Start Date *") },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = "Select Date",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.clickable { showStartDatePicker = true }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showStartDatePicker = true },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF007AFF),
+                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                    )
+                )
+                
+                // End Date
+                OutlinedTextField(
+                    value = endDate?.let { dateFormatter.format(it) } ?: "",
+                    onValueChange = { },
+                    readOnly = true,
+                    label = { Text("End Date *") },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = "Select Date",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.clickable { showEndDatePicker = true }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showEndDatePicker = true },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF007AFF),
+                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                    )
+                )
+                
+                // Error if end date is before start date
+                if (endDate != null && startDate != null && endDate!!.time < startDate!!.time) {
+                    Text(
+                        text = "End Date must be on or after Start Date",
+                        color = Color(0xFFD32F2F),
+                        fontSize = 12.sp
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+    
+    // Start Date Picker
+    if (showStartDatePicker) {
+        DatePickerDialog(
+            onDateSelected = { selectedDate ->
+                startDate = selectedDate
+                showStartDatePicker = false
+            },
+            onDismiss = { showStartDatePicker = false },
+            datePickerState = startDatePickerState,
+            title = "Select Start Date"
+        )
+    }
+    
+    // End Date Picker
+    if (showEndDatePicker) {
+        DatePickerDialog(
+            onDateSelected = { selectedDate ->
+                if (startDate == null || selectedDate.time >= startDate!!.time) {
+                    endDate = selectedDate
+                } else {
+                    android.widget.Toast.makeText(context, "End Date must be on or after Start Date", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                showEndDatePicker = false
+            },
+            onDismiss = { showEndDatePicker = false },
+            datePickerState = endDatePickerState,
+            title = "Select End Date"
         )
     }
 }

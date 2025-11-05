@@ -527,12 +527,12 @@ fun NewProjectScreen(
                             )
                         )
 
-                        // Phase End Date
+                        // Phase End Date - Now Required
                         OutlinedTextField(
                             value = phaseDraft.end?.let { dateFormatter.format(it) } ?: "",
                             onValueChange = { },
                             readOnly = true,
-                            label = { Text("End Date (Optional)") },
+                            label = { Text("End Date *") },
                             trailingIcon = {
                                 Icon(
                                     Icons.Default.DateRange,
@@ -1735,11 +1735,11 @@ fun isFormValidForPhases(
     if (selectedApprover == null) return false
     if (selectedTeamMembers.isEmpty()) return false
     if (phases.isEmpty()) return false
-    // validate phase dates (start required; end optional but must be >= start)
+    // validate phase dates (both start and end are required; end must be >= start)
     phases.forEach { p ->
         val start = p.start ?: return false
-        val end = p.end
-        if (end != null && end.time < start.time) return false
+        val end = p.end ?: return false // End date is now required
+        if (end.time < start.time) return false
         // Each phase must have at least one department
         if (p.departments.isEmpty()) return false
     }
@@ -1756,19 +1756,20 @@ fun getPhaseFormValidationError(
     if (selectedApprover == null) return "Please select a project manager (approver)"
     if (selectedTeamMembers.isEmpty()) return "Please select at least one team member"
     if (phases.isEmpty()) return "Please add at least one phase"
-    // Ensure every phase has start, and if end is present then start <= end
+    // Ensure every phase has both start and end dates, and end >= start
     phases.forEachIndexed { idx, p ->
         val phaseNumber = idx + 1
         if (p.start == null) {
-            return "Phase $phaseNumber requires a Start Planned date"
+            return "Phase $phaseNumber requires a Start Date"
         }
-        if (p.end != null) {
-            // allow same-day, so only error if end before start
-            val startMillis = p.start!!.time
-            val endMillis = p.end!!.time
-            if (endMillis < startMillis) {
-                return "Phase $phaseNumber: End Planned date must be on or after Start Planned date"
-            }
+        if (p.end == null) {
+            return "Phase $phaseNumber requires an End Date"
+        }
+        // End date must be >= start date
+        val startMillis = p.start!!.time
+        val endMillis = p.end!!.time
+        if (endMillis < startMillis) {
+            return "Phase $phaseNumber: End Date must be on or after Start Date"
         }
         // Each phase must have at least one department
         if (p.departments.isEmpty()) {

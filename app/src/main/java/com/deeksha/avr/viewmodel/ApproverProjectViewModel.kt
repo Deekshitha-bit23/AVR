@@ -462,4 +462,72 @@ class ApproverProjectViewModel @Inject constructor(
             }
         }
     }
+    
+    fun addPhase(
+        projectId: String,
+        phaseName: String,
+        startDate: String,
+        endDate: String,
+        departments: Map<String, Double>
+    ) {
+        viewModelScope.launch {
+            try {
+                // Get existing phases to determine next phase number
+                val existingPhases = projectRepository.getPhasesForProject(projectId)
+                val nextPhaseNumber = if (existingPhases.isEmpty()) {
+                    1
+                } else {
+                    existingPhases.maxOfOrNull { it.phaseNumber }?.plus(1) ?: 1
+                }
+                
+                val newPhase = com.deeksha.avr.model.Phase(
+                    phaseName = phaseName,
+                    phaseNumber = nextPhaseNumber,
+                    startDate = startDate,
+                    endDate = endDate,
+                    departments = departments,
+                    categories = emptyList(),
+                    isActive = true
+                )
+                
+                val result = projectRepository.addPhaseToProject(projectId, newPhase)
+                if (result.isSuccess) {
+                    // Refresh project data
+                    loadProjectBudgetSummary(projectId)
+                } else {
+                    Log.e("ApproverProjectVM", "Failed to add phase: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error adding phase: ${e.message}")
+            }
+        }
+    }
+    
+    fun updatePhaseDetails(
+        projectId: String,
+        phaseId: String,
+        phaseName: String,
+        startDate: String?,
+        endDate: String?
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = projectRepository.updatePhaseDetails(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    phaseName = phaseName,
+                    startDate = startDate,
+                    endDate = endDate
+                )
+                if (result.isSuccess) {
+                    // Refresh project data
+                    loadProjectBudgetSummary(projectId)
+                } else {
+                    Log.e("ApproverProjectVM", "Failed to update phase details: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error updating phase details: ${e.message}")
+            }
+        }
+    }
 } 

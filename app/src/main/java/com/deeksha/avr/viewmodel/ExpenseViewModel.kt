@@ -371,12 +371,13 @@ class ExpenseViewModel @Inject constructor(
                 
                 val amount = formData.amount.toDouble()
                 
-                // Budget validation
-                Log.d("ExpenseViewModel", "🔍 Validating budget for department: ${formData.department}, amount: $amount")
+                // Budget validation - now includes phaseId to check phase-specific budget
+                Log.d("ExpenseViewModel", "🔍 Validating budget for department: ${formData.department}, phase: ${formData.phaseId}, amount: $amount")
                 val budgetValidation = budgetValidationService.validateExpenseAgainstBudget(
                     projectId = projectId,
                     department = formData.department,
-                    newExpenseAmount = amount
+                    newExpenseAmount = amount,
+                    phaseId = formData.phaseId
                 )
                 
                 _budgetValidationResult.value = budgetValidation
@@ -404,7 +405,8 @@ class ExpenseViewModel @Inject constructor(
                     modeOfPayment = formData.modeOfPayment,
                     netAmount = amount, // For now, net amount = amount
                     attachmentUrl = formData.attachmentUri,
-                    status = ExpenseStatus.PENDING
+                    status = ExpenseStatus.PENDING,
+                    phaseId = formData.phaseId
                 )
                 
                 val result = expenseRepository.addExpense(expense)
@@ -456,14 +458,15 @@ class ExpenseViewModel @Inject constructor(
     }
     
     // Budget validation methods
-    fun validateBudget(projectId: String, department: String, amount: Double) {
+    fun validateBudget(projectId: String, department: String, amount: Double, phaseId: String? = null) {
         viewModelScope.launch {
             try {
-                Log.d("ExpenseViewModel", "🔍 Validating budget for department: $department, amount: $amount")
+                Log.d("ExpenseViewModel", "🔍 Validating budget for department: $department, phase: $phaseId, amount: $amount")
                 val validationResult = budgetValidationService.validateExpenseAgainstBudget(
                     projectId = projectId,
                     department = department,
-                    newExpenseAmount = amount
+                    newExpenseAmount = amount,
+                    phaseId = phaseId
                 )
                 
                 _budgetValidationResult.value = validationResult

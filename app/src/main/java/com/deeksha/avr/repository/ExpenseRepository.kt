@@ -54,7 +54,8 @@ class ExpenseRepository @Inject constructor(
                 reviewedAt = expenseData["reviewedAt"] as? Timestamp,
                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                 reviewComments = expenseData["reviewComments"] as? String ?: "",
-                receiptNumber = expenseData["receiptNumber"] as? String ?: ""
+                receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                phaseId = expenseData["phaseId"] as? String ?: ""
             )
         } catch (e: Exception) {
             Log.e("ExpenseRepository", "Error mapping expense: ${e.message}")
@@ -173,7 +174,8 @@ class ExpenseRepository @Inject constructor(
                 "reviewedAt" to expense.reviewedAt,
                 "reviewedBy" to expense.reviewedBy,
                 "reviewComments" to expense.reviewComments,
-                "receiptNumber" to expense.receiptNumber
+                "receiptNumber" to expense.receiptNumber,
+                "phaseId" to expense.phaseId
             )
             
             // Store expense in Project1 collection (primary location)
@@ -515,7 +517,8 @@ class ExpenseRepository @Inject constructor(
                 "reviewedAt" to expense.reviewedAt,
                 "reviewedBy" to expense.reviewedBy,
                 "reviewComments" to expense.reviewComments,
-                "receiptNumber" to expense.receiptNumber
+                "receiptNumber" to expense.receiptNumber,
+                "phaseId" to expense.phaseId
             )
             
             firestore.collection("projects")
@@ -1499,5 +1502,44 @@ class ExpenseRepository @Inject constructor(
             }
         
         awaitClose { listener.remove() }
+    }
+    
+    // Method to get expenses by phaseId
+    suspend fun getExpensesByPhaseId(projectId: String, phaseId: String): List<Expense> {
+        return try {
+            Log.d("ExpenseRepository", "🔄 Getting expenses for phase: $phaseId in project: $projectId")
+            
+            val snapshot = firestore.collection("projects")
+                .document(projectId)
+                .collection("expenses")
+                .whereEqualTo("phaseId", phaseId)
+                .get()
+                .await()
+            
+            val expenses = snapshot.documents.mapNotNull { doc ->
+                mapDocumentToExpense(doc, projectId)
+            }
+            
+            Log.d("ExpenseRepository", "✅ Found ${expenses.size} expenses for phase: $phaseId")
+            expenses
+        } catch (e: Exception) {
+            Log.e("ExpenseRepository", "❌ Error getting expenses by phaseId: ${e.message}")
+            emptyList()
+        }
+    }
+    
+    // Method to calculate total expenses for a phase
+    suspend fun getPhaseExpensesTotal(projectId: String, phaseId: String): Double {
+        return try {
+            val expenses = getExpensesByPhaseId(projectId, phaseId)
+            val total = expenses
+                .filter { it.status == ExpenseStatus.APPROVED }
+                .sumOf { it.amount }
+            Log.d("ExpenseRepository", "💰 Phase $phaseId total approved expenses: $total")
+            total
+        } catch (e: Exception) {
+            Log.e("ExpenseRepository", "❌ Error calculating phase expenses total: ${e.message}")
+            0.0
+        }
     }
 } 
