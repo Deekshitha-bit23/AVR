@@ -95,11 +95,27 @@ class TemporaryApproverViewModel @Inject constructor(
                 // Clear any previous error
                 _error.value = null
                 
+                // Get current user's customer ID (their UID)
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                val currentCustomerId = firebaseUser?.uid
+                
+                if (currentCustomerId == null) {
+                    Log.e(TAG, "❌ No current user found")
+                    _error.value = "User not authenticated"
+                    _availableApprovers.value = emptyList()
+                    return@launch
+                }
+                
                 // Get all users from the database (returns List<User> directly)
                 val allUsers = authRepository.getAllUsers()
                 
+                // Filter by current customer ID - only show approvers belonging to this customer
+                val customerUsers = allUsers.filter { user ->
+                    user.customerId == currentCustomerId || (user.customerId == null && user.uid == currentCustomerId)
+                }
+                
                 // Safely filter users who can be approvers (only APPROVER role) and are active
-                val approvers = allUsers.filter { user ->
+                val approvers = customerUsers.filter { user ->
                     try {
                         user.isActive && user.role.name == "APPROVER"
                     } catch (e: Exception) {
@@ -109,11 +125,11 @@ class TemporaryApproverViewModel @Inject constructor(
                 }
                 
                 _availableApprovers.value = approvers
-                Log.d(TAG, "✅ Loaded ${approvers.size} available approvers from database")
+                Log.d(TAG, "✅ Loaded ${approvers.size} available approvers for customer: $currentCustomerId")
                 
                 // Log each approver for debugging
                 approvers.forEach { approver ->
-                    Log.d(TAG, "📋 Available approver: ${approver.name} (${approver.phone}) - Role: ${approver.role.name}")
+                    Log.d(TAG, "📋 Available approver: ${approver.name} (${approver.phone}) - Role: ${approver.role.name}, customerId: ${approver.customerId}")
                 }
                 
             } catch (e: Exception) {

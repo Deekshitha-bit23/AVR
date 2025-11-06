@@ -67,8 +67,8 @@ class ProjectViewModel @Inject constructor(
     }
 
     
-    suspend fun createProject(project: Project): Result<String> {
-        return projectRepository.createProject(project)
+    suspend fun createProject(project: Project, customerId: String): Result<String> {
+        return projectRepository.createProject(project, customerId)
     }
     
     suspend fun updateProject(projectId: String, project: Project): Result<Unit> {

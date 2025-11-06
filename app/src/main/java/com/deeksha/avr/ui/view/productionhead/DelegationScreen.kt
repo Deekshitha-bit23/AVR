@@ -115,11 +115,26 @@ fun DelegationScreen(
             isLoadingApprovers = true
             approverError = null
             try {
+                // Get current user's customer ID (their UID)
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                val currentCustomerId = firebaseUser?.uid
+                
+                if (currentCustomerId == null) {
+                    approverError = "User not authenticated"
+                    isLoadingApprovers = false
+                    return@LaunchedEffect
+                }
+                
                 val authRepository = AuthRepository(FirebaseFirestore.getInstance())
                 val allApprovers = authRepository.getUsersByRole(UserRole.APPROVER)
                 
+                // Filter by current customer ID - only show approvers belonging to this customer
+                val customerApprovers = allApprovers.filter { approver ->
+                    approver.customerId == currentCustomerId || (approver.customerId == null && approver.uid == currentCustomerId)
+                }
+                
                 // Filter out permanent approver and current temporary approver
-                val filteredApprovers = allApprovers.filter { approver ->
+                val filteredApprovers = customerApprovers.filter { approver ->
                     val isPermanentApprover = editingProject?.managerId == approver.phone
                     val isCurrentTemporaryApprover = currentApprover?.approverPhone == approver.phone
                     

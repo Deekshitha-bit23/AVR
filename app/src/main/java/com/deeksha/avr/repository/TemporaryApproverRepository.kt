@@ -8,6 +8,7 @@ import com.deeksha.avr.model.NotificationType
 import com.deeksha.avr.service.NotificationService
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.Timestamp
+import dagger.Lazy
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,7 +16,7 @@ import javax.inject.Singleton
 @Singleton
 class TemporaryApproverRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val notificationService: NotificationService?
+    private val notificationService: Lazy<NotificationService>
 ) {
     
     companion object {
@@ -74,7 +75,7 @@ class TemporaryApproverRepository @Inject constructor(
             Log.d(TAG, "✅ Project document updated with temporary approver phone: $approverPhone")
             
             // Send notification to the temporary approver
-            notificationService?.let { service ->
+            notificationService.get().let { service ->
                 sendTemporaryApproverNotification(projectId, approverId, approverName, approverPhone, expiringDate, service)
             }
             
@@ -555,7 +556,7 @@ class TemporaryApproverRepository @Inject constructor(
             cleanupPendingAssignments(projectId)
             
             // Send notification to production head about acceptance
-            notificationService?.let { service ->
+            notificationService.get().let { service ->
                 sendAssignmentResponseNotification(projectId, approverId, true, responseMessage, service)
             }
             
@@ -737,7 +738,7 @@ class TemporaryApproverRepository @Inject constructor(
             Log.d(TAG, "✅ Temporary approver assignment rejected and completely removed from project")
             
             // Send notification to production head about rejection
-            notificationService?.let { service ->
+            notificationService.get().let { service ->
                 sendAssignmentResponseNotification(projectId, approverId, false, responseMessage, service)
             }
             
@@ -760,7 +761,7 @@ class TemporaryApproverRepository @Inject constructor(
         approverId: String,
         isAccepted: Boolean,
         responseMessage: String,
-        notificationService: NotificationService
+        service: NotificationService
     ) {
         try {
             Log.d(TAG, "🔄 Sending assignment response notification for project $projectId")
@@ -811,7 +812,7 @@ class TemporaryApproverRepository @Inject constructor(
             )
             
             // Send the notification
-            val notificationResult = notificationService.sendNotification(notification)
+            val notificationResult = service.sendNotification(notification)
             
             if (notificationResult.isSuccess) {
                 Log.d(TAG, "✅ Assignment response notification sent successfully")
@@ -833,7 +834,7 @@ class TemporaryApproverRepository @Inject constructor(
         approverName: String,
         approverPhone: String,
         expiringDate: Timestamp,
-        notificationService: NotificationService
+        service: NotificationService
     ) {
         try {
             Log.d(TAG, "🔄 Sending temporary approver notification to: $approverName ($approverPhone)")
@@ -879,7 +880,7 @@ class TemporaryApproverRepository @Inject constructor(
             Log.d(TAG, "   - projectName: $projectName")
             
             // Send the notification
-            val notificationResult = notificationService.sendNotification(notification)
+            val notificationResult = service.sendNotification(notification)
             
             if (notificationResult.isSuccess) {
                 Log.d(TAG, "✅ Temporary approver notification sent successfully to: $approverName")
@@ -951,7 +952,7 @@ class TemporaryApproverRepository @Inject constructor(
             Log.d(TAG, "✅ Temporary approver assignment created successfully (auto-accepted)")
             
             // Send informational notification to the temporary approver
-            notificationService?.sendTemporaryApproverAssignmentNotification(
+            notificationService.get().sendTemporaryApproverAssignmentNotification(
                 projectId = projectId,
                 approverId = approverId,
                 approverName = approverName,
@@ -1173,7 +1174,7 @@ class TemporaryApproverRepository @Inject constructor(
             val changeDescription = buildChangeDescription(updatedApprover, originalApprover)
             
             // Send notification using the notification service
-            notificationService?.sendDelegationChangeNotification(
+            notificationService.get().sendDelegationChangeNotification(
                 approverId = updatedApprover.approverId,
                 approverPhone = updatedApprover.approverPhone,
                 projectId = projectId,
@@ -1214,7 +1215,7 @@ class TemporaryApproverRepository @Inject constructor(
             val projectName = projectData["name"] as? String ?: "Unknown Project"
             
             // Send notification using the notification service
-            notificationService?.sendDelegationRemovalNotification(
+            notificationService.get().sendDelegationRemovalNotification(
                 approverId = approverId,
                 approverPhone = approverPhone,
                 projectId = projectId,
@@ -1269,7 +1270,7 @@ class TemporaryApproverRepository @Inject constructor(
             val approverName = approverData?.get("name") as? String ?: "Approver"
             
             // Send notification using the notification service
-            notificationService?.sendDelegationResponseConfirmation(
+            notificationService.get().sendDelegationResponseConfirmation(
                 approverId = approverId,
                 approverPhone = approverPhone,
                 projectId = projectId,

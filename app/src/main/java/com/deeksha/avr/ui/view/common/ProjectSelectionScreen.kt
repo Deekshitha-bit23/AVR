@@ -501,8 +501,8 @@ fun ProjectSelectionScreen(
                         items(projects) { project ->
                             ProjectCard(
                                 project = project,
-                                onProjectClick = { onProjectSelected(project.id) },
-                                onChatClick = { onNavigateToChat(project.id, project.name) },
+                                onProjectClick = { project.id?.let { onProjectSelected(it) } },
+                                onChatClick = { project.id?.let { onNavigateToChat(it, project.name) } },
                                 projectNotifications = notifications.filter { it.projectId == project.id }
                             )
                         }
@@ -552,7 +552,7 @@ fun ProjectCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = project.code.ifEmpty { project.name.take(2).uppercase() },
+                    text = (project.code ?: "").ifEmpty { project.name.take(2).uppercase() },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF4285F4)
@@ -648,7 +648,7 @@ fun ProjectCard(
                 
                 // Show end date if available
                 project.endDate?.let { endDate ->
-                    val daysLeft = FormatUtils.calculateDaysLeft(endDate.toDate().time)
+                    val daysLeft = FormatUtils.calculateDaysLeft(endDate)
                     Spacer(modifier = Modifier.height(4.dp))
                     val formattedDate = FormatUtils.formatDate(endDate)
                     val daysText = when {

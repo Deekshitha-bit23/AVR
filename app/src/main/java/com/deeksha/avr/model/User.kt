@@ -12,7 +12,8 @@ data class User(
     @PropertyName("isActive") val isActive: Boolean = true,
     @PropertyName("assignedProjects") val assignedProjects: List<String> = emptyList(),
     @PropertyName("deviceInfo") val deviceInfo: DeviceInfo = DeviceInfo(),
-    @PropertyName("notificationPreferences") val notificationPreferences: NotificationPreferences = NotificationPreferences()
+    @PropertyName("notificationPreferences") val notificationPreferences: NotificationPreferences = NotificationPreferences(),
+    @PropertyName("customerId") val customerId: String? = null // Customer ID (Production Head's UID) who created this user
 )
 
 enum class UserRole {

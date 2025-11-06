@@ -219,8 +219,8 @@ fun ProductionHeadProjectSelectionScreen(
                     items(projects) { project ->
                         ProductionHeadProjectCard(
                             project = project,
-                            onClick = { onProjectSelected(project.id) },
-                            onEditClick = { onEditProject(project.id) }
+                            onClick = { project.id?.let { onProjectSelected(it) } },
+                            onEditClick = { project.id?.let { onEditProject(it) } }
                         )
                     }
                     
@@ -271,7 +271,7 @@ fun ProductionHeadProjectCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = project.code.ifEmpty { project.name.take(2).uppercase() },
+                            text = (project.code ?: "").ifEmpty { project.name.take(2).uppercase() },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF4285F4)
@@ -364,7 +364,7 @@ fun ProductionHeadProjectCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Days left
-                        val daysLeft = FormatUtils.calculateDaysLeft(project.endDate.toDate().time)
+                        val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
                         Text(
                             text = "${daysLeft} days left",
                             fontSize = 12.sp,

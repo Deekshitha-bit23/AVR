@@ -10,19 +10,112 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ProjectRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val temporaryApproverRepository: TemporaryApproverRepository
+    private val temporaryApproverRepository: TemporaryApproverRepository,
+    private val authRepository: AuthRepository
 ) {
     
+    // Helper function to parse project from Firestore document
+    private fun parseProjectFromDocument(doc: com.google.firebase.firestore.DocumentSnapshot): Project? {
+        return try {
+            val projectData = doc.data ?: return null
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            
+            // Convert Timestamp to String for dates
+            val startDateString = when (val startDate = projectData["startDate"]) {
+                is com.google.firebase.Timestamp -> dateFormatter.format(startDate.toDate())
+                is String -> startDate
+                else -> null
+            }
+            
+            val endDateString = when (val endDate = projectData["endDate"]) {
+                is com.google.firebase.Timestamp -> dateFormatter.format(endDate.toDate())
+                is String -> endDate
+                else -> null
+            }
+            
+            // Handle createdAt and updatedAt - ensure they're non-null Timestamps
+            val createdAt = when (val created = projectData["createdAt"]) {
+                is com.google.firebase.Timestamp -> created
+                else -> com.google.firebase.Timestamp.now()
+            }
+            
+            val updatedAt = when (val updated = projectData["updatedAt"]) {
+                is com.google.firebase.Timestamp -> updated
+                else -> com.google.firebase.Timestamp.now()
+            }
+            
+            // Handle managerIds - check both new field and legacy managerId
+            val managerIds = when {
+                projectData.containsKey("managerIds") -> (projectData["managerIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                else -> {
+                    val legacyManagerId = projectData["managerId"] as? String
+                    if (!legacyManagerId.isNullOrEmpty()) listOf(legacyManagerId) else emptyList()
+                }
+            }
+            
+            Project(
+                id = doc.id,
+                name = projectData["name"] as? String ?: "",
+                description = projectData["description"] as? String ?: "",
+                client = projectData["client"] as? String ?: "",
+                location = projectData["location"] as? String ?: "",
+                currency = projectData["currency"] as? String ?: "",
+                budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
+                status = projectData["status"] as? String ?: "INACTIVE",
+                startDate = startDateString,
+                endDate = endDateString,
+                teamMembers = (projectData["teamMembers"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                managerIds = managerIds,
+                tempApproverID = projectData["tempApproverID"] as? String,
+                Allow_Template_Overrides = projectData["Allow_Template_Overrides"] as? Boolean,
+                createdAt = createdAt,
+                updatedAt = updatedAt,
+                // Legacy fields for backward compatibility
+                spent = (projectData["spent"] as? Number)?.toDouble(),
+                managerId = projectData["managerId"] as? String,
+                approverIds = (projectData["approverIds"] as? List<*>)?.mapNotNull { it as? String },
+                productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String },
+                code = projectData["code"] as? String,
+                departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { 
+                    (it.value as? Number)?.toDouble() ?: 0.0 
+                },
+                categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String },
+                temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String
+            )
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error parsing project document ${doc.id}: ${e.message}", e)
+            null
+        }
+    }
+    
     fun getUserProjects(userId: String): Flow<List<Project>> = callbackFlow {
-        Log.d("ProjectRepository", "🔥 Starting to fetch projects for user: $userId (from Project1 collection only)")
+        Log.d("ProjectRepository", "🔥 Starting to fetch projects for user: $userId (from customers/{customerId}/Projects)")
         
-        val listener = firestore.collection("Project1")
+        // Get customer ID first
+        val customerId = kotlinx.coroutines.runBlocking { getCurrentUserCustomerId() }
+        if (customerId == null) {
+            Log.e("ProjectRepository", "❌ No customer ID found for user")
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        
+        Log.d("ProjectRepository", "📧 Using customer ID: $customerId for user: $userId")
+        
+        val listener = firestore.collection("customers")
+            .document(customerId)
+            .collection("Projects")
             .whereArrayContains("teamMembers", userId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -31,41 +124,10 @@ class ProjectRepository @Inject constructor(
                     return@addSnapshotListener
                 }
                 
-                Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for user $userId from Firebase")
+                Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for user $userId from customers/$customerId/Projects")
                 
                 val projects = snapshot?.documents?.mapNotNull { doc ->
-                    try {
-                        val projectData = doc.data ?: emptyMap()
-                        
-                        Project(
-                            id = doc.id,
-                            name = projectData["name"] as? String ?: "",
-                            description = projectData["description"] as? String ?: "",
-                            client = projectData["client"] as? String ?: "",
-                            location = projectData["location"] as? String ?: "",
-                            currency = projectData["currency"] as? String ?: "",
-                            budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                            spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                            startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                            endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                            status = projectData["status"] as? String ?: "ACTIVE",
-                            managerId = projectData["managerId"] as? String ?: "",
-                            approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                            productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                            teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                            createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                            updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                            code = projectData["code"] as? String ?: "",
-                            departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { 
-                                (it.value as? Number)?.toDouble() ?: 0.0 
-                            } ?: emptyMap(),
-                            categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                            temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String ?: ""
-                        )
-                    } catch (e: Exception) {
-                        Log.e("ProjectRepository", "Error parsing user project document ${doc.id}: ${e.message}")
-                        null
-                    }
+                    parseProjectFromDocument(doc)
                 } ?: emptyList()
                 
                 Log.d("ProjectRepository", "🎯 Sending ${projects.size} projects for user $userId to UI")
@@ -86,10 +148,23 @@ class ProjectRepository @Inject constructor(
      * Get projects where the user is a temporary approver
      */
     fun getTemporaryApproverProjects(userId: String): Flow<List<Project>> = callbackFlow {
-        Log.d("ProjectRepository", "🔥 Starting to fetch temporary approver projects for user: $userId (from Project1 collection only)")
+        Log.d("ProjectRepository", "🔥 Starting to fetch temporary approver projects for user: $userId (from customers/{customerId}/Projects)")
         Log.d("ProjectRepository", "📱 User ID type: ${userId::class.simpleName}, length: ${userId.length}")
 
-        val listener = firestore.collection("Project1")
+        // Get customer ID first
+        val customerId = kotlinx.coroutines.runBlocking { getCurrentUserCustomerId() }
+        if (customerId == null) {
+            Log.e("ProjectRepository", "❌ No customer ID found for temporary approver")
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        
+        Log.d("ProjectRepository", "📧 Using customer ID: $customerId for temporary approver: $userId")
+
+        val listener = firestore.collection("customers")
+            .document(customerId)
+            .collection("Projects")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("ProjectRepository", "❌ Error fetching temporary approver projects: ${error.message}")
@@ -101,50 +176,21 @@ class ProjectRepository @Inject constructor(
 
                 val allProjects = snapshot?.documents?.mapNotNull { doc ->
                     Log.d("ProjectRepository", "🔍 Processing project document: ${doc.id}")
-                    try {
-                        val projectData = doc.data ?: emptyMap()
-                        Project(
-                            id = doc.id,
-                            name = projectData["name"] as? String ?: "",
-                            description = projectData["description"] as? String ?: "",
-                            client = projectData["client"] as? String ?: "",
-                            location = projectData["location"] as? String ?: "",
-                            currency = projectData["currency"] as? String ?: "",
-                            budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                            spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                            startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                            endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                            status = projectData["status"] as? String ?: "ACTIVE",
-                            managerId = projectData["managerId"] as? String ?: "",
-                            approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                            productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                            teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                            createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                            updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                            code = projectData["code"] as? String ?: "",
-                            departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues {
-                                (it.value as? Number)?.toDouble() ?: 0.0
-                            } ?: emptyMap(),
-                            categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                            temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String ?: ""
-                        ).also { project ->
-                            Log.d("ProjectRepository", "📋 Project ${project.name}: temporaryApproverPhone='${project.temporaryApproverPhone}'")
-                        }
-                    } catch (e: Exception) {
-                        Log.e("ProjectRepository", "Error parsing project document ${doc.id}: ${e.message}")
-                        null
+                    parseProjectFromDocument(doc)?.also { project ->
+                        Log.d("ProjectRepository", "📋 Project ${project.name}: temporaryApproverPhone='${project.temporaryApproverPhone}'")
                     }
                 } ?: emptyList()
 
                 // Filter projects where user is a temporary approver (only accepted assignments)
                 val temporaryProjects = allProjects.filter { project ->
                     // Normalize phone numbers for comparison (remove +91, spaces, etc.)
-                    val normalizedProjectPhone = project.temporaryApproverPhone.replace("+91", "").replace(" ", "").trim()
+                    val projectPhone = project.temporaryApproverPhone ?: ""
+                    val normalizedProjectPhone = projectPhone.replace("+91", "").replace(" ", "").trim()
                     val normalizedUserId = userId.replace("+91", "").replace(" ", "").trim()
                     
                     val isMatch = normalizedProjectPhone == normalizedUserId
                     Log.d("ProjectRepository", "🔍 Checking project ${project.name}:")
-                    Log.d("ProjectRepository", "   - temporaryApproverPhone='${project.temporaryApproverPhone}' -> normalized='$normalizedProjectPhone'")
+                    Log.d("ProjectRepository", "   - temporaryApproverPhone='$projectPhone' -> normalized='$normalizedProjectPhone'")
                     Log.d("ProjectRepository", "   - userId='$userId' -> normalized='$normalizedUserId'")
                     Log.d("ProjectRepository", "   - Match: $isMatch")
                     isMatch
@@ -153,7 +199,7 @@ class ProjectRepository @Inject constructor(
                 // Filter out rejected assignments - rejected assignments have empty temporaryApproverPhone
                 // because the reject logic removes this field from the project document
                 val acceptedTemporaryProjects = temporaryProjects.filter { project ->
-                    val hasTemporaryApproverPhone = project.temporaryApproverPhone.isNotEmpty()
+                    val hasTemporaryApproverPhone = !project.temporaryApproverPhone.isNullOrEmpty()
                     Log.d("ProjectRepository", "🔍 Project ${project.name}: hasTemporaryApproverPhone=$hasTemporaryApproverPhone")
                     hasTemporaryApproverPhone
                 }
@@ -177,52 +223,34 @@ class ProjectRepository @Inject constructor(
     }
 
     fun getApproverProjects(userId: String): Flow<List<Project>> = callbackFlow {
-        Log.d("ProjectRepository", "🔥 Starting to fetch projects for user: $userId (from Project1 collection only)")
+        Log.d("ProjectRepository", "🔥 Starting to fetch projects for approver: $userId (from customers/{customerId}/Projects)")
 
-        val listener = firestore.collection("Project1")
-            .whereEqualTo("managerId", userId)
+        // Get customer ID first
+        val customerId = kotlinx.coroutines.runBlocking { getCurrentUserCustomerId() }
+        if (customerId == null) {
+            Log.e("ProjectRepository", "❌ No customer ID found for approver")
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        
+        Log.d("ProjectRepository", "📧 Using customer ID: $customerId for approver: $userId")
+
+        val listener = firestore.collection("customers")
+            .document(customerId)
+            .collection("Projects")
+            .whereArrayContains("managerIds", userId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.e("ProjectRepository", "❌ Error fetching user projects: ${error.message}")
+                    Log.e("ProjectRepository", "❌ Error fetching approver projects: ${error.message}")
                     close(error)
                     return@addSnapshotListener
                 }
 
-                Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for user $userId from Firebase")
+                Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for approver $userId from customers/$customerId/Projects")
 
                 val regularProjects = snapshot?.documents?.mapNotNull { doc ->
-                    try {
-                        val projectData = doc.data ?: emptyMap()
-
-                        Project(
-                            id = doc.id,
-                            name = projectData["name"] as? String ?: "",
-                            description = projectData["description"] as? String ?: "",
-                            client = projectData["client"] as? String ?: "",
-                            location = projectData["location"] as? String ?: "",
-                            currency = projectData["currency"] as? String ?: "",
-                            budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                            spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                            startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                            endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                            status = projectData["status"] as? String ?: "ACTIVE",
-                            managerId = projectData["managerId"] as? String ?: "",
-                            approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                            productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                            teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                            createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                            updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                            code = projectData["code"] as? String ?: "",
-                            departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues {
-                                (it.value as? Number)?.toDouble() ?: 0.0
-                            } ?: emptyMap(),
-                            categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                            temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String ?: ""
-                        )
-                    } catch (e: Exception) {
-                        Log.e("ProjectRepository", "Error parsing user project document ${doc.id}: ${e.message}")
-                        null
-                    }
+                    parseProjectFromDocument(doc)
                 } ?: emptyList()
 
                 // For now, we'll only show regular projects
@@ -234,7 +262,8 @@ class ProjectRepository @Inject constructor(
 
                 Log.d("ProjectRepository", "🎯 Sending ${allProjects.size} projects for user $userId to UI (${regularProjects.size} regular + ${temporaryProjects.size} temporary)")
                 allProjects.forEach { project ->
-                    val projectType = if (project.managerId == userId) "Regular" else "Temporary"
+                    val managerId = project.managerId ?: project.managerIds.firstOrNull()
+                    val projectType = if (managerId == userId) "Regular" else "Temporary"
                     Log.d("ProjectRepository", "  📋 $projectType Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
                 }
                 
@@ -250,46 +279,334 @@ class ProjectRepository @Inject constructor(
     // Get a single project by ID - ONLY from Project1 collection
     suspend fun getProjectById(projectId: String): Project? {
         return try {
-            Log.d("ProjectRepository", "🔍 Getting project by ID: $projectId (from Project1 collection only)")
-            val document = firestore.collection("Project1").document(projectId).get().await()
-
-            if (!document.exists()) return null
-
-            val projectData = document.data ?: emptyMap()
-
-            val project = Project(
-                id = document.id,
-                name = projectData["name"] as? String ?: "",
-                description = projectData["description"] as? String ?: "",
-                client = projectData["client"] as? String ?: "",
-                location = projectData["location"] as? String ?: "",
-                currency = projectData["currency"] as? String ?: "",
-                budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                status = projectData["status"] as? String ?: "ACTIVE",
-                managerId = projectData["managerId"] as? String ?: "",
-                approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                code = projectData["code"] as? String ?: "",
-                departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 } ?: emptyMap(),
-                categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String ?: ""
-            )
-
-            Log.d("ProjectRepository", "✅ Found project: ${project.name}")
-            project
+            Log.d("ProjectRepository", "🔍 Getting project by ID: $projectId (from customers/{customerId}/Projects)")
+            
+            // First, try to get from current user's customer (most common case)
+            val customerId = getCurrentUserCustomerId()
+            if (customerId != null) {
+                val document = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .document(projectId)
+                    .get()
+                    .await()
+                
+                if (document.exists()) {
+                    val project = parseProjectFromDocument(document)
+                    if (project != null) {
+                        Log.d("ProjectRepository", "✅ Found project in current customer: ${project.name}")
+                        return project
+                    }
+                }
+            }
+            
+            // If not found in current customer, search across all customers
+            Log.d("ProjectRepository", "🔍 Project not found in current customer, searching all customers...")
+            val customersSnapshot = firestore.collection("customers").get().await()
+            
+            for (customerDoc in customersSnapshot.documents) {
+                val customerId = customerDoc.id
+                try {
+                    val document = firestore.collection("customers")
+                        .document(customerId)
+                        .collection("Projects")
+                        .document(projectId)
+                        .get()
+                        .await()
+                    
+                    if (document.exists()) {
+                        val project = parseProjectFromDocument(document)
+                        if (project != null) {
+                            Log.d("ProjectRepository", "✅ Found project in customer $customerId: ${project.name}")
+                            return project
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("ProjectRepository", "⚠️ Error checking customer $customerId: ${e.message}")
+                }
+            }
+            
+            Log.d("ProjectRepository", "❌ Project not found in any customer")
+            null
         } catch (e: Exception) {
-            Log.e("ProjectRepository", "❌ Error getting project by ID: ${e.message}")
+            Log.e("ProjectRepository", "❌ Error getting project by ID: ${e.message}", e)
             null
         }
     }
     
-    suspend fun createProject(project: Project): Result<String> {
+    /**
+     * Get customer ID by email. If not found, returns null.
+     */
+    suspend fun getCustomerIdByEmail(email: String): String? {
+        return try {
+            val querySnapshot = firestore.collection("customers")
+                .whereEqualTo("email", email)
+                .limit(1)
+                .get()
+                .await()
+            
+            if (!querySnapshot.isEmpty) {
+                querySnapshot.documents.first().id
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting customer by email: ${e.message}")
+            null
+        }
+    }
+    
+    /**
+     * Get or create customer for the given email
+     */
+    suspend fun getOrCreateCustomer(email: String, name: String, phoneNumber: String? = null): Result<String> {
+        return try {
+            // First try to get existing customer
+            val existingCustomerId = getCustomerIdByEmail(email)
+            if (existingCustomerId != null) {
+                return Result.success(existingCustomerId)
+            }
+            
+            // Create new customer if not found
+            val customer = com.deeksha.avr.model.Customer(
+                name = name,
+                email = email,
+                phoneNumber = phoneNumber,
+                businessName = "",
+                location = null,
+                createdAt = com.google.firebase.Timestamp.now(),
+                updatedAt = com.google.firebase.Timestamp.now()
+            )
+            
+            val docRef = firestore.collection("customers").add(customer).await()
+            Log.d("ProjectRepository", "✅ Created new customer: ${docRef.id}")
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting or creating customer: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    /**
+     * Get or create customer document with specific UID as document ID
+     */
+    suspend fun getOrCreateCustomerWithUid(uid: String, email: String, name: String, phoneNumber: String? = null): Result<String> {
+        return try {
+            // Check if customer document with this UID exists
+            val customerDoc = firestore.collection("customers").document(uid).get().await()
+            if (customerDoc.exists()) {
+                Log.d("ProjectRepository", "✅ Customer document already exists with UID: $uid")
+                // Update customer info if needed (don't overwrite existing data)
+                val existingData = customerDoc.data
+                if (existingData != null) {
+                    val updates = mutableMapOf<String, Any>()
+                    if (existingData["email"] != email && email.isNotBlank()) updates["email"] = email
+                    if (existingData["name"] != name && name.isNotBlank()) updates["name"] = name
+                    if (existingData["phoneNumber"] != phoneNumber && phoneNumber != null && phoneNumber.isNotBlank()) {
+                        updates["phoneNumber"] = phoneNumber
+                    }
+                    if (updates.isNotEmpty()) {
+                        updates["updatedAt"] = com.google.firebase.Timestamp.now()
+                        firestore.collection("customers").document(uid).update(updates).await()
+                        Log.d("ProjectRepository", "✅ Updated customer document with UID: $uid")
+                    }
+                }
+                return Result.success(uid)
+            }
+            
+            // Create customer document with UID as document ID (only if it doesn't exist)
+            val customer = com.deeksha.avr.model.Customer(
+                name = name,
+                email = email,
+                phoneNumber = phoneNumber,
+                businessName = "",
+                location = null,
+                createdAt = com.google.firebase.Timestamp.now(),
+                updatedAt = com.google.firebase.Timestamp.now()
+            )
+            
+            firestore.collection("customers").document(uid).set(customer).await()
+            Log.d("ProjectRepository", "✅ Created customer document with UID: $uid")
+            Result.success(uid)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting or creating customer with UID: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+    
+    /**
+     * Get current user's customer ID
+     * - For Production Head: Use their UID as customerId
+     * - For Users/Approvers: Use their customerId field from the user document (don't create customer documents)
+     */
+    private suspend fun getCurrentUserCustomerId(): String? {
+        return try {
+            // Get Firebase Auth current user UID
+            val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            if (firebaseUser == null || firebaseUser.uid.isBlank()) {
+                Log.w("ProjectRepository", "⚠️ No Firebase user found")
+                return null
+            }
+            
+            // Get current user from Firestore to check their role and customerId
+            val currentUser = authRepository.getCurrentUserFromFirebase()
+            if (currentUser == null) {
+                Log.w("ProjectRepository", "⚠️ No current user found in Firestore")
+                return null
+            }
+            
+            // Check if user is Production Head
+            if (currentUser.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD) {
+                // For Production Head: Use their UID as customerId and ensure customer document exists
+                val customerId = firebaseUser.uid
+                Log.d("ProjectRepository", "📧 Production Head - Using UID as customer ID: $customerId")
+                
+                val userEmail = if (currentUser.email.isNotBlank()) {
+                    currentUser.email
+                } else if (currentUser.phone.isNotBlank()) {
+                    "${currentUser.phone}@avr.local"
+                } else {
+                    "user@avr.local"
+                }
+                
+                // Ensure customer document exists with this UID (only for Production Head)
+                getOrCreateCustomerWithUid(
+                    uid = customerId,
+                    email = userEmail,
+                    name = currentUser.name.ifBlank { "User ${currentUser.phone}" },
+                    phoneNumber = currentUser.phone
+                )
+                
+                return customerId
+            } else {
+                // For Users/Approvers: Use their customerId field (don't create customer documents)
+                val customerId = currentUser.customerId
+                if (customerId != null && customerId.isNotBlank()) {
+                    Log.d("ProjectRepository", "📧 User/Approver - Using customerId from user document: $customerId")
+                    return customerId
+                } else {
+                    Log.w("ProjectRepository", "⚠️ User/Approver has no customerId field. Cannot find projects.")
+                    return null
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting current user customer ID: ${e.message}", e)
+            null
+        }
+    }
+    
+    /**
+     * Find customer ID for a given project ID
+     */
+    suspend fun findCustomerIdForProject(projectId: String): String? {
+        return try {
+            // First try current user's customer
+            val customerId = getCurrentUserCustomerId()
+            if (customerId != null) {
+                val document = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .document(projectId)
+                    .get()
+                    .await()
+                
+                if (document.exists()) {
+                    return customerId
+                }
+            }
+            
+            // Search across all customers
+            val customersSnapshot = firestore.collection("customers").get().await()
+            for (customerDoc in customersSnapshot.documents) {
+                val customerId = customerDoc.id
+                val document = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .document(projectId)
+                    .get()
+                    .await()
+                
+                if (document.exists()) {
+                    return customerId
+                }
+            }
+            
+            null
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error finding customer ID for project: ${e.message}", e)
+            null
+        }
+    }
+    
+    /**
+     * Get project document from the correct path: customers/{customerId}/Projects/{projectId}
+     * This replaces the old top-level projects collection access
+     */
+    suspend fun getProjectDocument(projectId: String): com.google.firebase.firestore.DocumentSnapshot? {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return null
+            }
+            
+            val projectDoc = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .get()
+                .await()
+            
+            if (!projectDoc.exists()) {
+                Log.e("ProjectRepository", "❌ Project not found: $projectId under customer: $customerId")
+                return null
+            }
+            
+            projectDoc
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error getting project document: ${e.message}", e)
+            null
+        }
+    }
+    
+    suspend fun createProject(project: Project, customerId: String): Result<String> {
+        return try {
+            // Create project under customers/{customerId}/Projects subcollection
+            val projectData = mapOf(
+                "name" to project.name,
+                "description" to project.description,
+                "client" to project.client,
+                "location" to project.location,
+                "currency" to project.currency,
+                "budget" to project.budget,
+                "status" to project.status,
+                "startDate" to project.startDate,
+                "endDate" to project.endDate,
+                "teamMembers" to project.teamMembers,
+                "managerIds" to project.managerIds,
+                "tempApproverID" to project.tempApproverID,
+                "Allow_Template_Overrides" to project.Allow_Template_Overrides,
+                "createdAt" to project.createdAt,
+                "updatedAt" to project.updatedAt
+            )
+            
+            val docRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .add(projectData)
+                .await()
+            
+            Log.d("ProjectRepository", "✅ Created project under customers/$customerId/Projects: ${docRef.id}")
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error creating project: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    // Legacy method for backward compatibility - will be removed
+    @Deprecated("Use createProject(project, customerId) instead")
+    suspend fun createProjectLegacy(project: Project): Result<String> {
         return try {
             // Store new projects temporarily in Project1 collection as requested
             val docRef = firestore.collection("Project1").add(project).await()
@@ -299,7 +616,46 @@ class ProjectRepository @Inject constructor(
         }
     }
 
-    suspend fun addPhasesToProject(projectId: String, phases: List<Phase>): Result<Unit> {
+    suspend fun addPhasesToProject(customerId: String, projectId: String, phases: List<Phase>): Result<Unit> {
+        return try {
+            val batch = firestore.batch()
+            // Phases under customers/{customerId}/Projects/{projectId}/phases
+            val phasesCol = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+            phases.forEach { phase ->
+                val doc = phasesCol.document()
+                batch.set(doc, phase)
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error adding phases to project: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    // Add a single phase to a project
+    suspend fun addPhaseToProject(customerId: String, projectId: String, phase: Phase): Result<String> {
+        return try {
+            val phasesCol = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+            val docRef = phasesCol.add(phase).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error adding phase to project: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    // Legacy methods for backward compatibility
+    @Deprecated("Use addPhasesToProject(customerId, projectId, phases) instead")
+    suspend fun addPhasesToProjectLegacy(projectId: String, phases: List<Phase>): Result<Unit> {
         return try {
             val batch = firestore.batch()
             // Phases under the temporary Project1 collection
@@ -315,8 +671,8 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    // Add a single phase to a project
-    suspend fun addPhaseToProject(projectId: String, phase: Phase): Result<String> {
+    @Deprecated("Use addPhaseToProject(customerId, projectId, phase) instead")
+    suspend fun addPhaseToProjectLegacy(projectId: String, phase: Phase): Result<String> {
         return try {
             val phasesCol = firestore.collection("Project1").document(projectId).collection("phases")
             val docRef = phasesCol.add(phase).await()
@@ -330,10 +686,30 @@ class ProjectRepository @Inject constructor(
     // Fetch phases for a project - ONLY from Project1 collection
     suspend fun getPhasesForProject(projectId: String): List<Phase> {
         return try {
-            val phasesQuery = firestore.collection("Project1").document(projectId).collection("phases")
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.w("ProjectRepository", "⚠️ Could not find customer for project: $projectId")
+                return emptyList()
+            }
+            
+            val phasesQuery = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+            
             val snapshot = phasesQuery.get().await()
             snapshot.documents.mapNotNull { doc ->
                 try {
+                    // Support both isEnabled (new) and active/isActive (legacy) for backward compatibility
+                    val isEnabled = when {
+                        doc.contains("isEnabled") -> doc.getBoolean("isEnabled") ?: true
+                        doc.contains("active") -> doc.getBoolean("active") ?: true
+                        doc.contains("isActive") -> doc.getBoolean("isActive") ?: true
+                        else -> true // Default to true if not found
+                    }
+                    
                     Phase(
                         id = doc.id,
                         phaseName = doc.getString("phaseName") ?: "",
@@ -342,7 +718,7 @@ class ProjectRepository @Inject constructor(
                         endDate = doc.getString("endDate"),
                         departments = (doc.get("departments") as? Map<String, Any>)?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 } ?: emptyMap(),
                         categories = (doc.get("categories") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                        isActive = doc.getBoolean("isActive") ?: true,
+                        isEnabled = isEnabled,
                         createdAt = doc.getTimestamp("createdAt") ?: com.google.firebase.Timestamp.now(),
                         updatedAt = doc.getTimestamp("updatedAt") ?: com.google.firebase.Timestamp.now()
                     )
@@ -351,30 +727,51 @@ class ProjectRepository @Inject constructor(
                 }
             }.sortedBy { it.phaseNumber }
         } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting phases for project: ${e.message}", e)
             emptyList()
         }
     }
 
-    suspend fun updatePhaseActive(
+    suspend fun updatePhaseEnabled(
         projectId: String,
         phaseId: String,
-        isActive: Boolean
+        isEnabled: Boolean
     ): Result<Unit> {
         return try {
-            firestore.collection("Project1")
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
                 .update(mapOf(
-                    "isActive" to isActive,
+                    "isEnabled" to isEnabled,
                     "updatedAt" to com.google.firebase.Timestamp.now()
                 ))
                 .await()
+            
+            Log.d("ProjectRepository", "✅ Phase $phaseId isEnabled updated to $isEnabled")
             Result.success(Unit)
         } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error updating phase enabled: ${e.message}", e)
             Result.failure(e)
         }
     }
+    
+    // Keep old function name for backward compatibility
+    @Deprecated("Use updatePhaseEnabled instead", ReplaceWith("updatePhaseEnabled(projectId, phaseId, isEnabled)"))
+    suspend fun updatePhaseActive(
+        projectId: String,
+        phaseId: String,
+        isActive: Boolean
+    ): Result<Unit> = updatePhaseEnabled(projectId, phaseId, isActive)
     
     // Update phase name, start date, and end date
     suspend fun updatePhaseDetails(
@@ -415,9 +812,42 @@ class ProjectRepository @Inject constructor(
     
     suspend fun updateProject(projectId: String, project: Project): Result<Unit> {
         return try {
-            firestore.collection("Project1").document(projectId).set(project).await()
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Project not found"))
+            }
+            
+            // Update project data
+            val projectData = mapOf(
+                "name" to project.name,
+                "description" to project.description,
+                "client" to project.client,
+                "location" to project.location,
+                "currency" to project.currency,
+                "budget" to project.budget,
+                "status" to project.status,
+                "startDate" to project.startDate,
+                "endDate" to project.endDate,
+                "teamMembers" to project.teamMembers,
+                "managerIds" to project.managerIds,
+                "tempApproverID" to project.tempApproverID,
+                "Allow_Template_Overrides" to project.Allow_Template_Overrides,
+                "updatedAt" to com.google.firebase.Timestamp.now()
+            )
+            
+            firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .update(projectData)
+                .await()
+            
+            Log.d("ProjectRepository", "✅ Updated project: $projectId in customer: $customerId")
             Result.success(Unit)
         } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error updating project: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -427,15 +857,31 @@ class ProjectRepository @Inject constructor(
      */
     suspend fun canDeleteProject(projectId: String): Boolean {
         return try {
-            val projectRef = firestore.collection("Project1").document(projectId)
+            // Find customerId for this project
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return false
+            }
+            
+            // Use the new path: customers/{customerId}/Projects/{projectId}
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+            
             val projectDoc = projectRef.get().await()
             
             if (!projectDoc.exists()) {
+                Log.e("ProjectRepository", "❌ Project document does not exist: $projectId")
                 return false
             }
             
             val status = projectDoc.getString("status") ?: "ACTIVE"
+            Log.d("ProjectRepository", "🔍 Checking project deletion - Project ID: $projectId, Status: $status")
+            
             if (status != "DRAFT") {
+                Log.w("ProjectRepository", "⚠️ Project status is not DRAFT: $status")
                 return false
             }
             
@@ -443,10 +889,14 @@ class ProjectRepository @Inject constructor(
             val expensesSnapshot = projectRef.collection("expenses").limit(1).get().await()
             val hasExpenses = expensesSnapshot.documents.isNotEmpty()
             
+            Log.d("ProjectRepository", "🔍 Project has expenses: $hasExpenses")
+            
             // Can delete only if DRAFT and no expenses
-            !hasExpenses
+            val canDelete = !hasExpenses
+            Log.d("ProjectRepository", "✅ Can delete project: $canDelete")
+            canDelete
         } catch (e: Exception) {
-            Log.e("ProjectRepository", "❌ Error checking if project can be deleted: ${e.message}")
+            Log.e("ProjectRepository", "❌ Error checking if project can be deleted: ${e.message}", e)
             false
         }
     }
@@ -456,21 +906,37 @@ class ProjectRepository @Inject constructor(
      */
     suspend fun deleteProject(projectId: String): Result<Unit> {
         return try {
-            val projectRef = firestore.collection("Project1").document(projectId)
+            // Find customerId for this project
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Project not found"))
+            }
+            
+            Log.d("ProjectRepository", "🗑️ Deleting project: $projectId from customer: $customerId")
+            
+            // Use the new path: customers/{customerId}/Projects/{projectId}
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
             
             // First verify the project can be deleted
             if (!canDeleteProject(projectId)) {
+                Log.w("ProjectRepository", "⚠️ Project cannot be deleted - validation failed")
                 return Result.failure(Exception("Project cannot be deleted. It must be in DRAFT status with no expenses."))
             }
             
             // Delete all phases
             val phasesSnapshot = projectRef.collection("phases").get().await()
+            Log.d("ProjectRepository", "🗑️ Deleting ${phasesSnapshot.documents.size} phases")
             phasesSnapshot.documents.forEach { phaseDoc ->
                 phaseDoc.reference.delete().await()
             }
             
             // Delete all expenses (should be empty, but clean up anyway)
             val expensesSnapshot = projectRef.collection("expenses").get().await()
+            Log.d("ProjectRepository", "🗑️ Deleting ${expensesSnapshot.documents.size} expenses")
             expensesSnapshot.documents.forEach { expenseDoc ->
                 expenseDoc.reference.delete().await()
             }
@@ -481,14 +947,14 @@ class ProjectRepository @Inject constructor(
             Log.d("ProjectRepository", "✅ Successfully deleted project: $projectId")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("ProjectRepository", "❌ Error deleting project: ${e.message}")
+            Log.e("ProjectRepository", "❌ Error deleting project: ${e.message}", e)
             Result.failure(e)
         }
     }
 
     /**
      * Add or update a single department allocation under a specific phase document.
-     * Phase documents are stored under Project1/{projectId}/phases/{phaseId}.
+     * Phase documents are stored under customers/{customerId}/Projects/{projectId}/phases/{phaseId}.
      */
     suspend fun addDepartmentToPhase(
         projectId: String,
@@ -497,19 +963,42 @@ class ProjectRepository @Inject constructor(
         budget: Double
     ): Result<Unit> {
         return try {
-            val phaseRef = firestore.collection("Project1")
+            Log.d("ProjectRepository", "🔍 Adding department '$departmentName' (₹$budget) to phase: $phaseId in project: $projectId")
+            
+            // Find customerId for this project
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customerId for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            Log.d("ProjectRepository", "✅ Found customerId: $customerId for project: $projectId")
+            
+            // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
+            val phaseRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
 
             // Read current departments, then write back merged map to avoid field-path issues
             val snapshot = phaseRef.get().await()
+            if (!snapshot.exists()) {
+                Log.e("ProjectRepository", "❌ Phase document does not exist: $phaseId")
+                return Result.failure(Exception("Phase not found: $phaseId"))
+            }
+            
             val currentDepartments = (snapshot.get("departments") as? Map<String, Any>)
                 ?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 }
                 ?: emptyMap()
 
+            Log.d("ProjectRepository", "📋 Current departments: $currentDepartments")
+
             val updated = currentDepartments.toMutableMap()
             updated[departmentName] = budget
+
+            Log.d("ProjectRepository", "📋 Updated departments: $updated")
 
             phaseRef.update(
                 mapOf(
@@ -518,22 +1007,31 @@ class ProjectRepository @Inject constructor(
                 )
             ).await()
 
+            Log.d("ProjectRepository", "✅ Successfully updated phase with new department")
+
             // Update project total budget - sum of all department budgets across all active phases
-            val projectRef = firestore.collection("Project1").document(projectId)
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                
             val allPhases = getPhasesForProject(projectId)
             val newTotalBudget = allPhases
-                .filter { it.isActive }
+                .filter { it.isEnabled }
                 .sumOf { phase ->
                     phase.departments.values.sum()
                 }
             
+            Log.d("ProjectRepository", "💰 Updating project budget to: $newTotalBudget")
+            
             projectRef.update(
                 mapOf(
-                    "totalBudget" to newTotalBudget,
-                    "budget" to newTotalBudget
+                    "budget" to newTotalBudget,
+                    "updatedAt" to com.google.firebase.Timestamp.now()
                 )
             ).await()
 
+            Log.d("ProjectRepository", "✅ Successfully updated project budget")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error adding department to phase: ${e.message}", e)
@@ -583,7 +1081,7 @@ class ProjectRepository @Inject constructor(
             val projectRef = firestore.collection("Project1").document(projectId)
             val allPhases = getPhasesForProject(projectId)
             val newTotalBudget = allPhases
-                .filter { it.isActive }
+                .filter { it.isEnabled }
                 .sumOf { phase ->
                     phase.departments.values.sum()
                 }
@@ -639,7 +1137,7 @@ class ProjectRepository @Inject constructor(
             val projectRef = firestore.collection("Project1").document(projectId)
             val allPhases = getPhasesForProject(projectId)
             val newTotalBudget = allPhases
-                .filter { it.isActive }
+                .filter { it.isEnabled }
                 .sumOf { phase ->
                     phase.departments.values.sum()
                 }
@@ -763,38 +1261,7 @@ class ProjectRepository @Inject constructor(
             val snapshot = firestore.collection("Project1").get().await()
             
             val projects = snapshot.documents.mapNotNull { doc ->
-                try {
-                    val projectData = doc.data ?: emptyMap()
-                    
-                    Project(
-                        id = doc.id,
-                        name = projectData["name"] as? String ?: "",
-                        description = projectData["description"] as? String ?: "",
-                        client = projectData["client"] as? String ?: "",
-                        location = projectData["location"] as? String ?: "",
-                        currency = projectData["currency"] as? String ?: "",
-                        budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                        spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                        startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                        endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                        status = projectData["status"] as? String ?: "ACTIVE",
-                        managerId = projectData["managerId"] as? String ?: "",
-                        approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                        productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                        teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                        createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                        updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                        code = projectData["code"] as? String ?: "",
-                        departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { 
-                            (it.value as? Number)?.toDouble() ?: 0.0 
-                        } ?: emptyMap(),
-                        categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                        temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String ?: ""
-                    )
-                } catch (e: Exception) {
-                    Log.e("ProjectRepository", "Error parsing project document ${doc.id}: ${e.message}")
-                    null
-                }
+                parseProjectFromDocument(doc)
             }
             
             Log.d("ProjectRepository", "✅ Found ${projects.size} projects in total")
@@ -809,71 +1276,105 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    // Get all projects as a Flow for production heads - ONLY from Project1 collection
+    // Get all projects as a Flow for production heads - from all customers/{customerId}/Projects
     fun getAllProjectsFlow(): Flow<List<Project>> = callbackFlow {
-        Log.d("ProjectRepository", "🔥 Starting to fetch all projects for production head (Project1 only)")
+        Log.d("ProjectRepository", "🔥 Starting to fetch all projects for production head (from all customers/Projects)")
 
-        val listener = firestore.collection("Project1")
-            .addSnapshotListener { snapshot, error ->
+        val allProjects = mutableListOf<Project>()
+        val projectListeners = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
+        
+        // Helper function to fetch and listen to projects for a customer
+        fun setupCustomerProjectsListener(customerId: String) {
+            val listener = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .addSnapshotListener { projectsSnapshot, error ->
+                    if (error != null) {
+                        Log.e("ProjectRepository", "❌ Error fetching projects for customer $customerId: ${error.message}")
+                        return@addSnapshotListener
+                    }
+                    
+                    // Remove old projects for this customer (if any)
+                    allProjects.removeAll { true } // For simplicity, we'll rebuild the list each time
+                    
+                    // Rebuild list from all active listeners
+                    // This will be handled by the customer listener
+                }
+            
+            projectListeners.add(listener)
+        }
+        
+        // Listen to customers collection
+        val customerListener = firestore.collection("customers")
+            .addSnapshotListener { customersSnapshot, error ->
                 if (error != null) {
-                    Log.e("ProjectRepository", "❌ Error fetching all projects (Project1): ${error.message}")
-                    close(error)
+                    Log.e("ProjectRepository", "❌ Error fetching customers: ${error.message}")
                     return@addSnapshotListener
                 }
-
-                val projects = snapshot?.documents?.mapNotNull { doc ->
-                    try {
-                        val projectData = doc.data ?: emptyMap()
-                        Project(
-                            id = doc.id,
-                            name = projectData["name"] as? String ?: "",
-                            description = projectData["description"] as? String ?: "",
-                            client = projectData["client"] as? String ?: "",
-                            location = projectData["location"] as? String ?: "",
-                            currency = projectData["currency"] as? String ?: "",
-                            budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                            spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                            startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                            endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                            status = projectData["status"] as? String ?: "ACTIVE",
-                            managerId = projectData["managerId"] as? String ?: "",
-                            approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                            productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                            teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                            createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                            updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                            code = projectData["code"] as? String ?: "",
-                            departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 } ?: emptyMap(),
-                            categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                            temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String ?: ""
-                        )
-                    } catch (e: Exception) {
-                        Log.e("ProjectRepository", "Error parsing project document ${doc.id}: ${e.message}")
-                        null
+                
+                // Fetch projects from all customers synchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    val fetchedProjects = mutableListOf<Project>()
+                    
+                    customersSnapshot?.documents?.forEach { customerDoc ->
+                        val customerId = customerDoc.id
+                        try {
+                            val projectsSnapshot = firestore.collection("customers")
+                                .document(customerId)
+                                .collection("Projects")
+                                .get()
+                                .await()
+                            
+                            val customerProjects = projectsSnapshot.documents.mapNotNull { doc ->
+                                parseProjectFromDocument(doc)
+                            }
+                            
+                            Log.d("ProjectRepository", "📊 Found ${customerProjects.size} projects for customer: $customerId")
+                            fetchedProjects.addAll(customerProjects)
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error fetching projects for customer $customerId: ${e.message}")
+                        }
                     }
-                } ?: emptyList()
-
-                Log.d("ProjectRepository", "🎯 Sending ${projects.size} projects from Project1 collection to UI")
-                trySend(projects)
+                    
+                    allProjects.clear()
+                    allProjects.addAll(fetchedProjects)
+                    
+                    Log.d("ProjectRepository", "🎯 Sending ${allProjects.size} total projects from all customers/Projects to UI")
+                    trySend(allProjects.toList())
+                }
             }
 
         awaitClose {
-            Log.d("ProjectRepository", "🔚 Closing all projects listener")
-            listener.remove()
+            Log.d("ProjectRepository", "🔚 Closing all projects listeners")
+            customerListener.remove()
+            projectListeners.forEach { it.remove() }
         }
     }
     
     suspend fun updateProjectStatus(projectId: String, newStatus: String): Result<Unit> {
         return try {
-            firestore.collection("Project1").document(projectId)
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Project not found"))
+            }
+            
+            firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
                 .update(
                     mapOf(
                         "status" to newStatus,
                         "updatedAt" to com.google.firebase.Timestamp.now()
                     )
                 ).await()
+            
+            Log.d("ProjectRepository", "✅ Updated project status: $projectId to $newStatus in customer: $customerId")
             Result.success(Unit)
         } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error updating project status: ${e.message}", e)
             Result.failure(e)
         }
     }

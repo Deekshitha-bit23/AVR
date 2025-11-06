@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.material3.TopAppBar
@@ -48,6 +49,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import com.google.accompanist.swiperefresh.SwipeRefresh
+import com.google.accompanist.swiperefresh.rememberSwipeRefreshState
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.viewmodel.ApproverProjectViewModel
 import com.deeksha.avr.viewmodel.NotificationViewModel
@@ -151,11 +154,10 @@ fun ApproverProjectDashboardScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    // Track if the screen is resumed/visible for auto-refresh
-    var lastRefreshTime by remember { mutableStateOf(System.currentTimeMillis()) }
-    var refreshTrigger by remember { mutableStateOf(0) }
+    // Pull-to-refresh state
+    var isRefreshing by remember { mutableStateOf(false) }
     
-    // Load project data when screen starts
+    // Load project data when screen starts (only initial load)
     LaunchedEffect(projectId) {
         approverProjectViewModel.loadProjectBudgetSummary(projectId)
         temporaryApproverViewModel.loadTemporaryApprovers(projectId)
@@ -165,61 +167,37 @@ fun ApproverProjectDashboardScreen(
         }
     }
     
-    // Load temporary approver user data when temporary approver data is loaded
+    // Load temporary approver user data when temporary approver data is loaded (non-blocking)
     LaunchedEffect(currentTemporaryApprover) {
         if (currentTemporaryApprover != null) {
             isLoadingTemporaryApprover = true
-            try {
-                val user = authRepository.getUserByPhoneNumber(currentTemporaryApprover.approverPhone)
-                temporaryApproverUser = user
-            } catch (e: Exception) {
-                Log.e("ApproverProjectDashboard", "Error loading temporary approver user: ${e.message}")
-            } finally {
-                isLoadingTemporaryApprover = false
+            scope.launch {
+                try {
+                    val user = authRepository.getUserByPhoneNumber(currentTemporaryApprover.approverPhone)
+                    temporaryApproverUser = user
+                } catch (e: Exception) {
+                    Log.e("ApproverProjectDashboard", "Error loading temporary approver user: ${e.message}")
+                } finally {
+                    isLoadingTemporaryApprover = false
+                }
             }
         } else {
             temporaryApproverUser = null
         }
     }
     
-    // Auto-refresh when screen becomes visible again (e.g., after returning from expense approval)
-    LaunchedEffect(refreshTrigger) {
-        if (refreshTrigger > 0) {
-            kotlinx.coroutines.delay(500) // Small delay to ensure smooth transition
+    // Refresh function for pull-to-refresh
+    fun refreshData() {
+        scope.launch {
+            isRefreshing = true
             approverProjectViewModel.refreshProjectData()
-            lastRefreshTime = System.currentTimeMillis()
-        }
-    }
-    
-    // Trigger refresh when the composable is recomposed (user returns to screen)
-    DisposableEffect(projectId) {
-        // Refresh when the user returns to this screen
-        if (lastRefreshTime > 0 && System.currentTimeMillis() - lastRefreshTime > 1000) {
-            refreshTrigger++
-        }
-        
-        onDispose { 
-            // Update timestamp when leaving the screen
-            lastRefreshTime = System.currentTimeMillis()
-        }
-    }
-    
-    // Additional refresh trigger when screen regains focus (backup mechanism)
-    LaunchedEffect(Unit) {
-        // Periodic check to ensure data freshness when screen is active
-        while (true) {
-            kotlinx.coroutines.delay(5000) // Check every 5 seconds
-            if (System.currentTimeMillis() - lastRefreshTime > 10000) { // If data is stale (10+ seconds)
-                refreshTrigger++
-                break // Exit loop after triggering refresh
+            temporaryApproverViewModel.loadTemporaryApprovers(projectId)
+            authState.user?.uid?.let { userId ->
+                notificationViewModel.loadNotifications(userId)
             }
+            kotlinx.coroutines.delay(500) // Small delay for smooth UX
+            isRefreshing = false
         }
-    }
-    
-    // Listen for changes and refresh periodically when data might be stale
-    LaunchedEffect(projectBudgetSummary) {
-        // This ensures we refresh after any potential data changes
-        lastRefreshTime = System.currentTimeMillis()
     }
 
     ModalNavigationDrawer(
@@ -382,16 +360,21 @@ fun ApproverProjectDashboardScreen(
                 }
                 else -> {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp)
+                        SwipeRefresh(
+                            state = rememberSwipeRefreshState(isRefreshing),
+                            onRefresh = { refreshData() }
                         ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp)
+                            ) {
                             // Department Budgets Section
                             val phaseBreakdowns by approverProjectViewModel.phaseBreakdowns.collectAsState()
+                            val allPhases by approverProjectViewModel.allPhases.collectAsState()
                             
-                            // Project Overview Section - show only ongoing phases here
+                            // Project Overview Section - show only enabled phases here (already filtered in ViewModel)
                             ProjectOverviewSection(
                                 projectBudgetSummary = projectBudgetSummary,
                                 temporaryApproverUser = temporaryApproverUser,
@@ -401,6 +384,8 @@ fun ApproverProjectDashboardScreen(
                             )
                             
                             Spacer(modifier = Modifier.height(24.dp))
+                            
+                            // Always show enabled phases in overview (if any)
                             if (phaseBreakdowns.isNotEmpty()) {
                                 // Filter ongoing phases: today within [start, end] (end can be null)
                                 val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -415,7 +400,13 @@ fun ApproverProjectDashboardScreen(
                                     } catch (_: Exception) { true }
                                 }
 
-                                val expenseRepository = remember { ExpenseRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance()) }
+                                val expenseRepository = remember {
+                                    val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                    val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
+                                    val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
+                                    val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
+                                    com.deeksha.avr.repository.ExpenseRepository(firestore, projectRepo)
+                                }
                                 ongoing.forEachIndexed { idx, pb ->
                                     PhaseBudgetsSection(
                                         title = pb.phaseTitle.ifEmpty { "Phase ${idx + 1}" },
@@ -436,7 +427,7 @@ fun ApproverProjectDashboardScreen(
                                         phaseId = pb.phaseId,
                                         isActive = pb.isActive,
                                         onToggleActive = { active ->
-                                            approverProjectViewModel.updatePhaseActive(projectId, pb.phaseId, active)
+                                            approverProjectViewModel.updatePhaseEnabled(projectId, pb.phaseId, active)
                                         },
                                         userRole = authState.user?.role,
                                         projectId = projectId,
@@ -444,11 +435,14 @@ fun ApproverProjectDashboardScreen(
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
-                                // View All Phases button
-                                var showAllPhases by remember { mutableStateOf(false) }
+                            }
+                            
+                            // View All Phases button - ALWAYS visible if there are any phases (enabled or disabled)
+                            var showAllPhases by remember { mutableStateOf(false) }
+                            if (allPhases.isNotEmpty()) {
                                 Button(
                                     onClick = { showAllPhases = true },
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Color(0xFFE3F2FD),
@@ -462,146 +456,191 @@ fun ApproverProjectDashboardScreen(
                                         fontWeight = FontWeight.Normal
                                     ) 
                                 }
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
 
-                                if (showAllPhases) {
-                                    var showAddPhaseSheet by remember { mutableStateOf(false) }
-                                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                                    ModalBottomSheet(
-                                        onDismissRequest = { showAllPhases = false },
-                                        containerColor = Color(0xFFF5F5F7),
-                                        sheetState = sheetState
+                            if (showAllPhases) {
+                                var showAddPhaseSheet by remember { mutableStateOf(false) }
+                                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                                ModalBottomSheet(
+                                    onDismissRequest = { showAllPhases = false },
+                                    containerColor = Color(0xFFF5F5F7),
+                                    sheetState = sheetState
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight()
+                                            .padding(16.dp)
+                                            .verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .fillMaxHeight()
-                                                .padding(16.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        // Header with Back button (left) and Add Phase button (right)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            // Header with Back button (left) and Add Phase button (right)
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                // Back button
-                                                IconButton(onClick = { showAllPhases = false }) {
+                                            // Back button
+                                            IconButton(onClick = { showAllPhases = false }) {
+                                                Icon(
+                                                    Icons.Default.ArrowBack,
+                                                    contentDescription = "Back",
+                                                    tint = Color.Black
+                                                )
+                                            }
+                                            
+                                            // Title
+                                            Text(
+                                                text = "All Phases",
+                                                fontSize = 28.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF111111),
+                                                modifier = Modifier.weight(1f),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            
+                                            // Add Phase button (only for Production Head)
+                                            if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                                                IconButton(onClick = { showAddPhaseSheet = true }) {
                                                     Icon(
-                                                        Icons.Default.ArrowBack,
-                                                        contentDescription = "Back",
-                                                        tint = Color.Black
+                                                        Icons.Default.Add,
+                                                        contentDescription = "Add Phase",
+                                                        tint = Color(0xFF007AFF)
                                                     )
                                                 }
-                                                
-                                                // Title
-                                                Text(
-                                                    text = "All Phases",
-                                                    fontSize = 28.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF111111),
-                                                    modifier = Modifier.weight(1f),
-                                                    textAlign = TextAlign.Center
-                                                )
-                                                
-                                                // Add Phase button (only for Production Head)
-                                                if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
-                                                    IconButton(onClick = { showAddPhaseSheet = true }) {
-                                                        Icon(
-                                                            Icons.Default.Add,
-                                                            contentDescription = "Add Phase",
-                                                            tint = Color(0xFF007AFF)
-                                                        )
-                                                    }
-                                                } else {
-                                                    // Spacer to maintain layout when button is not shown
-                                                    Spacer(modifier = Modifier.size(48.dp))
-                                                }
+                                            } else {
+                                                // Spacer to maintain layout when button is not shown
+                                                Spacer(modifier = Modifier.size(48.dp))
                                             }
-                                            val expenseRepositoryAllPhases = remember { ExpenseRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance()) }
-                                            phaseBreakdowns.forEachIndexed { idx2, pbAll ->
-                                                // Check if this phase is ongoing
-                                                val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                val today = java.util.Calendar.getInstance().time
-                                                val isPhaseOngoing = try {
-                                                    val start = pbAll.startDate?.let { sdf.parse(it) }
-                                                    val end = pbAll.endDate?.let { sdf.parse(it) }
-                                                    val startsOk = start == null || !today.before(start)
-                                                    val endsOk = end == null || !today.after(end)
-                                                    startsOk && endsOk
-                                                } catch (_: Exception) { false }
+                                        }
+                                        val expenseRepositoryAllPhases = remember {
+                                            val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                            val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
+                                            val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
+                                            val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
+                                            com.deeksha.avr.repository.ExpenseRepository(firestore, projectRepo)
+                                        }
+                                        val projectExpenses by approverProjectViewModel.projectExpenses.collectAsState()
+                                        
+                                        // Use allPhases for "View All Phases" - show ALL phases regardless of isEnabled
+                                        // Convert allPhases to PhaseBreakdown format for display with proper department breakdowns
+                                        val allPhaseBreakdowns = remember(allPhases, projectExpenses) {
+                                            allPhases.map { phase ->
+                                                // Calculate department breakdown for this phase
+                                                val approvedExpenses = projectExpenses.filter { it.status.name == "APPROVED" && it.phaseId == phase.id }
+                                                val spendByDepartment: Map<String, Double> = approvedExpenses
+                                                    .groupBy { it.department.trim() }
+                                                    .filter { it.key.isNotEmpty() }
+                                                    .mapValues { entry -> entry.value.sumOf { it.amount } }
                                                 
-                                                var showEditPhaseSheet by remember(idx2) { mutableStateOf(false) }
-                                                PhaseBudgetsSection(
-                                                    title = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
-                                                    departments = pbAll.departments,
-                                                    onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
-                                                    onAddDepartment = { deptName, amount ->
-                                                        approverProjectViewModel.addDepartmentToPhase(
-                                                            projectId = projectId,
-                                                            phaseId = pbAll.phaseId,
-                                                            departmentName = deptName,
-                                                            budget = amount
-                                                        )
-                                                    },
-                                                    showAddButton = false,
-                                                    startDate = pbAll.startDate,
-                                                    endDate = pbAll.endDate,
-                                                    isOngoing = isPhaseOngoing,
-                                                    phaseId = pbAll.phaseId,
-                                                    isActive = pbAll.isActive,
-                                                    onToggleActive = { active ->
-                                                        approverProjectViewModel.updatePhaseActive(projectId, pbAll.phaseId, active)
-                                                    },
-                                                    userRole = authState.user?.role,
-                                                    projectId = projectId,
-                                                    expenseRepository = expenseRepositoryAllPhases,
-                                                    showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
-                                                    onEditClick = { showEditPhaseSheet = true },
-                                                    showDaysRemaining = true
+                                                val breakdown = phase.departments.entries.map { (department, allocatedBudget) ->
+                                                    val spent = spendByDepartment[department] ?: 0.0
+                                                    val remaining = maxOf(0.0, allocatedBudget - spent)
+                                                    val usedPercentage = if (allocatedBudget > 0) (spent / allocatedBudget) * 100 else 0.0
+                                                    com.deeksha.avr.model.DepartmentBudgetBreakdown(
+                                                        department = department,
+                                                        budgetAllocated = allocatedBudget,
+                                                        spent = spent,
+                                                        remaining = remaining,
+                                                        percentage = usedPercentage
+                                                    )
+                                                }.sortedByDescending { it.spent }
+                                                
+                                                com.deeksha.avr.model.PhaseBreakdown(
+                                                    phaseId = phase.id,
+                                                    phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
+                                                    startDate = phase.startDate,
+                                                    endDate = phase.endDate,
+                                                    departments = breakdown,
+                                                    isActive = phase.isEnabled
                                                 )
-                                                
-                                                // Edit Phase Bottom Sheet
-                                                if (showEditPhaseSheet) {
-                                                    EditPhaseBottomSheet(
+                                            }
+                                        }
+                                        
+                                        allPhaseBreakdowns.forEachIndexed { idx2, pbAll ->
+                                            // Check if this phase is ongoing
+                                            val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                            val today = java.util.Calendar.getInstance().time
+                                            val isPhaseOngoing = try {
+                                                val start = pbAll.startDate?.let { sdf.parse(it) }
+                                                val end = pbAll.endDate?.let { sdf.parse(it) }
+                                                val startsOk = start == null || !today.before(start)
+                                                val endsOk = end == null || !today.after(end)
+                                                startsOk && endsOk
+                                            } catch (_: Exception) { false }
+                                            
+                                            var showEditPhaseSheet by remember(idx2) { mutableStateOf(false) }
+                                            PhaseBudgetsSection(
+                                                title = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
+                                                departments = pbAll.departments,
+                                                onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
+                                                onAddDepartment = { deptName, amount ->
+                                                    approverProjectViewModel.addDepartmentToPhase(
                                                         projectId = projectId,
                                                         phaseId = pbAll.phaseId,
-                                                        currentPhaseName = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
-                                                        currentStartDate = pbAll.startDate,
-                                                        currentEndDate = pbAll.endDate,
-                                                        onDismiss = { showEditPhaseSheet = false },
-                                                        onPhaseUpdated = {
-                                                            showEditPhaseSheet = false
-                                                            // Data will refresh automatically via loadProjectBudgetSummary
-                                                        },
-                                                        approverProjectViewModel = approverProjectViewModel
+                                                        departmentName = deptName,
+                                                        budget = amount
                                                     )
-                                                }
+                                                },
+                                                showAddButton = false,
+                                                startDate = pbAll.startDate,
+                                                endDate = pbAll.endDate,
+                                                isOngoing = isPhaseOngoing,
+                                                phaseId = pbAll.phaseId,
+                                                isActive = pbAll.isActive,
+                                                onToggleActive = { active ->
+                                                    approverProjectViewModel.updatePhaseEnabled(projectId, pbAll.phaseId, active)
+                                                },
+                                                userRole = authState.user?.role,
+                                                projectId = projectId,
+                                                expenseRepository = expenseRepositoryAllPhases,
+                                                showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
+                                                onEditClick = { showEditPhaseSheet = true },
+                                                showDaysRemaining = true
+                                            )
+                                            
+                                            // Edit Phase Bottom Sheet
+                                            if (showEditPhaseSheet) {
+                                                EditPhaseBottomSheet(
+                                                    projectId = projectId,
+                                                    phaseId = pbAll.phaseId,
+                                                    currentPhaseName = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
+                                                    currentStartDate = pbAll.startDate,
+                                                    currentEndDate = pbAll.endDate,
+                                                    onDismiss = { showEditPhaseSheet = false },
+                                                    onPhaseUpdated = {
+                                                        showEditPhaseSheet = false
+                                                        // Data will refresh automatically via loadProjectBudgetSummary
+                                                    },
+                                                    approverProjectViewModel = approverProjectViewModel
+                                                )
                                             }
-                                            Spacer(Modifier.height(16.dp))
                                         }
-                                    }
-                                    
-                                    // Add Phase Bottom Sheet
-                                    if (showAddPhaseSheet) {
-                                        AddPhaseBottomSheet(
-                                            projectId = projectId,
-                                            onDismiss = { showAddPhaseSheet = false },
-                                            onPhaseAdded = {
-                                                showAddPhaseSheet = false
-                                                // Data will refresh automatically via loadProjectBudgetSummary
-                                            },
-                                            approverProjectViewModel = approverProjectViewModel
-                                        )
+                                        Spacer(Modifier.height(16.dp))
                                     }
                                 }
-                            } else {
-                                DepartmentBudgetsSection(
-                                    departmentBreakdown = projectBudgetSummary.departmentBreakdown,
-                                    onNavigateToDepartmentDetail = onNavigateToDepartmentDetail,
-                                    projectId = projectId
-                                )
+                                
+                                // Add Phase Bottom Sheet
+                                if (showAddPhaseSheet) {
+                                    AddPhaseBottomSheet(
+                                        projectId = projectId,
+                                        onDismiss = { showAddPhaseSheet = false },
+                                        onPhaseAdded = {
+                                            showAddPhaseSheet = false
+                                            // Data will refresh automatically via loadProjectBudgetSummary
+                                        },
+                                        approverProjectViewModel = approverProjectViewModel
+                                    )
+                                }
                             }
+                            
+                            // Department Budgets Section (always shown)
+                            DepartmentBudgetsSection(
+                                departmentBreakdown = projectBudgetSummary.departmentBreakdown,
+                                onNavigateToDepartmentDetail = onNavigateToDepartmentDetail,
+                                projectId = projectId
+                            )
                             
                             Spacer(modifier = Modifier.height(24.dp))
                             
@@ -615,6 +654,7 @@ fun ApproverProjectDashboardScreen(
                             )
                             
                             Spacer(modifier = Modifier.height(32.dp))
+                        }
                         }
                         
                         // Floating Action Buttons - Left and Right corners
@@ -1613,129 +1653,180 @@ private fun PhaseBudgetsSection(
             }
         }
         
-        // Date display below phase title
+        // Start Date and End Date display below phase title with Active badge, toggle and plus icon on the right
         if (startDate != null || endDate != null) {
-            Spacer(modifier = Modifier.height(4.dp))
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.DateRange,
-                    contentDescription = null,
-                    tint = Color(0xFF8E8E93),
-                    modifier = Modifier.size(16.dp)
-                )
-                if (showDaysRemaining && endDate != null) {
-                    // Calculate days remaining for All Phases modal
-                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                    val daysRemaining = try {
-                        val endDateParsed = dateFormatter.parse(endDate)
-                        val today = java.util.Calendar.getInstance()
-                        today.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        today.set(java.util.Calendar.MINUTE, 0)
-                        today.set(java.util.Calendar.SECOND, 0)
-                        today.set(java.util.Calendar.MILLISECOND, 0)
-                        
-                        val endDateCal = java.util.Calendar.getInstance()
-                        endDateParsed?.let { endDateCal.time = it }
-                        endDateCal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        endDateCal.set(java.util.Calendar.MINUTE, 0)
-                        endDateCal.set(java.util.Calendar.SECOND, 0)
-                        endDateCal.set(java.util.Calendar.MILLISECOND, 0)
-                        
-                        val diffInMillis = endDateCal.timeInMillis - today.timeInMillis
-                        val diffInDays = (diffInMillis / (1000 * 60 * 60 * 24)).toInt()
-                        diffInDays
-                    } catch (e: Exception) {
-                        null
+                // Start Date and End Date on the left
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Start Date
+                    if (startDate != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Start:",
+                                fontSize = 14.sp,
+                                color = Color(0xFF8E8E93),
+                                fontWeight = FontWeight.Normal
+                            )
+                            Text(
+                                text = startDate,
+                                fontSize = 14.sp,
+                                color = Color(0xFF8E8E93),
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
                     }
                     
-                    val (daysText, textColor) = when {
-                        daysRemaining == null -> Pair("", Color(0xFF8E8E93))
-                        daysRemaining < 0 -> Pair("Overdue", Color(0xFFD32F2F))
-                        daysRemaining < 5 -> Pair("$daysRemaining days remaining", Color(0xFFD32F2F))
-                        daysRemaining < 15 -> Pair("$daysRemaining days remaining", Color(0xFFFF9800))
-                        else -> Pair("$daysRemaining days remaining", Color(0xFF8E8E93))
+                    // End Date
+                    if (endDate != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "End:",
+                                fontSize = 14.sp,
+                                color = Color(0xFF8E8E93),
+                                fontWeight = FontWeight.Normal
+                            )
+                            Text(
+                                text = endDate,
+                                fontSize = 14.sp,
+                                color = Color(0xFF8E8E93),
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
                     }
-                    
-                    Text(
-                        text = daysText,
-                        fontSize = 14.sp,
-                        color = textColor,
-                        fontWeight = if (daysRemaining != null && daysRemaining < 15) FontWeight.Medium else FontWeight.Normal
-                    )
-                } else {
-                    // Show full dates for main overview section
-                    Text(
-                        text = when {
-                            startDate != null && endDate != null -> "Start: $startDate - End: $endDate"
-                            endDate != null -> "End: $endDate"
-                            startDate != null -> "Start: $startDate"
-                            else -> ""
-                        },
-                        fontSize = 14.sp,
-                        color = Color(0xFF8E8E93)
-                    )
+                }
+                
+                // Active badge, toggle and plus icon on the right (only for ongoing phases and Production Head role)
+                if (isOngoing) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Text(
+                                text = "Active",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.Black,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        // Toggle switch - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                            Switch(
+                                checked = activeState,
+                                onCheckedChange = { newVal ->
+                                    activeState = newVal
+                                    onToggleActive(newVal)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF007AFF),
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFFBDBDBD)
+                                )
+                            )
+                        }
+                        // Plus icon - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(Color(0xFF007AFF), CircleShape)
+                                    .clickable { showAddDeptSheet = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Add Department",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (isOngoing) {
+            // If no date but is ongoing, show Active badge, toggle and plus icon on the right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Text(
+                            text = "Active",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color.Black,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    // Toggle switch - only for Production Head
+                    if (userRole == UserRole.PRODUCTION_HEAD) {
+                        var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                        Switch(
+                            checked = activeState,
+                            onCheckedChange = { newVal ->
+                                activeState = newVal
+                                onToggleActive(newVal)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF007AFF),
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = Color(0xFFBDBDBD)
+                            )
+                        )
+                    }
+                    // Plus icon - only for Production Head
+                    if (userRole == UserRole.PRODUCTION_HEAD) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(Color(0xFF007AFF), CircleShape)
+                                .clickable { showAddDeptSheet = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Department",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
         
-        // In Progress badge, toggle and plus icon (only for ongoing phases and Production Head role)
-        if (isOngoing) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF81C784)),
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Text(
-                        text = "In Progress",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-                // Toggle switch - only for Production Head
-                if (userRole == UserRole.PRODUCTION_HEAD) {
-                    var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                    Switch(
-                        checked = activeState,
-                        onCheckedChange = { newVal ->
-                            activeState = newVal
-                            onToggleActive(newVal)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF007AFF),
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color(0xFFBDBDBD)
-                        )
-                    )
-                }
-                // Plus icon - only for Production Head
-                if (userRole == UserRole.PRODUCTION_HEAD) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(Color(0xFF007AFF), CircleShape)
-                            .clickable { showAddDeptSheet = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add Department",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        } else if (showAddButton && userRole == UserRole.PRODUCTION_HEAD) {
+        if (!isOngoing && showAddButton && userRole == UserRole.PRODUCTION_HEAD) {
             IconButton(onClick = { showAddDeptSheet = true }) {
                 Icon(
                     imageVector = Icons.Default.Add,
@@ -2551,11 +2642,17 @@ private fun AddPhaseBottomSheet(
                     endDate != null && 
                     endDate!!.time >= startDate!!.time &&
                     departments.isNotEmpty()
+                
+                // Get current user UID as customerId
+                val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                val customerId = currentUser?.uid ?: ""
+                
                 TextButton(
                     onClick = {
-                        if (isSaveEnabled) {
+                        if (isSaveEnabled && customerId.isNotBlank()) {
                             val departmentsMap = departments.associate { it.first to it.second }
                             approverProjectViewModel.addPhase(
+                                customerId = customerId,
                                 projectId = projectId,
                                 phaseName = phaseName.trim(),
                                 startDate = dateFormatter.format(startDate!!),
@@ -2564,6 +2661,8 @@ private fun AddPhaseBottomSheet(
                             )
                             android.widget.Toast.makeText(context, "Phase added successfully", android.widget.Toast.LENGTH_SHORT).show()
                             onPhaseAdded()
+                        } else if (customerId.isBlank()) {
+                            android.widget.Toast.makeText(context, "User not authenticated", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = isSaveEnabled

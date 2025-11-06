@@ -1,15 +1,12 @@
 package com.deeksha.avr.ui.view.auth
 
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,8 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -28,14 +26,25 @@ import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.navigation.Screen
 import kotlinx.coroutines.delay
 
+enum class LoginType {
+    ADMIN_LOGIN,
+    PHONE_LOGIN
+}
+
 @Composable
 fun LoginScreen(
     onNavigateToOtp: (String) -> Unit,
     onSkipForDevelopment: () -> Unit,
     onNavigateToRole: (com.deeksha.avr.model.UserRole) -> Unit = {},
+    onNavigateToSignUp: () -> Unit = {},
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
+    var selectedLoginType by remember { mutableStateOf(LoginType.ADMIN_LOGIN) }
     var phoneNumber by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    
     val context = LocalContext.current
     val authState by authViewModel.authState.collectAsState()
     val otpSent by authViewModel.otpSent.collectAsState()
@@ -185,194 +194,417 @@ fun LoginScreen(
 //            }
 //        }
         
-        Spacer(modifier = Modifier.height(100.dp))
+        Spacer(modifier = Modifier.height(60.dp))
         
-        // App Logo/Title
+        // Welcome Message
         Text(
-            text = "AVR",
-            fontSize = 48.sp,
+            text = "Welcome Back",
+            fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF4285F4)
+            color = Color.Black
         )
         
-        Text(
-            text = "Expense Tracker",
-            fontSize = 16.sp,
-            color = Color.Gray
-        )
+        Spacer(modifier = Modifier.height(32.dp))
         
-        Spacer(modifier = Modifier.height(80.dp))
+        // Login Type Selection Tabs
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Admin Login Tab
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .background(
+                        color = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.Black else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { selectedLoginType = LoginType.ADMIN_LOGIN },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Admin Login",
+                        tint = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.White else Color.Black,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Admin Login",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.White else Color.Black
+                    )
+                }
+            }
+            
+            // Phone Login Tab
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .background(
+                        color = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.Black else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { selectedLoginType = LoginType.PHONE_LOGIN },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Phone,
+                        contentDescription = "Phone Login",
+                        tint = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.White else Color.Black,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Phone Login",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.White else Color.Black
+                    )
+                }
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
         
         // Login Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 modifier = Modifier.padding(24.dp)
             ) {
-                Text(
-                    text = "Enter Phone Number",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF4285F4)
-                )
-                
-                Spacer(modifier = Modifier.height(20.dp))
-                
-                // Phone Number Input
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (selectedLoginType == LoginType.ADMIN_LOGIN) {
+                    // Admin Login Section
                     Text(
-                        text = "+91",
-                        fontSize = 16.sp,
-                        color = Color.Gray,
-                        modifier = Modifier.padding(end = 8.dp)
+                        text = "Administrator Access",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
                     
-                    OutlinedTextField(
-                        value = phoneNumber,
-                        onValueChange = { 
-                            if (it.length <= 10) {
-                                phoneNumber = it
-                                authViewModel.clearError() // Clear any previous errors
+                    Text(
+                        text = "Enter your admin credentials to continue.",
+                        fontSize = 12.sp,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(bottom = 24.dp)
+                    )
+                    
+                    // Email Field
+                    Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                        Text(
+                            text = "Email Address",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { 
+                                email = it
+                                authViewModel.clearError()
+                            },
+                            placeholder = { Text("admin@avrenterainment.com") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Email, contentDescription = "Email")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp),
+                            enabled = !authState.isLoading,
+                            isError = authState.error != null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            )
+                        )
+                    }
+                    
+                    // Password Field
+                    Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                        Text(
+                            text = "Password",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { 
+                                password = it
+                                authViewModel.clearError()
+                            },
+                            placeholder = { Text("Enter your password") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Lock, contentDescription = "Password")
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp),
+                            enabled = !authState.isLoading,
+                            isError = authState.error != null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            )
+                        )
+                    }
+                    
+                    // Error message
+                    if (authState.error != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = authState.error!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Sign In Button
+                    Button(
+                        onClick = {
+                            if (email.isBlank() || password.isBlank()) {
+                                authViewModel.setError("Please enter email and password")
+                            } else {
+                                authViewModel.signInWithEmail(email, password) { success ->
+                                    if (success) {
+                                        // Navigation handled by LaunchedEffect
+                                    }
+                                }
                             }
                         },
-                        placeholder = { Text("Phone Number") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        enabled = email.isNotBlank() && password.isNotBlank() && !authState.isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (email.isNotBlank() && password.isNotBlank() && !authState.isLoading) Color(0xFF757575) else Color.Gray
+                        ),
+                        shape = RoundedCornerShape(25.dp)
+                    ) {
+                        if (authState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White
+                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowForward,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Sign In",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Create Account Link
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        enabled = !authState.isLoading,
-                        isError = authState.error != null
-                    )
-                }
-                
-                // Error message
-                if (authState.error != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Don't have an account? ",
+                            fontSize = 14.sp,
+                            color = Color.Gray
+                        )
+                        TextButton(onClick = onNavigateToSignUp) {
+                            Text(
+                                text = "Create Account",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                        }
+                    }
+                } else {
+                    // Phone Login Section
                     Text(
-                        text = authState.error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp
+                        text = "Enter Phone Number",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF4285F4),
+                        modifier = Modifier.padding(bottom = 20.dp)
                     )
+                    
+                    // Phone Number Input
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "+91",
+                            fontSize = 16.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        
+                        OutlinedTextField(
+                            value = phoneNumber,
+                            onValueChange = { 
+                                if (it.length <= 10) {
+                                    phoneNumber = it
+                                    authViewModel.clearError()
+                                }
+                            },
+                            placeholder = { Text("Phone Number") },
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp),
+                            enabled = !authState.isLoading,
+                            isError = authState.error != null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            )
+                        )
+                    }
+                    
+                    // Error message
+                    if (authState.error != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = authState.error!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Send OTP Button
+                    Button(
+                        onClick = {
+                            if (phoneNumber.length == 10) {
+                                val fullPhoneNumber = "+91$phoneNumber"
+                                authViewModel.sendOTP(fullPhoneNumber, context as android.app.Activity)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        enabled = phoneNumber.length == 10 && !authState.isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (phoneNumber.length == 10 && !authState.isLoading) Color(0xFF4285F4) else Color.Gray
+                        ),
+                        shape = RoundedCornerShape(25.dp)
+                    ) {
+                        if (authState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White
+                            )
+                        } else {
+                            Text(
+                                text = "Send OTP",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Footer Note
+                    Text(
+                        text = "By continuing, you agree to receive SMS messages\nfrom our service for verification purposes",
+                        fontSize = 12.sp,
+                        color = Color.Gray,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Development Skip Button (for testing purposes only)
+                    TextButton(
+                        onClick = {
+                            android.util.Log.d("LoginScreen", "🔄 Development skip button clicked")
+                            android.util.Log.d("LoginScreen", "📱 Phone number: $phoneNumber")
+                            
+                            if (phoneNumber.isNotEmpty()) {
+                                authViewModel.skipOTPForDevelopment(phoneNumber) { role ->
+                                    android.util.Log.d("LoginScreen", "🎯 Navigating to role: $role")
+                                    onNavigateToRole(role)
+                                }
+                            } else {
+                                android.util.Log.w("LoginScreen", "⚠️ No phone number entered")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !authState.isLoading && phoneNumber.isNotEmpty()
+                    ) {
+                        Text(
+                            text = if (phoneNumber.isEmpty()) "Enter phone number first" else "Development Login (Skip OTP)",
+                            fontSize = 12.sp,
+                            color = if (phoneNumber.isEmpty()) Color.Gray else Color(0xFF4285F4),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        // Send OTP Button
-        Button(
-            onClick = {
-                if (phoneNumber.length == 10) {
-                    val fullPhoneNumber = "+91$phoneNumber"
-                    authViewModel.sendOTP(fullPhoneNumber, context as android.app.Activity)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            enabled = phoneNumber.length == 10 && !authState.isLoading,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (phoneNumber.length == 10 && !authState.isLoading) Color(0xFF4285F4) else Color.Gray
-            ),
-            shape = RoundedCornerShape(25.dp)
-        ) {
-            if (authState.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = Color.White
-                )
-            } else {
-                Text(
-                    text = "Send OTP",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium
-                )
             }
         }
         
         Spacer(modifier = Modifier.weight(1f))
-        
-        // Footer Note
-        Text(
-            text = "By continuing, you agree to receive SMS messages\nfrom our service for verification purposes",
-            fontSize = 12.sp,
-            color = Color.Gray,
-            textAlign = TextAlign.Center
-        )
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        // Development info
-        Text(
-            text = "Add users in Firebase Console:\nFirestore Database > users collection",
-            fontSize = 10.sp,
-            color = Color.Gray,
-            textAlign = TextAlign.Center
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        // Development Skip Button (for testing purposes only)
-        TextButton(
-            onClick = {
-                android.util.Log.d("LoginScreen", "🔄 Development skip button clicked")
-                android.util.Log.d("LoginScreen", "📱 Phone number: $phoneNumber")
-                android.util.Log.d("LoginScreen", "🔍 AuthViewModel instance: ${currentUser}")
-                
-                if (phoneNumber.isNotEmpty()) {
-                    authViewModel.skipOTPForDevelopment(phoneNumber) { role ->
-                        android.util.Log.d("LoginScreen", "🎯 Navigating to role: $role")
-                        onNavigateToRole(role)
-                    }
-                } else {
-                    android.util.Log.w("LoginScreen", "⚠️ No phone number entered")
-                    // You could show a toast or error message here
-                }
-            },
-            modifier = Modifier.padding(8.dp),
-            enabled = !authState.isLoading && phoneNumber.isNotEmpty()
-        ) {
-            if (authState.isLoading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = Color(0xFF4285F4)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Logging in...",
-                        fontSize = 12.sp,
-                        color = Color(0xFF4285F4)
-                    )
-                }
-            } else {
-                Text(
-                    text = if (phoneNumber.isEmpty()) "Enter phone number first" else "Development Login (Skip OTP)",
-                    fontSize = 12.sp,
-                    color = if (phoneNumber.isEmpty()) Color.Gray else Color(0xFF4285F4),
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-fun LoginScreenPreview() {
-    LoginScreen(
-        onNavigateToOtp = {},
-        onSkipForDevelopment = {},
-        authViewModel = hiltViewModel()
-    )
-} 
+// Preview function removed due to KAPT processing issues with hiltViewModel() default parameter
+// @Preview(showBackground = true)
+// @Composable
+// fun LoginScreenPreview() {
+//     MaterialTheme {
+//         LoginScreen(
+//             onNavigateToOtp = {},
+//             onSkipForDevelopment = {},
+//             onNavigateToRole = {},
+//             onNavigateToSignUp = {}
+//         )
+//     }
+// } 

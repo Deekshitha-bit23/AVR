@@ -89,7 +89,8 @@ fun EditProjectScreen(
     // Edit states for each field
     var isEditingProjectName by remember { mutableStateOf(false) }
     var isEditingDescription by remember { mutableStateOf(false) }
-    var isEditingTimeline by remember { mutableStateOf(false) }
+    var isEditingClient by remember { mutableStateOf(false) }
+    var isEditingLocation by remember { mutableStateOf(false) }
     var isEditingTeam by remember { mutableStateOf(false) }
     
     // Search states for Team Management
@@ -98,21 +99,10 @@ fun EditProjectScreen(
     var showProjectManagerDropdown by remember { mutableStateOf(false) }
     var showTeamMembersDropdown by remember { mutableStateOf(false) }
     
-    // Date picker states
-    var showStartDatePicker by remember { mutableStateOf(false) }
-    var showEndDatePicker by remember { mutableStateOf(false) }
-    val startDatePickerState = rememberDatePickerState()
-    val endDatePickerState = rememberDatePickerState()
-    
-    
-    // Date formatter
-    val dateFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    
     // Load project for editing when screen opens
     LaunchedEffect(projectId) {
         viewModel.loadProjectForEdit(projectId)
         tempApproverViewModel.loadTemporaryApprovers(projectId)
-        viewModel.checkCanDeleteProject(projectId)
     }
     
     // Update form when project is loaded
@@ -123,16 +113,18 @@ fun EditProjectScreen(
             client = project.client
             location = project.location
             currency = project.currency.ifEmpty { "INR" }
-            selectedManagerId = project.managerId
+            selectedManagerId = project.managerId ?: project.managerIds.firstOrNull() ?: ""
             selectedTeamMembers = project.teamMembers.toSet()
             projectStatus = project.status
             
             project.startDate?.let { start ->
-                startDate = start.toDate()
+                val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                startDate = inputFormat.parse(start)
             }
             
             project.endDate?.let { end ->
-                endDate = end.toDate()
+                val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                endDate = inputFormat.parse(end)
             }
         }
     }
@@ -180,8 +172,8 @@ fun EditProjectScreen(
                     }
                 },
                 actions = {
-                    // Show delete menu only if project can be deleted
-                    if (canDeleteProject == true) {
+                    // Show delete menu only for Draft status projects
+                    if (projectStatus == "DRAFT") {
                         Box {
                             IconButton(onClick = { showDeleteMenu = true }) {
                                 Icon(
@@ -282,14 +274,6 @@ fun EditProjectScreen(
                 CircularProgressIndicator(color = Color(0xFF4285F4))
             }
         } else if (editingProject != null) {
-            val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-            val dateRangeText = when {
-                startDate != null && endDate != null -> "${dateFormat.format(startDate!!)} - ${dateFormat.format(endDate!!)}"
-                startDate != null -> "From ${dateFormat.format(startDate!!)}"
-                endDate != null -> "Until ${dateFormat.format(endDate!!)}"
-                else -> "No dates set"
-            }
-            
             val selectedManager = availableApprovers.find { it.phone == selectedManagerId }
             val selectedTeamMembersList = availableUsers.filter { it.phone in selectedTeamMembers }
             
@@ -422,6 +406,76 @@ fun EditProjectScreen(
                     )
                 }
                 
+                // Client Name Card
+                item {
+                    ProjectFieldCard(
+                        icon = Icons.Default.Business,
+                        iconColor = Color(0xFF4CAF50),
+                        title = "Client Name",
+                        content = client,
+                        isEditing = isEditingClient,
+                        onEditClick = { isEditingClient = !isEditingClient },
+                        onSave = {
+                            isEditingClient = false
+                        },
+                        editContent = {
+                            OutlinedTextField(
+                                value = client,
+                                onValueChange = { client = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE5E5E5)
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        },
+                        displayContent = {
+                            Text(
+                                text = client.ifEmpty { "No client name" },
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                }
+                
+                // Location Card
+                item {
+                    ProjectFieldCard(
+                        icon = Icons.Default.LocationOn,
+                        iconColor = Color(0xFF9C27B0),
+                        title = "Location",
+                        content = location,
+                        isEditing = isEditingLocation,
+                        onEditClick = { isEditingLocation = !isEditingLocation },
+                        onSave = {
+                            isEditingLocation = false
+                        },
+                        editContent = {
+                            OutlinedTextField(
+                                value = location,
+                                onValueChange = { location = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE5E5E5)
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        },
+                        displayContent = {
+                            Text(
+                                text = location.ifEmpty { "No location" },
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                }
+                
                 // Project Status Card
                 item {
                     Card(
@@ -528,124 +582,6 @@ fun EditProjectScreen(
                     }
                 }
                 
-                // Timeline Card
-                item {
-                    ProjectFieldCard(
-                        icon = Icons.Default.DateRange,
-                        iconColor = Color(0xFF9C27B0),
-                        title = "Timeline",
-                        content = dateRangeText,
-                        isEditing = isEditingTimeline,
-                        onEditClick = { isEditingTimeline = !isEditingTimeline },
-                        onSave = {
-                            isEditingTimeline = false
-                        },
-                        editContent = {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showStartDatePicker = true },
-                                    color = Color(0xFFF5F5F5),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.DateRange,
-                                            contentDescription = null,
-                                            tint = Color(0xFF4285F4),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Column {
-                                            Text(
-                                                text = "Project Timeline",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF8E8E93)
-                                            )
-                                            Text(
-                                                text = startDate?.let { dateFormat.format(it) } ?: "Select start date",
-                                                fontSize = 14.sp,
-                                                color = Color.Black
-                                            )
-                                        }
-                                    }
-                                }
-                                if (startDate != null) {
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { showEndDatePicker = true },
-                                        color = Color(0xFFF5F5F5),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.DateRange,
-                                                contentDescription = null,
-                                                tint = Color(0xFF4285F4),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Column {
-                                                Text(
-                                                    text = "End Date",
-                                                    fontSize = 12.sp,
-                                                    color = Color(0xFF8E8E93)
-                                                )
-                                                Text(
-                                                    text = endDate?.let { dateFormat.format(it) } ?: "Select end date",
-                                                    fontSize = 14.sp,
-                                                    color = Color.Black
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        displayContent = {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DateRange,
-                                    contentDescription = null,
-                                    tint = Color(0xFF4285F4),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = "Project Timeline",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF8E8E93)
-                                    )
-                                    Text(
-                                        text = dateRangeText,
-                                        fontSize = 14.sp,
-                                        color = Color.Black
-                                    )
-                                }
-                            }
-                        }
-                    )
-                }
-                
                 // Team Management Card
                 item {
                     TeamManagementCard(
@@ -745,32 +681,6 @@ fun EditProjectScreen(
                 Text("Project not found")
             }
         }
-    }
-    
-    // Start Date Picker
-    if (showStartDatePicker) {
-        CustomDatePickerDialog(
-            onDateSelected = { selectedDate ->
-                startDate = selectedDate
-                showStartDatePicker = false
-            },
-            onDismiss = { showStartDatePicker = false },
-            datePickerState = startDatePickerState,
-            title = "Select Start Date"
-        )
-    }
-    
-    // End Date Picker
-    if (showEndDatePicker) {
-        CustomDatePickerDialog(
-            onDateSelected = { selectedDate ->
-                endDate = selectedDate
-                showEndDatePicker = false
-            },
-            onDismiss = { showEndDatePicker = false },
-            datePickerState = endDatePickerState,
-            title = "Select End Date"
-        )
     }
     
 }

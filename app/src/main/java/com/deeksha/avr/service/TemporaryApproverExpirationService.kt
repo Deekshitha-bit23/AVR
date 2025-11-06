@@ -86,19 +86,23 @@ class TemporaryApproverExpirationWorker(
             
             // Create repository instance
             val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            // For expiration service, we don't need notifications, so we'll create a minimal notification service
+            // For expiration service, we don't need notifications, so we'll create a minimal setup
             val notificationRepository = com.deeksha.avr.repository.NotificationRepository(firestore)
             val authRepository = com.deeksha.avr.repository.AuthRepository(firestore)
-            val notificationService = com.deeksha.avr.service.NotificationService(
-                notificationRepository,
-                authRepository,
-                firestore
-            )
-            val temporaryApproverRepository = TemporaryApproverRepository(firestore, notificationService)
-            val projectRepository = com.deeksha.avr.repository.ProjectRepository(firestore, temporaryApproverRepository)
+            
+            // Create repositories in the correct order to avoid circular dependency
+            // First create a dummy Lazy wrapper for NotificationService
+            val dummyLazyNotificationService: dagger.Lazy<com.deeksha.avr.service.NotificationService> = 
+                object : dagger.Lazy<com.deeksha.avr.service.NotificationService> {
+                    override fun get(): com.deeksha.avr.service.NotificationService {
+                        throw IllegalStateException("NotificationService should not be accessed in TemporaryApproverExpirationService")
+                    }
+                }
+            val temporaryApproverRepository = TemporaryApproverRepository(firestore, dummyLazyNotificationService)
+            val projectRepository = com.deeksha.avr.repository.ProjectRepository(firestore, temporaryApproverRepository, authRepository)
             
             // Get all projects
-            val allProjects = getAllProjects()
+            val allProjects = getAllProjects(temporaryApproverRepository)
             Log.d(TAG, "📋 Found ${allProjects.size} projects to check")
             
             var totalDeactivated = 0
@@ -107,7 +111,8 @@ class TemporaryApproverExpirationWorker(
             // Check each project for expired temporary approvers
             for (project in allProjects) {
                 try {
-                    val deactivatedCount = temporaryApproverRepository.deactivateExpiredApprovers(project.id)
+                    val projectId = project.id ?: continue
+                    val deactivatedCount = temporaryApproverRepository.deactivateExpiredApprovers(projectId)
                     
                     if (deactivatedCount.isSuccess) {
                         val count = deactivatedCount.getOrNull() ?: 0
@@ -145,37 +150,68 @@ class TemporaryApproverExpirationWorker(
     /**
      * Get all projects from the repository
      */
-    private suspend fun getAllProjects(): List<com.deeksha.avr.model.Project> {
+    private suspend fun getAllProjects(temporaryApproverRepository: TemporaryApproverRepository): List<com.deeksha.avr.model.Project> {
         return try {
             // Since ProjectRepository doesn't have a simple getAllProjects method,
             // we'll query Firestore directly
             val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            val snapshot = firestore.collection("projects").get().await()
+            val snapshot = firestore.collection("Project1").get().await()
             
             snapshot.documents.mapNotNull { doc ->
                 try {
                     val projectData = doc.data ?: return@mapNotNull null
+                    
+                    // Manually parse with correct types
+                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    val startDateString = when (val startDate = projectData["startDate"]) {
+                        is com.google.firebase.Timestamp -> dateFormatter.format(startDate.toDate())
+                        is String -> startDate
+                        else -> null
+                    }
+                    val endDateString = when (val endDate = projectData["endDate"]) {
+                        is com.google.firebase.Timestamp -> dateFormatter.format(endDate.toDate())
+                        is String -> endDate
+                        else -> null
+                    }
+                    val createdAt = when (val created = projectData["createdAt"]) {
+                        is com.google.firebase.Timestamp -> created
+                        else -> com.google.firebase.Timestamp.now()
+                    }
+                    val updatedAt = when (val updated = projectData["updatedAt"]) {
+                        is com.google.firebase.Timestamp -> updated
+                        else -> com.google.firebase.Timestamp.now()
+                    }
+                    val managerIds = when {
+                        projectData.containsKey("managerIds") -> (projectData["managerIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                        else -> {
+                            val legacyManagerId = projectData["managerId"] as? String
+                            if (!legacyManagerId.isNullOrEmpty()) listOf(legacyManagerId) else emptyList()
+                        }
+                    }
                     
                     com.deeksha.avr.model.Project(
                         id = doc.id,
                         name = projectData["name"] as? String ?: "",
                         description = projectData["description"] as? String ?: "",
                         budget = (projectData["budget"] as? Number)?.toDouble() ?: 0.0,
-                        spent = (projectData["spent"] as? Number)?.toDouble() ?: 0.0,
-                        startDate = projectData["startDate"] as? com.google.firebase.Timestamp,
-                        endDate = projectData["endDate"] as? com.google.firebase.Timestamp,
-                        status = projectData["status"] as? String ?: "ACTIVE",
-                        managerId = projectData["managerId"] as? String ?: "",
-                        approverIds = projectData["approverIds"] as? List<String> ?: emptyList(),
-                        productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList(),
-                        teamMembers = projectData["teamMembers"] as? List<String> ?: emptyList(),
-                        createdAt = projectData["createdAt"] as? com.google.firebase.Timestamp,
-                        updatedAt = projectData["updatedAt"] as? com.google.firebase.Timestamp,
-                        code = projectData["code"] as? String ?: "",
+                        status = projectData["status"] as? String ?: "INACTIVE",
+                        startDate = startDateString,
+                        endDate = endDateString,
+                        teamMembers = (projectData["teamMembers"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                        managerIds = managerIds,
+                        tempApproverID = projectData["tempApproverID"] as? String,
+                        Allow_Template_Overrides = projectData["Allow_Template_Overrides"] as? Boolean,
+                        createdAt = createdAt,
+                        updatedAt = updatedAt,
+                        spent = (projectData["spent"] as? Number)?.toDouble(),
+                        managerId = projectData["managerId"] as? String,
+                        approverIds = (projectData["approverIds"] as? List<*>)?.mapNotNull { it as? String },
+                        productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String },
+                        code = projectData["code"] as? String,
                         departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { 
                             (it.value as? Number)?.toDouble() ?: 0.0 
-                        } ?: emptyMap(),
-                        categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                        },
+                        categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String }
                     )
                 } catch (e: Exception) {
                     Log.e(TAG, "❌ Error parsing project document ${doc.id}", e)

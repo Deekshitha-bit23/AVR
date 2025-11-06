@@ -1,31 +1,100 @@
 package com.deeksha.avr.model
 
 import com.google.firebase.firestore.PropertyName
+import com.google.firebase.firestore.DocumentId
 import com.google.firebase.Timestamp
 
+// ProjectStatus enum matching iOS
+enum class ProjectStatus(val value: String) {
+    DRAFT("DRAFT"),
+    ACTIVE("ACTIVE"),
+    INACTIVE("INACTIVE"),
+    COMPLETED("COMPLETED"),
+    HANDOVER("HANDOVER");
+    
+    companion object {
+        fun fromString(value: String): ProjectStatus {
+            return values().find { it.value == value } ?: INACTIVE
+        }
+    }
+}
+
 data class Project(
-    @PropertyName("id") val id: String = "",
+    @DocumentId @PropertyName("id") val id: String? = null,
     @PropertyName("name") val name: String = "",
     @PropertyName("description") val description: String = "",
     @PropertyName("client") val client: String = "",
     @PropertyName("location") val location: String = "",
     @PropertyName("currency") val currency: String = "",
     @PropertyName("budget") val budget: Double = 0.0,
-    @PropertyName("spent") val spent: Double = 0.0,
-    @PropertyName("startDate") val startDate: Timestamp? = null,
-    @PropertyName("endDate") val endDate: Timestamp? = null,
-    @PropertyName("status") val status: String = "DRAFT",
-    @PropertyName("managerId") val managerId: String = "",
-    @PropertyName("approverIds") val approverIds: List<String> = emptyList(),
-    @PropertyName("productionHeadIds") val productionHeadIds: List<String> = emptyList(),
+    @PropertyName("status") val status: String = "INACTIVE",
+    @PropertyName("startDate") val startDate: String? = null, // Format: "dd/MM/yyyy"
+    @PropertyName("endDate") val endDate: String? = null, // Format: "dd/MM/yyyy"
     @PropertyName("teamMembers") val teamMembers: List<String> = emptyList(),
-    @PropertyName("createdAt") val createdAt: Timestamp? = null,
-    @PropertyName("updatedAt") val updatedAt: Timestamp? = null,
-    @PropertyName("code") val code: String = "", // Project code like "MO", "DO", etc.
-    @PropertyName("departmentBudgets") val departmentBudgets: Map<String, Double> = emptyMap(),
-    @PropertyName("categories") val categories: List<String> = emptyList(),
-    @PropertyName("temporaryApproverPhone") val temporaryApproverPhone: String = ""
-)
+    @PropertyName("managerIds") val managerIds: List<String> = emptyList(), // Project approvers/managers
+    @PropertyName("tempApproverID") val tempApproverID: String? = null,
+    @PropertyName("Allow_Template_Overrides") val Allow_Template_Overrides: Boolean? = null,
+    @PropertyName("createdAt") val createdAt: Timestamp = Timestamp.now(),
+    @PropertyName("updatedAt") val updatedAt: Timestamp = Timestamp.now(),
+    
+    // Legacy fields for backward compatibility (will be removed in future)
+    @PropertyName("spent") val spent: Double? = null,
+    @PropertyName("managerId") val managerId: String? = null,
+    @PropertyName("approverIds") val approverIds: List<String>? = null,
+    @PropertyName("productionHeadIds") val productionHeadIds: List<String>? = null,
+    @PropertyName("code") val code: String? = null,
+    @PropertyName("departmentBudgets") val departmentBudgets: Map<String, Double>? = null,
+    @PropertyName("categories") val categories: List<String>? = null,
+    @PropertyName("temporaryApproverPhone") val temporaryApproverPhone: String? = null
+) {
+    // Computed properties matching iOS
+    val statusType: ProjectStatus
+        get() = ProjectStatus.fromString(status)
+    
+    val budgetFormatted: String
+        get() {
+            val formatter = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("en", "IN"))
+            return formatter.format(budget) ?: "₹0.00"
+        }
+    
+    val dateRangeFormatted: String
+        get() {
+            val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+            
+            return when {
+                startDate != null && endDate != null -> {
+                    val start = inputFormatter.parse(startDate)
+                    val end = inputFormatter.parse(endDate)
+                    if (start != null && end != null) {
+                        "${outputFormatter.format(start)} - ${outputFormatter.format(end)}"
+                    } else {
+                        "Invalid Dates"
+                    }
+                }
+                startDate != null -> {
+                    val start = inputFormatter.parse(startDate)
+                    if (start != null) {
+                        "From ${outputFormatter.format(start)}"
+                    } else {
+                        "Invalid Date"
+                    }
+                }
+                endDate != null -> {
+                    val end = inputFormatter.parse(endDate)
+                    if (end != null) {
+                        "Until ${outputFormatter.format(end)}"
+                    } else {
+                        "Invalid Date"
+                    }
+                }
+                else -> "No timeline set"
+            }
+        }
+    
+    val lastUpdatedDate: java.util.Date
+        get() = updatedAt.toDate() // updatedAt is non-null Timestamp
+}
 
 data class DepartmentBudget(
     val departmentName: String = "",

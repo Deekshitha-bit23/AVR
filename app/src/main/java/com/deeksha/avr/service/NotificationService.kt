@@ -19,6 +19,7 @@ import javax.inject.Singleton
 class NotificationService @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val authRepository: AuthRepository,
+    private val projectRepository: ProjectRepository,
     private val firestore: FirebaseFirestore
 ) {
     
@@ -35,9 +36,9 @@ class NotificationService @Inject constructor(
         return try {
             Log.d("NotificationService", "🔄 Sending expense submission notification for project: $projectId, expense: $expenseId")
             
-            // Get project details directly from Firestore
-            val projectDoc = firestore.collection("projects").document(projectId).get().await()
-            if (!projectDoc.exists()) {
+            // Get project details from correct path: customers/{customerId}/Projects/{projectId}
+            val projectDoc = projectRepository.getProjectDocument(projectId)
+            if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("NotificationService", "❌ Project not found: $projectId")
                 return Result.failure(Exception("Project not found"))
             }
@@ -47,6 +48,7 @@ class NotificationService @Inject constructor(
             val approverIds = projectData["approverIds"] as? List<String> ?: emptyList()
             val productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList()
             val managerId = projectData["managerId"] as? String ?: ""
+            val managerIds = projectData["managerIds"] as? List<String> ?: emptyList()
             
             Log.d("NotificationService", "📋 Project: $projectName")
             Log.d("NotificationService", "📋 Project approverIds: $approverIds")
@@ -200,7 +202,6 @@ class NotificationService @Inject constructor(
                 }
             }
             
-            // Push notifications are handled by FCMNotificationService
             // This service focuses on storing notifications in Firestore
             
             Log.d("NotificationService", "✅ Successfully sent expense submission notifications")
@@ -231,9 +232,9 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "📋 Amount: $amount")
             Log.d("NotificationService", "📋 Is approved: $isApproved")
             
-            // Get project details directly from Firestore
-            val projectDoc = firestore.collection("projects").document(projectId).get().await()
-            if (!projectDoc.exists()) {
+            // Get project details from correct path: customers/{customerId}/Projects/{projectId}
+            val projectDoc = projectRepository.getProjectDocument(projectId)
+            if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("NotificationService", "❌ Project not found: $projectId")
                 return Result.failure(Exception("Project not found"))
             }
@@ -311,9 +312,9 @@ class NotificationService @Inject constructor(
         return try {
             Log.d("NotificationService", "🔄 Sending project assignment notification for user: $userId")
             
-            // Get project details directly from Firestore
-            val projectDoc = firestore.collection("projects").document(projectId).get().await()
-            if (!projectDoc.exists()) {
+            // Get project details from correct path: customers/{customerId}/Projects/{projectId}
+            val projectDoc = projectRepository.getProjectDocument(projectId)
+            if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("NotificationService", "❌ Project not found: $projectId")
                 return Result.failure(Exception("Project not found"))
             }
@@ -369,9 +370,9 @@ class NotificationService @Inject constructor(
         return try {
             Log.d("NotificationService", "🔄 Sending pending approval notification for project: $projectId")
             
-            // Get project details directly from Firestore
-            val projectDoc = firestore.collection("projects").document(projectId).get().await()
-            if (!projectDoc.exists()) {
+            // Get project details from correct path: customers/{customerId}/Projects/{projectId}
+            val projectDoc = projectRepository.getProjectDocument(projectId)
+            if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("NotificationService", "❌ Project not found: $projectId")
                 return Result.failure(Exception("Project not found"))
             }

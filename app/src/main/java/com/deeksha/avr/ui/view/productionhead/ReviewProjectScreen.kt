@@ -49,8 +49,28 @@ fun ReviewProjectScreen(
     val error by viewModel.error.collectAsState()
     val successMessage by viewModel.successMessage.collectAsState()
     
-    // Calculate total budget
-    val totalBudget = phases.sumOf { draft -> draft.departments.sumOf { it.allocatedBudget } }
+    // Debug logging for phases
+    LaunchedEffect(phases) {
+        Log.d("ReviewProjectScreen", "📊 Phases received: ${phases.size}")
+        phases.forEachIndexed { idx, phase ->
+            val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+            Log.d("ReviewProjectScreen", "  Phase ${idx + 1}: ${phase.phaseName}, Departments: ${phase.departments.size}, Budget: $phaseBudget")
+            phase.departments.forEach { dept ->
+                Log.d("ReviewProjectScreen", "    - ${dept.departmentName}: ${dept.allocatedBudget}")
+            }
+        }
+    }
+    
+    // Calculate total budget - ensure we're using the actual phases passed
+    val totalBudget = remember(phases) {
+        val calculated = phases.sumOf { draft -> 
+            val phaseBudget = draft.departments.sumOf { it.allocatedBudget }
+            Log.d("ReviewProjectScreen", "Phase '${draft.phaseName}' budget: $phaseBudget (${draft.departments.size} departments)")
+            phaseBudget
+        }
+        Log.d("ReviewProjectScreen", "💰 Total budget calculated: $calculated from ${phases.size} phases")
+        calculated
+    }
     
     // Format currency symbol
     val currencySymbol = when (currency) {
@@ -100,6 +120,20 @@ fun ReviewProjectScreen(
                                 )
                             }
                             
+                            // Recalculate total budget from phases to ensure accuracy
+                            val calculatedBudget = phasesToSave.sumOf { phase ->
+                                phase.departments.values.sum()
+                            }
+                            
+                            Log.d("ReviewProjectScreen", "💰 Total budget calculated: $calculatedBudget from ${phasesToSave.size} phases")
+                            phasesToSave.forEachIndexed { idx, phase ->
+                                val phaseBudget = phase.departments.values.sum()
+                                Log.d("ReviewProjectScreen", "  Phase ${idx + 1}: ${phase.phaseName} = $phaseBudget")
+                                phase.departments.forEach { (dept, budget) ->
+                                    Log.d("ReviewProjectScreen", "    - $dept: $budget")
+                                }
+                            }
+                            
                             viewModel.createProject(
                                 projectName = projectName,
                                 description = description,
@@ -108,7 +142,7 @@ fun ReviewProjectScreen(
                                 currency = currency,
                                 startDate = com.google.firebase.Timestamp.now(),
                                 endDate = null,
-                                totalBudget = totalBudget,
+                                totalBudget = calculatedBudget, // Use calculated budget from phases
                                 managerId = selectedApprover!!.phone,
                                 teamMemberIds = selectedTeamMembers.map { it.phone },
                                 departmentBudgets = emptyList(),

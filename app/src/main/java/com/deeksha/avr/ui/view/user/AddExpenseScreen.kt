@@ -117,7 +117,7 @@ fun AddExpenseScreen(
         val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER")
         
         // Check if phase is not active
-        if (!phase.isActive) return true
+        if (!phase.isEnabled) return true
         
         // Check phase dates
         val dateFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -207,7 +207,7 @@ fun AddExpenseScreen(
         if (formData.amount.isNotEmpty() && formData.department.isNotEmpty() && formData.phaseId.isNotEmpty()) {
             val amount = formData.amount.toDoubleOrNull()
             if (amount != null && amount > 0) {
-                expenseViewModel.validateBudget(project.id, formData.department, amount, formData.phaseId)
+                project.id?.let { expenseViewModel.validateBudget(it, formData.department, amount, formData.phaseId) }
             }
         }
     }
@@ -618,7 +618,7 @@ fun AddExpenseScreen(
                                 if (selectedPhase != null && isPhaseDisabled(selectedPhase)) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     val reason = when {
-                                        !selectedPhase.isActive -> "This phase is disabled. Please enable it to add expenses."
+                                        !selectedPhase.isEnabled -> "This phase is disabled. Please enable it to add expenses."
                                         selectedPhase.endDate?.let { endDate ->
                                             try {
                                                 val dateFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -1077,7 +1077,7 @@ fun AddExpenseScreen(
                             showBudgetExceededDialog = true
                         } else {
                             expenseViewModel.submitExpense(
-                                projectId = project.id,
+                                projectId = project.id ?: "",
                                 userId = userId,
                                 userName = userName,
                                 onSuccess = onExpenseAdded
@@ -1182,12 +1182,14 @@ fun AddExpenseScreen(
             },
             onProceed = {
                 showBudgetExceededDialog = false
-                expenseViewModel.submitExpense(
-                    projectId = project.id,
-                    userId = userId,
-                    userName = userName,
-                    onSuccess = onExpenseAdded
-                )
+                project.id?.let {
+                    expenseViewModel.submitExpense(
+                        projectId = it,
+                        userId = userId,
+                        userName = userName,
+                        onSuccess = onExpenseAdded
+                    )
+                }
             }
         )
     }

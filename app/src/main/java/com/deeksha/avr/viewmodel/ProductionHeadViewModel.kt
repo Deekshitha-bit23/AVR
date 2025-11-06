@@ -88,16 +88,38 @@ class ProductionHeadViewModel @Inject constructor(
         approver: User?,
         teamMembers: List<User>
     ) {
+        // Deep copy phases to ensure departments are preserved
+        val phasesCopy = phases.map { phase ->
+            PhaseDraft(
+                phaseName = phase.phaseName,
+                start = phase.start,
+                end = phase.end,
+                departments = phase.departments.toMutableList(), // Ensure departments are copied
+                categories = phase.categories.toMutableList()
+            )
+        }
+        
+        android.util.Log.d("ProductionHeadViewModel", "📋 Setting review data with ${phasesCopy.size} phases")
+        phasesCopy.forEachIndexed { idx, phase ->
+            val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+            android.util.Log.d("ProductionHeadViewModel", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
+            phase.departments.forEach { dept ->
+                android.util.Log.d("ProductionHeadViewModel", "    - ${dept.departmentName}: ${dept.allocatedBudget}")
+            }
+        }
+        
         _reviewData.value = ReviewProjectData(
             projectName = projectName,
             description = description,
             client = client,
             location = location,
             currency = currency,
-            phases = phases,
+            phases = phasesCopy, // Use copied phases
             approver = approver,
             teamMembers = teamMembers
         )
+        
+        android.util.Log.d("ProductionHeadViewModel", "✅ Review data set successfully")
     }
     
     init {
@@ -108,31 +130,50 @@ class ProductionHeadViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🔄 Loading users...")
+                // Get current user's customer ID (their UID)
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                val currentCustomerId = firebaseUser?.uid
+                
+                if (currentCustomerId == null) {
+                    android.util.Log.e("ProductionHeadViewModel", "❌ No current user found")
+                    _availableUsers.value = emptyList()
+                    _availableApprovers.value = emptyList()
+                    _allUsersForManagement.value = emptyList()
+                    _isLoading.value = false
+                    return@launch
+                }
+                
+                android.util.Log.d("ProductionHeadViewModel", "🔄 Loading users for customer: $currentCustomerId")
                 val users = authRepository.getAllUsers()
                 android.util.Log.d("ProductionHeadViewModel", "📊 Found ${users.size} total users")
                 
+                // Filter users by current customer ID - only show users/approvers belonging to this customer
+                val customerUsers = users.filter { user ->
+                    user.customerId == currentCustomerId || (user.customerId == null && user.uid == currentCustomerId)
+                }
+                android.util.Log.d("ProductionHeadViewModel", "📋 Filtered to ${customerUsers.size} users for customer: $currentCustomerId")
+                
                 // Only expose ACTIVE users to the UI for selection
-                val regularUsers = users.filter { it.role == UserRole.USER && (it.isActive == true || it.isActive) }
-                val approvers = users.filter { it.role == UserRole.APPROVER && (it.isActive == true || it.isActive) }
+                val regularUsers = customerUsers.filter { it.role == UserRole.USER && (it.isActive == true || it.isActive) }
+                val approvers = customerUsers.filter { it.role == UserRole.APPROVER && (it.isActive == true || it.isActive) }
                 
                 android.util.Log.d("ProductionHeadViewModel", "👥 Regular users: ${regularUsers.size}")
                 android.util.Log.d("ProductionHeadViewModel", "✅ Approvers: ${approvers.size}")
                 
                 regularUsers.forEach { user ->
-                    android.util.Log.d("ProductionHeadViewModel", "  👤 User: ${user.name} (${user.uid})")
+                    android.util.Log.d("ProductionHeadViewModel", "  👤 User: ${user.name} (${user.uid}) - customerId: ${user.customerId}")
                 }
                 
                 approvers.forEach { approver ->
-                    android.util.Log.d("ProductionHeadViewModel", "  ✅ Approver: ${approver.name} (${approver.uid})")
+                    android.util.Log.d("ProductionHeadViewModel", "  ✅ Approver: ${approver.name} (${approver.uid}) - customerId: ${approver.customerId}")
                 }
                 
                 _availableUsers.value = regularUsers
                 _availableApprovers.value = approvers
                 
                 // Also store ALL users (including disabled) for the management screen
-                val allRegularUsers = users.filter { it.role == UserRole.USER }
-                val allApprovers = users.filter { it.role == UserRole.APPROVER }
+                val allRegularUsers = customerUsers.filter { it.role == UserRole.USER }
+                val allApprovers = customerUsers.filter { it.role == UserRole.APPROVER }
                 _allUsersForManagement.value = allRegularUsers + allApprovers
                 
                 android.util.Log.d("ProductionHeadViewModel", "✅ Successfully loaded users")
@@ -209,6 +250,16 @@ class ProductionHeadViewModel @Inject constructor(
             _error.value = null
             
             try {
+                // Get current user's customer ID (their UID)
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                val currentCustomerId = firebaseUser?.uid
+                
+                if (currentCustomerId == null) {
+                    _error.value = "User not authenticated. Please sign in again."
+                    _isLoading.value = false
+                    return@launch
+                }
+                
                 val user = User(
                     uid = "", // Will be set by Firebase
                     phone = phoneNumber.replace("+91", "").trim(),
@@ -216,10 +267,11 @@ class ProductionHeadViewModel @Inject constructor(
                     role = role,
                     email = "",
                     createdAt = System.currentTimeMillis(),
-                    isActive = true
+                    isActive = true,
+                    customerId = currentCustomerId // Associate user with current customer
                 )
                 
-                val result = authRepository.createUserByAdmin(user)
+                val result = authRepository.createUserByAdmin(user, currentCustomerId)
                 if (result.isSuccess) {
                     _successMessage.value = "User created successfully!"
                     loadUsers() // Refresh user list
@@ -276,43 +328,106 @@ class ProductionHeadViewModel @Inject constructor(
                     it.departmentName to it.allocatedBudget 
                 }
                 
+                // Get current user to get UID for customer lookup
+                val currentUser = authRepository.getCurrentUserFromFirebase()
+                if (currentUser == null) {
+                    throw Exception("User not authenticated. Please sign in again.")
+                }
+                
+                // Get Firebase Auth current user to get UID
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                if (firebaseUser == null || firebaseUser.uid.isBlank()) {
+                    throw Exception("Firebase user not authenticated")
+                }
+                
+                // Use current user's UID as customerId (as per user requirement)
+                val customerId = firebaseUser.uid
+                android.util.Log.d("ProductionHeadViewModel", "✅ Using customer ID (current user UID): $customerId")
+                
+                // Ensure customer document exists with this UID
+                val userEmail = if (currentUser.email.isNotBlank()) {
+                    currentUser.email
+                } else if (currentUser.phone.isNotBlank()) {
+                    "${currentUser.phone}@avr.local"
+                } else {
+                    "user@avr.local"
+                }
+                
+                // Create or update customer document with UID as document ID
+                val customerResult = projectRepository.getOrCreateCustomerWithUid(
+                    uid = customerId,
+                    email = userEmail,
+                    name = currentUser.name.ifBlank { "User ${currentUser.phone}" },
+                    phoneNumber = currentUser.phone
+                )
+                
+                if (customerResult.isFailure) {
+                    android.util.Log.w("ProductionHeadViewModel", "⚠️ Customer creation failed: ${customerResult.exceptionOrNull()?.message}, but continuing with UID")
+                } else {
+                    android.util.Log.d("ProductionHeadViewModel", "✅ Customer document ensured with UID: $customerId")
+                }
+                
+                // Format dates as "dd/MM/yyyy" strings to match iOS model
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val startDateString = startDate?.toDate()?.let { dateFormatter.format(it) }
+                val endDateString = endDate?.toDate()?.let { dateFormatter.format(it) }
+                
+                // Create project matching iOS model structure
                 val project = Project(
-                    id = "", // Will be generated by Firestore
+                    id = null, // Will be generated by Firestore
                     name = projectName,
                     description = description,
                     client = client,
                     location = location,
                     currency = currency,
                     budget = totalBudget,
-                    spent = 0.0,
-                    startDate = startDate,
-                    endDate = endDate,
                     status = "DRAFT", // Projects start as DRAFT until first expense is added
-                    managerId = managerId,
+                    startDate = startDateString,
+                    endDate = endDateString,
                     teamMembers = teamMemberIds,
+                    managerIds = listOf(managerId), // Convert single managerId to list
+                    tempApproverID = null,
+                    Allow_Template_Overrides = null,
                     createdAt = Timestamp.now(),
-                    updatedAt = Timestamp.now(),
-                    code = generateProjectCode(projectName),
-                    departmentBudgets = budgetMap,
-                    categories = categories
+                    updatedAt = Timestamp.now()
                 )
                 
                 android.util.Log.d("ProductionHeadViewModel", "📦 Project object created, sending to repository")
                 
-                val result = projectRepository.createProject(project)
+                val result = projectRepository.createProject(project, customerId)
                 if (result.isSuccess) {
                     val createdProjectId = result.getOrNull()
                     android.util.Log.d("ProductionHeadViewModel", "✅ Project created successfully with ID: $createdProjectId")
+                    
+                    // Create project object with the generated ID for notifications
+                    val projectWithId = project.copy(id = createdProjectId)
+                    
                     // Save phases if provided
                     if (!phases.isNullOrEmpty() && !createdProjectId.isNullOrEmpty()) {
-                        val phaseResult = projectRepository.addPhasesToProject(createdProjectId, phases)
-                        if (phaseResult.isFailure) {
-                            android.util.Log.e("ProductionHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
+                        android.util.Log.d("ProductionHeadViewModel", "📋 Saving ${phases.size} phases to project: $createdProjectId")
+                        phases.forEachIndexed { idx, phase ->
+                            val phaseBudget = phase.departments.values.sum()
+                            android.util.Log.d("ProductionHeadViewModel", "  Phase ${idx + 1}: ${phase.phaseName} (Budget: $phaseBudget)")
+                            phase.departments.forEach { (dept, budget) ->
+                                android.util.Log.d("ProductionHeadViewModel", "    - $dept: $budget")
+                            }
                         }
+                        
+                        val phaseResult = projectRepository.addPhasesToProject(customerId, createdProjectId, phases)
+                        if (phaseResult.isSuccess) {
+                            android.util.Log.d("ProductionHeadViewModel", "✅ Successfully saved ${phases.size} phases")
+                        } else {
+                            android.util.Log.e("ProductionHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
+                            _error.value = "Project created but failed to save phases: ${phaseResult.exceptionOrNull()?.message}"
+                        }
+                    } else {
+                        android.util.Log.w("ProductionHeadViewModel", "⚠️ No phases to save or project ID is null")
                     }
                     
                     // Send notifications to approvers about the new project
-                    sendNewProjectNotifications(project, managerId, teamMemberIds)
+                    if (createdProjectId != null) {
+                        sendNewProjectNotifications(projectWithId, managerId, teamMemberIds)
+                    }
                     
                     _successMessage.value = "Project created successfully!"
                     clearProjectForm()
@@ -402,9 +517,9 @@ class ProductionHeadViewModel @Inject constructor(
                     _totalBudget.value = project.budget
                     
                     // Convert department budgets map to list
-                    val deptBudgets = project.departmentBudgets.map { (dept, budget) ->
+                    val deptBudgets = project.departmentBudgets?.map { (dept, budget) ->
                         DepartmentBudget(dept, budget)
-                    }
+                    } ?: emptyList()
                     _departmentBudgets.value = deptBudgets
                     calculateTotalAllocated()
                     
@@ -465,6 +580,14 @@ class ProductionHeadViewModel @Inject constructor(
                     it.departmentName to it.allocatedBudget 
                 }
                 
+                // Format dates as "dd/MM/yyyy" strings to match iOS model
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val startDateString = startDate?.toDate()?.let { dateFormatter.format(it) }
+                val endDateString = endDate?.toDate()?.let { dateFormatter.format(it) }
+                
+                // Ensure createdAt is non-null Timestamp
+                val createdAt = _editingProject.value?.createdAt ?: Timestamp.now()
+                
                 val updatedProject = Project(
                     id = projectId,
                     name = projectName,
@@ -473,17 +596,21 @@ class ProductionHeadViewModel @Inject constructor(
                     location = location,
                     currency = currency,
                     budget = totalBudget,
-                    spent = _editingProject.value?.spent ?: 0.0, // Preserve spent amount
-                    startDate = startDate,
-                    endDate = endDate,
-                    status = status ?: _editingProject.value?.status ?: "DRAFT", // Use provided status or preserve existing
-                    managerId = managerId,
-                    approverIds = _editingProject.value?.approverIds ?: emptyList(), // Preserve approvers
-                    productionHeadIds = _editingProject.value?.productionHeadIds ?: emptyList(), // Preserve production heads
+                    status = status ?: _editingProject.value?.status ?: "DRAFT",
+                    startDate = startDateString,
+                    endDate = endDateString,
                     teamMembers = teamMemberIds,
-                    createdAt = _editingProject.value?.createdAt, // Preserve creation date
+                    managerIds = if (managerId.isNotEmpty()) listOf(managerId) else (_editingProject.value?.managerIds ?: emptyList()),
+                    tempApproverID = _editingProject.value?.tempApproverID,
+                    Allow_Template_Overrides = _editingProject.value?.Allow_Template_Overrides,
+                    createdAt = createdAt,
                     updatedAt = Timestamp.now(),
-                    code = _editingProject.value?.code ?: generateProjectCode(projectName), // Preserve or regenerate code
+                    // Legacy fields for backward compatibility
+                    spent = _editingProject.value?.spent ?: 0.0,
+                    managerId = managerId,
+                    approverIds = _editingProject.value?.approverIds,
+                    productionHeadIds = _editingProject.value?.productionHeadIds,
+                    code = _editingProject.value?.code ?: generateProjectCode(projectName),
                     departmentBudgets = budgetMap,
                     categories = categories
                 )
@@ -571,26 +698,28 @@ class ProductionHeadViewModel @Inject constructor(
                 }
                 
                 // Send notification to manager (approver)
-                val manager = allUsers.find { it.phone == project.managerId }
-                if (manager != null) {
+                val managerId = project.managerId ?: project.managerIds.firstOrNull()
+                val manager = managerId?.let { id -> allUsers.find { it.phone == id } }
+                if (manager != null && managerId != null) {
                     notificationRepository.createProjectChangeNotification(
                         recipientId = manager.phone,
                         recipientRole = manager.role.name,
-                        projectId = project.id,
+                        projectId = project.id ?: "",
                         projectName = project.name,
                         changeDescription = statusMessage,
                         changedBy = changedBy
                     )
                 }
                 
-                // Send notifications to approvers
-                project.approverIds.forEach { approverId ->
+                // Send notifications to approvers (use managerIds from new model or approverIds from legacy)
+                val approverIds = project.approverIds ?: project.managerIds
+                approverIds.forEach { approverId ->
                     val approver = allUsers.find { it.phone == approverId }
                     if (approver != null) {
                         notificationRepository.createProjectChangeNotification(
                             recipientId = approverId,
                             recipientRole = approver.role.name,
-                            projectId = project.id,
+                            projectId = project.id ?: "",
                             projectName = project.name,
                             changeDescription = statusMessage,
                             changedBy = changedBy
@@ -605,7 +734,7 @@ class ProductionHeadViewModel @Inject constructor(
                         notificationRepository.createProjectChangeNotification(
                             recipientId = memberId,
                             recipientRole = member.role.name,
-                            projectId = project.id,
+                            projectId = project.id ?: "",
                             projectName = project.name,
                             changeDescription = statusMessage,
                             changedBy = changedBy
@@ -638,7 +767,7 @@ class ProductionHeadViewModel @Inject constructor(
                     notificationRepository.createNewProjectNotification(
                         recipientId = managerId,
                         recipientRole = manager.role.name,
-                        projectId = project.id,
+                        projectId = project.id ?: "",
                         projectName = project.name,
                         assignedRole = "Project Manager"
                     )
@@ -651,21 +780,21 @@ class ProductionHeadViewModel @Inject constructor(
                         notificationRepository.createNewProjectNotification(
                             recipientId = memberId,
                             recipientRole = member.role.name,
-                            projectId = project.id,
+                            projectId = project.id ?: "",
                             projectName = project.name,
                             assignedRole = "Team Member"
                         )
                     }
                 }
                 
-                // Send notifications to approvers
-                project.approverIds.forEach { approverId ->
+                // Send notifications to approvers (managers)
+                project.managerIds.forEach { approverId ->
                     val approver = allUsers.find { it.phone == approverId }
                     if (approver != null) {
                         notificationRepository.createNewProjectNotification(
                             recipientId = approverId,
                             recipientRole = approver.role.name,
-                            projectId = project.id,
+                            projectId = project.id ?: "",
                             projectName = project.name,
                             assignedRole = "Approver"
                         )
@@ -735,12 +864,13 @@ class ProductionHeadViewModel @Inject constructor(
                 val changedBy = currentUser?.name ?: "Production Head"
                 
                 // Send notification to manager (approver)
-                val manager = allUsers.find { it.phone == updatedProject.managerId }
-                if (manager != null) {
+                val managerId = updatedProject.managerId ?: updatedProject.managerIds.firstOrNull()
+                val manager = managerId?.let { id -> allUsers.find { it.phone == id } }
+                if (manager != null && managerId != null) {
                     notificationRepository.createProjectChangeNotification(
                         recipientId = manager.phone,
                         recipientRole = manager.role.name,
-                        projectId = updatedProject.id,
+                        projectId = updatedProject.id ?: "",
                         projectName = updatedProject.name,
                         changeDescription = changeDescription,
                         changedBy = changedBy
@@ -748,13 +878,14 @@ class ProductionHeadViewModel @Inject constructor(
                 }
                 
                 // Send notifications to approvers
-                updatedProject.approverIds.forEach { approverId ->
+                val approverIds = updatedProject.approverIds ?: updatedProject.managerIds
+                approverIds.forEach { approverId ->
                     val approver = allUsers.find { it.phone == approverId }
                     if (approver != null) {
                         notificationRepository.createProjectChangeNotification(
                             recipientId = approverId,
                             recipientRole = approver.role.name,
-                            projectId = updatedProject.id,
+                            projectId = updatedProject.id ?: "",
                             projectName = updatedProject.name,
                             changeDescription = changeDescription,
                             changedBy = changedBy
@@ -769,7 +900,7 @@ class ProductionHeadViewModel @Inject constructor(
                         notificationRepository.createProjectChangeNotification(
                             recipientId = memberId,
                             recipientRole = member.role.name,
-                            projectId = updatedProject.id,
+                            projectId = updatedProject.id ?: "",
                             projectName = updatedProject.name,
                             changeDescription = changeDescription,
                             changedBy = changedBy
@@ -802,13 +933,14 @@ class ProductionHeadViewModel @Inject constructor(
                 val budgetChangeMessage = "Budget changed from ₹$oldBudget to ₹$newBudget"
                 
                 // Send to all approvers
-                project.approverIds.forEach { approverId ->
+                val approverIds = project.approverIds ?: project.managerIds
+                approverIds.forEach { approverId ->
                     val approver = allUsers.find { it.phone == approverId }
                     if (approver != null) {
                         notificationRepository.createProjectChangeNotification(
                             recipientId = approverId,
                             recipientRole = approver.role.name,
-                            projectId = project.id,
+                            projectId = project.id ?: "",
                             projectName = project.name,
                             changeDescription = budgetChangeMessage,
                             changedBy = changedBy
@@ -817,12 +949,13 @@ class ProductionHeadViewModel @Inject constructor(
                 }
                 
                 // Send to project manager if they're an approver
-                val manager = allUsers.find { it.phone == project.managerId }
-                if (manager != null && manager.role == UserRole.APPROVER) {
+                val managerId = project.managerId ?: project.managerIds.firstOrNull()
+                val manager = managerId?.let { id -> allUsers.find { it.phone == id } }
+                if (manager != null && manager.role == UserRole.APPROVER && managerId != null) {
                     notificationRepository.createProjectChangeNotification(
-                        recipientId = project.managerId,
+                        recipientId = managerId,
                         recipientRole = manager.role.name,
-                        projectId = project.id,
+                        projectId = project.id ?: "",
                         projectName = project.name,
                         changeDescription = budgetChangeMessage,
                         changedBy = changedBy

@@ -120,6 +120,9 @@ dependencies {
     // Image Loading
     implementation("io.coil-kt:coil-compose:2.5.0")
     
+    // Accompanist SwipeRefresh for pull-to-refresh
+    implementation("com.google.accompanist:accompanist-swiperefresh:0.32.0")
+    
     testImplementation(libs.junit)
     testImplementation("androidx.test:core:1.5.0")
     testImplementation("androidx.test:runner:1.5.0")

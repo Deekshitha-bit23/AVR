@@ -104,7 +104,8 @@ fun ExpenseListScreen(
     }
     
     LaunchedEffect(project.id) {
-        expenseViewModel.loadProjectExpenses(project.id)
+        val projectId = project.id ?: return@LaunchedEffect
+        expenseViewModel.loadProjectExpenses(projectId)
         expenseViewModel.setSelectedProject(project)
         // Initialize notifications for this user
         authState.user?.uid?.let { userId ->
@@ -148,7 +149,7 @@ fun ExpenseListScreen(
                 }
                 IconButton(onClick = { 
                     authState.user?.uid?.let { userId ->
-                        onNavigateToNotifications(project.id)
+                        project.id?.let { onNavigateToNotifications(it) }
                     }
                 }) {
                     Icon(
@@ -408,7 +409,7 @@ fun KeyInformationCard(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}",
+                            text = "${project.startDate ?: "N/A"} - ${project.endDate ?: "N/A"}",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
@@ -505,7 +506,7 @@ fun ManagerTeamCard(project: Project) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = project.managerId.ifEmpty { "N/A" },
+                        text = project.managerId ?: project.managerIds.firstOrNull() ?: "N/A",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -582,7 +583,7 @@ fun DepartmentBudgetCard(
             Spacer(modifier = Modifier.height(20.dp))
             
             // Show department budgets
-            project.departmentBudgets.forEach { (deptName, budget) ->
+            project.departmentBudgets?.forEach { (deptName, budget) ->
                 // Calculate total approved expenses for this department
                 val spent = expenses
                     .filter { it.department == deptName && it.status == ExpenseStatus.APPROVED }
@@ -682,7 +683,7 @@ fun DepartmentBudgetCard(
             }
             
             // If no department budgets, show general budget
-            if (project.departmentBudgets.isEmpty()) {
+            if (project.departmentBudgets?.isEmpty() != false) {
                 val budget = project.budget
                 // Calculate total approved expenses
                 val spent = expenses
@@ -799,8 +800,12 @@ fun PhaseBudgetBreakdownCard(
     today.set(java.util.Calendar.MILLISECOND, 0)
     val todayDate = today.time
     
+    // Filter phases for overview: only show enabled phases that are current or expired
     val filteredPhases = remember(phases, todayDate) {
         phases.filter { phase ->
+            // Only show enabled phases in overview
+            if (!phase.isEnabled) return@filter false
+            
             try {
                 val end = phase.endDate?.let { sdf.parse(it) }
                 val start = phase.startDate?.let { sdf.parse(it) }
@@ -849,7 +854,7 @@ fun PhaseBudgetBreakdownCard(
         }
     }
     
-    // Show only first 3 phases in the card
+    // Show only first 3 enabled phases in the card
     val phasesToShow = filteredPhases.take(3)
     
     Card(
@@ -876,7 +881,8 @@ fun PhaseBudgetBreakdownCard(
                     letterSpacing = 0.5.sp
                 )
                 
-                if (filteredPhases.isNotEmpty()) {
+                // Always show "View All Phases" button if there are any phases (enabled or disabled)
+                if (phases.isNotEmpty()) {
                     TextButton(onClick = { showAllPhases = true }) {
                         Text(
                             text = "View All Phases",
@@ -922,8 +928,9 @@ fun PhaseBudgetBreakdownCard(
         today.set(java.util.Calendar.MILLISECOND, 0)
         val todayDate = today.time
         
-        val (currentPhases, expiredPhases) = remember(filteredPhases, todayDate) {
-            filteredPhases.partition { phase ->
+        // For "View All Phases", show ALL phases regardless of isEnabled
+        val (currentPhases, expiredPhases) = remember(phases, todayDate) {
+            phases.partition { phase ->
                 try {
                     val end = phase.endDate?.let { sdf.parse(it) }
                     if (end != null) {
@@ -1125,18 +1132,18 @@ private fun PhaseBudgetItem(
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
-                // In Progress chip for current phases
-                if (isCurrent && phase.isActive) {
+                // Active chip for current phases
+                if (isCurrent && phase.isEnabled) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF007AFF)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
                         shape = RoundedCornerShape(16.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Text(
-                            text = "In Progress",
+                            text = "Active",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White,
+                            fontWeight = FontWeight.Normal,
+                            color = Color.Black,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -1397,7 +1404,7 @@ private fun PhaseBudgetItemForModal(
                         color = Color.Black
                     )
                     // In Progress chip for current phases
-                    if (isCurrent && phase.isActive) {
+                    if (isCurrent && phase.isEnabled) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color(0xFF007AFF)),
                             shape = RoundedCornerShape(16.dp),

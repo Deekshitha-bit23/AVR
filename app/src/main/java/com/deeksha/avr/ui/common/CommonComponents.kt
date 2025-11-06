@@ -202,7 +202,7 @@ fun ProjectCard(
                 // Show end date if available and requested
                 if (showEndDate) {
                     project.endDate?.let { endDate ->
-                        val daysLeft = FormatUtils.calculateDaysLeft(endDate.toDate().time)
+                        val daysLeft = FormatUtils.calculateDaysLeft(endDate)
                         if (daysLeft > 0) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(

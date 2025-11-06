@@ -420,7 +420,7 @@ class ApprovalViewModel @Inject constructor(
                     
                     try {
                         // Get all expenses for this project (not just pending)
-                        val allExpenses = expenseRepository.getExpenseSummary(project.id)
+                        val expenseSummary = project.id?.let { expenseRepository.getExpenseSummary(it) }
                         
                         // Get direct pending expenses for this project using direct query
                         

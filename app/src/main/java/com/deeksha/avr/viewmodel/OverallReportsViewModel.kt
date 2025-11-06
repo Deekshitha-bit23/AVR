@@ -351,7 +351,9 @@ class OverallReportsViewModel @Inject constructor(
                 val projectFilters = mutableListOf(
                     ProjectFilter("All Projects", "all")
                 ).apply {
-                    addAll(allProjects.map { ProjectFilter(it.name, it.id) })
+                    addAll(allProjects.mapNotNull { project -> 
+                        project.id?.let { ProjectFilter(project.name, it) }
+                    })
                 }
                 
                 val timeRangeDisplay = FilterOptions.timeRanges.find { it.value == _selectedTimeRange.value }?.displayName ?: "This Year"
@@ -395,10 +397,11 @@ class OverallReportsViewModel @Inject constructor(
             
             allProjects.forEach { project ->
                 try {
-                    android.util.Log.d("OverallReportsViewModel", "📊 Loading expenses for project: ${project.name} (${project.id})")
+                    val projectId = project.id ?: return@forEach
+                    android.util.Log.d("OverallReportsViewModel", "📊 Loading expenses for project: ${project.name} ($projectId)")
                     
                     // First try to get approved expenses
-                    val approvedExpenses = expenseRepository.getApprovedExpensesForProject(project.id)
+                    val approvedExpenses = expenseRepository.getApprovedExpensesForProject(projectId)
                     android.util.Log.d("OverallReportsViewModel", "💰 Found ${approvedExpenses.size} approved expenses for ${project.name}")
                     
                     if (approvedExpenses.isNotEmpty()) {
@@ -411,7 +414,7 @@ class OverallReportsViewModel @Inject constructor(
                         // If no approved expenses, try to get all expenses and filter for reportable ones
                         android.util.Log.d("OverallReportsViewModel", "🔍 No approved expenses found for ${project.name}, checking all expenses...")
                         try {
-                            val allProjectExpenses = expenseRepository.getAllExpensesForProject(project.id)
+                            val allProjectExpenses = expenseRepository.getAllExpensesForProject(projectId)
                             android.util.Log.d("OverallReportsViewModel", "📊 Found ${allProjectExpenses.size} total expenses for ${project.name}")
                             
                             // Filter for expenses that should be shown in reports (APPROVED, PENDING, or any with amount > 0)
@@ -680,7 +683,9 @@ class OverallReportsViewModel @Inject constructor(
     
     fun getProjectFilters(): List<ProjectFilter> {
         return listOf(ProjectFilter("All Projects", "all")) + 
-               allProjects.map { ProjectFilter(it.name, it.id) }
+               allProjects.mapNotNull { project -> 
+                   project.id?.let { ProjectFilter(project.name, it) }
+               }
     }
     
     // Method to generate sample data for testing/demonstration
@@ -730,7 +735,7 @@ class OverallReportsViewModel @Inject constructor(
         
         // Sample department breakdown - use actual project departments
         val projectDepartments = if (isAllProjects) {
-            allProjects.flatMap { it.departmentBudgets.keys }.distinct()
+            allProjects.flatMap { it.departmentBudgets?.keys ?: emptySet() }.distinct()
         } else {
             allProjects.find { it.id == _selectedProject.value }?.departmentBudgets?.keys?.toList() ?: emptyList()
         }
@@ -738,7 +743,7 @@ class OverallReportsViewModel @Inject constructor(
         val sampleDepartmentExpenses = if (projectDepartments.isNotEmpty()) {
             projectDepartments.associateWith { dept ->
                 // Use actual department budget instead of random values
-                allProjects.find { it.departmentBudgets.containsKey(dept) }?.departmentBudgets?.get(dept) ?: 0.0
+                allProjects.find { it.departmentBudgets?.containsKey(dept) ?: false }?.departmentBudgets?.get(dept) ?: 0.0
             }
         } else {
             emptyMap()
@@ -792,10 +797,10 @@ class OverallReportsViewModel @Inject constructor(
         }
         
         // Get departments dynamically from projects
-        val departments = allProjects.flatMap { it.departmentBudgets.keys }.distinct()
+        val departments = allProjects.flatMap { it.departmentBudgets?.keys ?: emptySet() }.distinct()
         val users = listOf("John Doe", "Jane Smith", "Mike Johnson", "Sarah Wilson", "Tom Brown", "Lisa Davis")
         // Get categories dynamically from projects
-        val categories = allProjects.flatMap { it.categories }.distinct()
+        val categories = allProjects.flatMap { it.categories ?: emptyList() }.distinct()
         
         // Use actual expense data instead of generating random samples
         // This will be populated by real data from the repository
@@ -885,8 +890,9 @@ class OverallReportsViewModel @Inject constructor(
                  
                  // Set up listeners for each project using launch for concurrent collection
                  allProjects.forEach { project ->
+                     val projectId = project.id ?: return@forEach
                      launch {
-                         expenseRepository.getProjectExpenses(project.id)
+                         expenseRepository.getProjectExpenses(projectId)
                              .collect { projectExpenses ->
                                  // Filter for approved expenses only
                                  val approvedExpenses = projectExpenses.filter { it.status.name == "APPROVED" }
@@ -894,7 +900,7 @@ class OverallReportsViewModel @Inject constructor(
                                  android.util.Log.d("OverallReportsViewModel", "📊 Project ${project.name}: ${approvedExpenses.size} approved expenses")
                                  
                                  // Update the map
-                                 allExpensesMap[project.id] = approvedExpenses
+                                 allExpensesMap[projectId] = approvedExpenses
                                  
                                  // Combine all approved expenses
                                  allExpenses = allExpensesMap.values.flatten()

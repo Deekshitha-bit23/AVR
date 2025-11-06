@@ -17,23 +17,67 @@ object FormatUtils {
         return "₹${String.format("%.2f", amount)}"
     }
     
-    // Date formatting utilities
+    // Date formatting utilities - handles both Timestamp? and String? (dd/MM/yyyy format)
     fun formatDate(timestamp: Timestamp?, pattern: String = "dd/MM/yyyy"): String {
         return timestamp?.let {
             SimpleDateFormat(pattern, Locale.getDefault()).format(it.toDate())
         } ?: "N/A"
     }
     
+    fun formatDate(dateString: String?, pattern: String = "dd/MM/yyyy"): String {
+        if (dateString == null) return "N/A"
+        return try {
+            val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+            val outputFormat = SimpleDateFormat(pattern, Locale.getDefault())
+            val date = inputFormat.parse(dateString)
+            date?.let { outputFormat.format(it) } ?: dateString
+        } catch (e: Exception) {
+            dateString // Return as-is if parsing fails
+        }
+    }
+    
     fun formatDateShort(timestamp: Timestamp?): String {
         return formatDate(timestamp, "dd/MM")
+    }
+    
+    fun formatDateShort(dateString: String?): String {
+        return formatDate(dateString, "dd/MM")
     }
     
     fun formatDateLong(timestamp: Timestamp?): String {
         return formatDate(timestamp, "dd MMM yyyy")
     }
     
+    fun formatDateLong(dateString: String?): String {
+        return formatDate(dateString, "dd MMM yyyy")
+    }
+    
     fun formatDateTime(timestamp: Timestamp?): String {
         return formatDate(timestamp, "dd/MM/yyyy HH:mm")
+    }
+    
+    // Helper to parse String date to Timestamp
+    fun parseStringDateToTimestamp(dateString: String?): Timestamp? {
+        if (dateString == null) return null
+        return try {
+            val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+            val date = inputFormat.parse(dateString)
+            date?.let { Timestamp(it) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+    
+    // Helper to convert String date to milliseconds for calculateDaysLeft
+    fun parseStringDateToMillis(dateString: String?): Long? {
+        if (dateString == null) return null
+        return try {
+            val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+            val date = inputFormat.parse(dateString)
+            date?.time
+        } catch (e: Exception) {
+            null
+        }
     }
     
     // Current timestamp for file naming
@@ -46,6 +90,12 @@ object FormatUtils {
         val currentTime = System.currentTimeMillis()
         val diffInMillis = endDate - currentTime
         return diffInMillis / (1000 * 60 * 60 * 24)
+    }
+    
+    // Calculate days left from String date (dd/MM/yyyy format)
+    fun calculateDaysLeft(endDate: String?): Long {
+        val endDateMillis = parseStringDateToMillis(endDate) ?: return 0L
+        return calculateDaysLeft(endDateMillis)
     }
     
     // Project initials generator

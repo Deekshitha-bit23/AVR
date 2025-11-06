@@ -561,8 +561,8 @@ fun NewProjectSelectionScreen(
                         items(projects) { project ->
                             NewProjectCard(
                                 project = project,
-                                onProjectClick = { onProjectSelected(project.id) },
-                                onChatClick = { onNavigateToChat(project.id, project.name) },
+                                onProjectClick = { project.id?.let { onProjectSelected(it) } },
+                                onChatClick = { project.id?.let { onNavigateToChat(it, project.name) } },
                                 projectNotifications = notifications.filter { it.projectId == project.id }
                             )
                         }
@@ -583,7 +583,7 @@ fun NewProjectCard(
 ) {
     // Calculate days left
     val daysLeft = if (project.endDate != null) {
-        FormatUtils.calculateDaysLeft(project.endDate.toDate().time)
+        FormatUtils.calculateDaysLeft(project.endDate)
     } else 0
     
     Card(

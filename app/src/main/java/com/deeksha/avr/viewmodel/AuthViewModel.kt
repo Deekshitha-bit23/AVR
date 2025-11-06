@@ -545,6 +545,91 @@ class AuthViewModel @Inject constructor(
         _authState.value = _authState.value.copy(error = null)
     }
     
+    fun setError(error: String) {
+        _authState.value = _authState.value.copy(error = error)
+    }
+    
+    // Email/Password Authentication for Production Head
+    fun signUpWithEmail(
+        name: String,
+        email: String,
+        password: String,
+        phoneNumber: String?,
+        businessName: String,
+        location: String?,
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            _authState.value = _authState.value.copy(isLoading = true, error = null)
+            
+            Log.d("AuthViewModel", "🔄 Starting sign up with email: $email")
+            
+            authRepository.signUpWithEmail(
+                name = name,
+                email = email,
+                password = password,
+                phoneNumber = phoneNumber,
+                businessName = businessName,
+                location = location
+            )
+                .onSuccess { user ->
+                    Log.d("AuthViewModel", "✅ Sign up successful for user: ${user.name} with role: ${user.role}")
+                    
+                    // Sign out immediately after account creation to force login
+                    // This ensures user must login with their credentials before accessing the app
+                    authRepository.signOut()
+                    _authState.value = _authState.value.copy(
+                        isLoading = false,
+                        isAuthenticated = false,
+                        user = null,
+                        error = null
+                    )
+                    
+                    Log.d("AuthViewModel", "✅ User signed out after account creation. User must login to continue.")
+                    onResult(true)
+                }
+                .onFailure { error ->
+                    Log.e("AuthViewModel", "❌ Sign up failed: ${error.message}")
+                    _authState.value = _authState.value.copy(
+                        isLoading = false,
+                        error = "Sign up failed: ${error.message}"
+                    )
+                    onResult(false)
+                }
+        }
+    }
+    
+    fun signInWithEmail(
+        email: String,
+        password: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            _authState.value = _authState.value.copy(isLoading = true, error = null)
+            
+            Log.d("AuthViewModel", "🔄 Starting sign in with email: $email")
+            
+            authRepository.signInWithEmail(email, password)
+                .onSuccess { user ->
+                    Log.d("AuthViewModel", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")
+                    setAuthenticatedUser(user, isDevelopmentSkip = false)
+                    
+                    // Ensure state is fully synchronized
+                    delay(200)
+                    Log.d("AuthViewModel", "✅ Final auth state after sign in - isAuthenticated: ${_authState.value.isAuthenticated}, user: ${_authState.value.user?.name}")
+                    onResult(true)
+                }
+                .onFailure { error ->
+                    Log.e("AuthViewModel", "❌ Sign in failed: ${error.message}")
+                    _authState.value = _authState.value.copy(
+                        isLoading = false,
+                        error = "Sign in failed: ${error.message}"
+                    )
+                    onResult(false)
+                }
+        }
+    }
+    
     // Check if current authentication is from development skip
     fun isDevelopmentSkipUser(): Boolean {
         return _isDevelopmentSkipUser.value

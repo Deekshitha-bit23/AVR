@@ -11,7 +11,7 @@ data class Phase(
 	@PropertyName("endDate") val endDate: String? = null, // Format: dd/MM/yyyy
 	@PropertyName("departments") val departments: Map<String, Double> = emptyMap(),
 	@PropertyName("categories") val categories: List<String> = emptyList(),
-	@PropertyName("isActive") val isActive: Boolean = true,
+	@PropertyName("isEnabled") val isEnabled: Boolean = true,
 	@PropertyName("createdAt") val createdAt: Timestamp = Timestamp.now(),
 	@PropertyName("updatedAt") val updatedAt: Timestamp = Timestamp.now()
 )

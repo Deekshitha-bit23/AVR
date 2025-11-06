@@ -149,7 +149,7 @@ fun ProjectNotificationCard(
                 // Show project end date if available
                 project.endDate?.let { endDate ->
                     Spacer(modifier = Modifier.height(2.dp))
-                    val daysLeft = FormatUtils.calculateDaysLeft(endDate.toDate().time)
+                    val daysLeft = FormatUtils.calculateDaysLeft(endDate)
                     val formattedDate = FormatUtils.formatDate(endDate)
                     val daysText = when {
                         daysLeft > 0 -> "(${daysLeft} days left)"
@@ -328,7 +328,7 @@ fun ProjectCardWithNotificationBadge(
                 // Show project end date if available
                 project.endDate?.let { endDate ->
                     Spacer(modifier = Modifier.height(2.dp))
-                    val daysLeft = FormatUtils.calculateDaysLeft(endDate.toDate().time)
+                    val daysLeft = FormatUtils.calculateDaysLeft(endDate)
                     val formattedDate = FormatUtils.formatDate(endDate)
                     val daysText = when {
                         daysLeft > 0 -> "(${daysLeft} days left)"

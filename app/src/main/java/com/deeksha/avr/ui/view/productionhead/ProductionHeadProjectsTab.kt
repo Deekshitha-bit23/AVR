@@ -55,6 +55,8 @@ fun ProductionHeadProjectsTab(
         "Active" -> projects.filter { it.status == "ACTIVE" }
         "Inactive" -> projects.filter { it.status == "INACTIVE" }
         "Completed" -> projects.filter { it.status == "COMPLETED" }
+        "Draft" -> projects.filter { it.status == "DRAFT" }
+        "Handover" -> projects.filter { it.status == "HANDOVER" }
         else -> projects
     }
     
@@ -132,7 +134,7 @@ fun ProductionHeadProjectsTab(
                             Column(
                                 modifier = Modifier.padding(vertical = 4.dp)
                             ) {
-                                listOf("All Projects", "Active", "Inactive", "Completed").forEachIndexed { index, filter ->
+                                listOf("All Projects", "Active", "Inactive", "Completed", "Draft", "Handover").forEachIndexed { index, filter ->
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -149,7 +151,7 @@ fun ProductionHeadProjectsTab(
                                             fontWeight = if (filter == "All Projects") FontWeight.Medium else FontWeight.Normal
                                         )
                                     }
-                                    if (index < 3) {
+                                    if (index < 5) {
                                         Divider(
                                             color = Color(0xFFE0E0E0),
                                             thickness = 0.5.dp,
@@ -174,15 +176,20 @@ fun ProductionHeadProjectsTab(
             }
         }
         
-        // Project count
-        Text(
-            text = "${filteredProjects.size} project${if (filteredProjects.size != 1) "s" else ""}",
-            fontSize = 16.sp,
-            color = Color.Gray,
+        // Project count - centered
+        Box(
             modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 8.dp)
-        )
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "${filteredProjects.size} project${if (filteredProjects.size != 1) "s" else ""}",
+                fontSize = 16.sp,
+                color = Color.Gray,
+                textAlign = TextAlign.Center
+            )
+        }
         
         // Content
         when {
@@ -279,8 +286,8 @@ fun ProductionHeadProjectsTab(
                     items(filteredProjects) { project ->
                         ProjectCard(
                             project = project,
-                            onClick = { onNavigateToProject(project.id) },
-                            onEditClick = { onNavigateToEditProject(project.id) }
+                            onClick = { project.id?.let { onNavigateToProject(it) } },
+                            onEditClick = { project.id?.let { onNavigateToEditProject(it) } }
                         )
                     }
                 }
@@ -475,7 +482,7 @@ private fun ProjectCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${formatDate(project.startDate?.toDate()?.time)} - ${formatDate(project.endDate?.toDate()?.time)}",
+                            text = "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}",
                             fontSize = 14.sp,
                             color = Color.Black
                         )
@@ -483,7 +490,7 @@ private fun ProjectCard(
                     
                     // Days left
                     project.endDate?.let { endDate ->
-                        val daysLeft = calculateDaysLeft(endDate.toDate().time)
+                        val daysLeft = FormatUtils.calculateDaysLeft(endDate)
                         Text(
                             text = if (daysLeft >= 0) "$daysLeft days left" else "Overdue by ${-daysLeft} days",
                             fontSize = 14.sp,

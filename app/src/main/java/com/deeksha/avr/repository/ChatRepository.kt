@@ -27,47 +27,83 @@ import javax.inject.Singleton
 @Singleton
 class ChatRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val notificationRepository: NotificationRepository
+    private val notificationRepository: NotificationRepository,
+    private val projectRepository: ProjectRepository
 ) {
     private val usersCollection = firestore.collection("users")
+    // Note: projectsCollection is deprecated - use projectRepository.getProjectDocument() instead
     private val projectsCollection = firestore.collection("projects")
     
     // Helper functions to get subcollections
-    private fun getChatsCollection(projectId: String) = 
-        projectsCollection.document(projectId).collection("chats")
+    // These now work with the new structure: customers/{customerId}/Projects/{projectId}/chats
+    private suspend fun getChatsCollection(projectId: String): com.google.firebase.firestore.CollectionReference {
+        // Find customer ID for this project
+        val customerId = projectRepository.findCustomerIdForProject(projectId)
+        if (customerId != null) {
+            return firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("chats")
+        } else {
+            // Fallback to old structure for backward compatibility
+            Log.w("ChatRepository", "⚠️ Could not find customer for project: $projectId, using fallback path")
+            return projectsCollection.document(projectId).collection("chats")
+        }
+    }
     
-    private fun getMessagesCollection(projectId: String, chatId: String) = 
-        projectsCollection.document(projectId).collection("chats").document(chatId).collection("messages")
+    private suspend fun getMessagesCollection(projectId: String, chatId: String): com.google.firebase.firestore.CollectionReference {
+        // Find customer ID for this project
+        val customerId = projectRepository.findCustomerIdForProject(projectId)
+        if (customerId != null) {
+            return firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("chats")
+                .document(chatId)
+                .collection("messages")
+        } else {
+            // Fallback to old structure for backward compatibility
+            Log.w("ChatRepository", "⚠️ Could not find customer for project: $projectId, using fallback path")
+            return projectsCollection.document(projectId).collection("chats").document(chatId).collection("messages")
+        }
+    }
 
     // Get all team members for a specific project
     suspend fun getProjectTeamMembers(projectId: String, currentUserId: String): List<ChatMember> {
         return try {
             Log.d("ChatRepository", "Fetching team members for project: $projectId, currentUserId: $currentUserId")
             
-            val project = projectsCollection.document(projectId).get().await()
-            if (!project.exists()) {
+            // Get project from correct path: customers/{customerId}/Projects/{projectId}
+            val projectDoc = projectRepository.getProjectDocument(projectId)
+            if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("ChatRepository", "Project document does not exist: $projectId")
                 return emptyList()
             }
             
-            val projectData = project.toObject(Project::class.java)
+            val projectData = projectDoc.toObject(Project::class.java)
             if (projectData == null) {
                 Log.e("ChatRepository", "Failed to parse project data")
                 return emptyList()
             }
             
-            Log.d("ChatRepository", "Project data - Approvers: ${projectData.approverIds.size}, " +
-                    "Production Heads (from project): ${projectData.productionHeadIds.size}, " +
+            val approverIds = projectData.approverIds ?: emptyList()
+            val productionHeadIds = projectData.productionHeadIds ?: emptyList()
+            val managerId = projectData.managerId ?: ""
+            
+            Log.d("ChatRepository", "Project data - Approvers: ${approverIds.size}, " +
+                    "Production Heads (from project): ${productionHeadIds.size}, " +
                     "Team Members: ${projectData.teamMembers.size}, " +
-                    "Manager: ${projectData.managerId}")
+                    "Manager: $managerId")
             
             val allMemberIds = mutableSetOf<String>()
             
             // Add approvers
-            allMemberIds.addAll(projectData.approverIds)
+            allMemberIds.addAll(approverIds)
             
             // Add production heads from project data
-            allMemberIds.addAll(projectData.productionHeadIds)
+            allMemberIds.addAll(productionHeadIds)
             
             // Also add any user with PRODUCTION_HEAD role (in case not assigned to project)
             // We'll fetch all users and filter by role later
@@ -76,8 +112,8 @@ class ChatRepository @Inject constructor(
             allMemberIds.addAll(projectData.teamMembers)
             
             // Add manager if exists
-            if (projectData.managerId.isNotEmpty()) {
-                allMemberIds.add(projectData.managerId)
+            if (managerId.isNotEmpty()) {
+                allMemberIds.add(managerId)
             }
             
             Log.d("ChatRepository", "Total unique member IDs before filtering: ${allMemberIds.size}")
@@ -206,16 +242,32 @@ class ChatRepository @Inject constructor(
             val expenseId = chatId.removePrefix("expense_approval_")
             Log.d("ChatRepository", "🔍 Extracted expense ID: $expenseId from chat ID: $chatId")
             
-            // Get expense from Firestore
-            val expenseDoc = firestore.collection("projects")
-                .document(projectId)
-                .collection("expenses")
-                .document(expenseId)
-                .get()
-                .await()
+            // Get expense from Firestore - try new structure first
+            // Find customer ID for this project
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            val expenseDoc = if (customerId != null) {
+                // Try new structure: customers/{customerId}/Projects/{projectId}/expenses
+                firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .document(projectId)
+                    .collection("expenses")
+                    .document(expenseId)
+                    .get()
+                    .await()
+            } else {
+                // Fallback to old structure
+                Log.w("ChatRepository", "⚠️ Could not find customer for project: $projectId, trying old structure")
+                firestore.collection("projects")
+                    .document(projectId)
+                    .collection("expenses")
+                    .document(expenseId)
+                    .get()
+                    .await()
+            }
                 
             if (!expenseDoc.exists()) {
-                Log.e("ChatRepository", "❌ Expense not found: $expenseId")
+                Log.e("ChatRepository", "❌ Expense not found: $expenseId in project: $projectId")
                 return null
             }
             
@@ -312,9 +364,9 @@ class ChatRepository @Inject constructor(
             // If chat doesn't exist or no approvers have participated yet, get all project approvers
             Log.d("ChatRepository", "📋 Getting all approvers for project: $projectId")
             
-            // Get project details
-            val projectDoc = projectsCollection.document(projectId).get().await()
-            if (!projectDoc.exists()) {
+            // Get project details from correct path: customers/{customerId}/Projects/{projectId}
+            val projectDoc = projectRepository.getProjectDocument(projectId)
+            if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("ChatRepository", "❌ Project not found: $projectId")
                 return emptyList()
             }
@@ -466,9 +518,9 @@ class ChatRepository @Inject constructor(
                                 Log.d("ChatRepository", "📋 ✓ Sender is the expense submitter")
                             }
                             
-                            // Get project details to find approvers/manager
-                            val projectDoc = projectsCollection.document(projectId).get().await()
-                            if (projectDoc.exists()) {
+                            // Get project details to find approvers/manager from correct path
+                            val projectDoc = projectRepository.getProjectDocument(projectId)
+                            if (projectDoc != null && projectDoc.exists()) {
                                 // Add manager if exists
                                 val managerId = projectDoc.get("managerId") as? String
                                 Log.d("ChatRepository", "📋 Project manager: ${managerId ?: "none"}")
@@ -596,9 +648,9 @@ class ChatRepository @Inject constructor(
                                 Log.d("ChatRepository", "📋 ✓ Expense submitter already in members: ${expense.userId}")
                             }
                             
-                            // Get project details to find manager/approvers
-                            val projectDoc = projectsCollection.document(projectId).get().await()
-                            if (projectDoc.exists()) {
+                            // Get project details to find manager/approvers from correct path
+                            val projectDoc = projectRepository.getProjectDocument(projectId)
+                            if (projectDoc != null && projectDoc.exists()) {
                                 // Add manager if exists and not already in members
                                 val managerId = projectDoc.get("managerId") as? String
                                 Log.d("ChatRepository", "📋 Project manager: ${managerId ?: "none"}")
@@ -767,9 +819,13 @@ class ChatRepository @Inject constructor(
             if (otherMembers.isNotEmpty()) {
                 Log.d("ChatRepository", "✅ Creating notifications for ${otherMembers.size} members")
                 
-                // Get project name for notification
-                val projectDoc = projectsCollection.document(projectId).get().await()
-                val projectName = projectDoc.get("name") as? String ?: "Unknown Project"
+                // Get project name for notification from correct path: customers/{customerId}/Projects/{projectId}
+                val projectDoc = projectRepository.getProjectDocument(projectId)
+                val projectName = if (projectDoc != null && projectDoc.exists()) {
+                    projectDoc.get("name") as? String ?: "Unknown Project"
+                } else {
+                    "Unknown Project"
+                }
                 
                 // Create notifications for each receiver
                 // Note: Entire function is already wrapped in NonCancellable

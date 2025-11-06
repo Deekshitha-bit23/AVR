@@ -141,7 +141,7 @@ fun TrackSubmissionsScreen(
             expenseViewModel.clearFilter()
             
             // Use the unified loading method that handles both direct loading and real-time updates
-            expenseViewModel.loadUserExpensesForProject(project.id, user.phone)
+            project.id?.let { expenseViewModel.loadUserExpensesForProject(it, user.phone) }
             
             // Mark as initially loaded after a short delay to prevent premature disappearing
             kotlinx.coroutines.delay(500)
@@ -327,7 +327,7 @@ fun TrackSubmissionsScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         
                         // Temporary Approver Phone
-                        if (project.temporaryApproverPhone.isNotEmpty()) {
+                        if (!project.temporaryApproverPhone.isNullOrEmpty()) {
                             Text(
                                 text = "Temporary Approver: ${project.temporaryApproverPhone}",
                                 fontSize = 14.sp,

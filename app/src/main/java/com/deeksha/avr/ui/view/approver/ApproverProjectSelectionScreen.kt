@@ -418,7 +418,7 @@ fun ApproverProjectSelectionScreen(
                         items(projects) { project ->
                             NewProjectCard(
                                 project = project,
-                                onProjectClick = { onProjectSelected(project.id) },
+                                onProjectClick = { project.id?.let { onProjectSelected(it) } },
                                 onChatClick = {},
                                 projectNotifications = notifications.filter { it.projectId == project.id },
                                 showChatIcon = false
@@ -439,11 +439,11 @@ private fun ApproverProjectCard(
 ) {
     // Calculate days left
     val daysLeft = if (project.endDate != null) {
-        FormatUtils.calculateDaysLeft(project.endDate.toDate().time)
+        FormatUtils.calculateDaysLeft(project.endDate)
     } else 0
     
     // Get project initials for badge
-    val projectInitials = project.code.ifEmpty { project.name.split(" ").take(2).map { it.firstOrNull()?.uppercaseChar() ?: "" }.joinToString("").ifEmpty { project.name.take(2).uppercase() } }
+    val projectInitials = (project.code ?: "").ifEmpty { project.name.split(" ").take(2).map { it.firstOrNull()?.uppercaseChar() ?: "" }.joinToString("").ifEmpty { project.name.take(2).uppercase() } }
     
     Card(
         modifier = Modifier
@@ -570,7 +570,7 @@ private fun ApproverProjectCard(
             }
             
             // Temporary approver indicator
-                if (project.temporaryApproverPhone.isNotEmpty()) {
+                if (!project.temporaryApproverPhone.isNullOrEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                     Row(
                     verticalAlignment = Alignment.CenterVertically

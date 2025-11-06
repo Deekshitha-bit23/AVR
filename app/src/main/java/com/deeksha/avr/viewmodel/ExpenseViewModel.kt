@@ -154,12 +154,13 @@ class ExpenseViewModel @Inject constructor(
 
     fun setSelectedProject(project: Project) {
         _selectedProject.value = project
-        Log.d("ExpenseViewModel", "✅ Set selected project: ${project.name} with departments: ${project.departmentBudgets.keys}")
+        Log.d("ExpenseViewModel", "✅ Set selected project: ${project.name} with departments: ${project.departmentBudgets?.keys ?: emptySet()}")
         
         // Load phases for this project
         viewModelScope.launch {
             try {
-                val phases = projectRepository.getPhasesForProject(project.id)
+                val projectId = project.id ?: return@launch
+                val phases = projectRepository.getPhasesForProject(projectId)
                 _phases.value = phases
                 Log.d("ExpenseViewModel", "✅ Loaded ${phases.size} phases for project: ${project.name}")
             } catch (e: Exception) {
@@ -285,8 +286,8 @@ class ExpenseViewModel @Inject constructor(
                     }
                 }
                 
-                // Check if phase is not active
-                if (!selectedPhase.isActive) {
+                // Check if phase is not enabled
+                if (!selectedPhase.isEnabled) {
                     _error.value = "Cannot add expense: Selected phase is disabled. Please enable the phase first."
                     _isSubmitting.value = false
                     return@launch

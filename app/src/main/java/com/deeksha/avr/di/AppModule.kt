@@ -20,6 +20,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dagger.Lazy
 import javax.inject.Singleton
 
 @Module
@@ -36,15 +37,18 @@ object AppModule {
     
     @Provides
     @Singleton
-    fun provideExpenseRepository(firestore: FirebaseFirestore): ExpenseRepository {
-        return ExpenseRepository(firestore)
+    fun provideExpenseRepository(
+        firestore: FirebaseFirestore,
+        projectRepository: ProjectRepository
+    ): ExpenseRepository {
+        return ExpenseRepository(firestore, projectRepository)
     }
     
     @Provides
     @Singleton
     fun provideTemporaryApproverRepository(
         firestore: FirebaseFirestore,
-        notificationService: NotificationService
+        notificationService: Lazy<NotificationService>
     ): TemporaryApproverRepository {
         return TemporaryApproverRepository(firestore, notificationService)
     }
@@ -53,9 +57,10 @@ object AppModule {
     @Singleton
     fun provideProjectRepository(
         firestore: FirebaseFirestore,
-        temporaryApproverRepository: TemporaryApproverRepository
+        temporaryApproverRepository: TemporaryApproverRepository,
+        authRepository: AuthRepository
     ): ProjectRepository {
-        return ProjectRepository(firestore, temporaryApproverRepository)
+        return ProjectRepository(firestore, temporaryApproverRepository, authRepository)
     }
     
     @Provides
@@ -75,9 +80,10 @@ object AppModule {
     fun provideNotificationService(
         notificationRepository: NotificationRepository,
         authRepository: AuthRepository,
+        projectRepository: ProjectRepository,
         firestore: FirebaseFirestore
     ): NotificationService {
-        return NotificationService(notificationRepository, authRepository, firestore)
+        return NotificationService(notificationRepository, authRepository, projectRepository, firestore)
     }
     
     @Provides

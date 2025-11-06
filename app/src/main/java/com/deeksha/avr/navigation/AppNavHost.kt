@@ -46,6 +46,7 @@ import com.deeksha.avr.ui.view.approver.ReportsScreen as ApproverReportsScreen
 import com.deeksha.avr.ui.view.approver.AnalyticsScreen
 import com.deeksha.avr.ui.view.approver.OverallReportsScreen
 import com.deeksha.avr.ui.view.auth.LoginScreen
+import com.deeksha.avr.ui.view.auth.AdminSignUpScreen
 import com.deeksha.avr.ui.view.auth.OtpVerificationScreen
 import com.deeksha.avr.ui.view.auth.AccessRestrictedScreen
 import com.deeksha.avr.ui.view.common.ProjectSelectionScreen
@@ -189,6 +190,9 @@ fun AppNavHost(
                     // Development skip - navigation handled by direct callback
                     android.util.Log.d("Navigation", "🔍 Development skip navigation handled by direct callback")
                 },
+                onNavigateToSignUp = {
+                    navController.navigate(Screen.AdminSignUp.route)
+                },
                 onNavigateToRole = { role ->
                     android.util.Log.d("Navigation", "🎯 Direct navigation callback received")
                     android.util.Log.d("Navigation", "🎯 Received role: $role")
@@ -216,6 +220,22 @@ fun AppNavHost(
                             restoreState = true
                         }
                     }
+                }
+            )
+        }
+        
+        composable(Screen.AdminSignUp.route) {
+            val authViewModel: AuthViewModel = hiltViewModel()
+            val authState by authViewModel.authState.collectAsState()
+            
+            AdminSignUpScreen(
+                onNavigateBack = {
+                    // Navigate back to login screen after account creation
+                    navController.popBackStack()
+                },
+                onSignUpSuccess = {
+                    // This callback is no longer used as we navigate back directly
+                    // User must login with their credentials to access the app
                 }
             )
         }
@@ -1393,6 +1413,13 @@ fun AppNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onProjectCreated = { navController.popBackStack() },
                 onNavigateToReview = { projectName, description, client, location, currency, phases, approver, teamMembers ->
+                    // Debug logging before storing
+                    android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases")
+                    phases.forEachIndexed { idx, phase ->
+                        val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                        android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
+                    }
+                    
                     // Store data temporarily in ViewModel and navigate
                     viewModel.setReviewData(projectName, description, client, location, currency, phases, approver, teamMembers)
                     navController.navigate(Screen.ReviewProject.route)
@@ -1407,13 +1434,22 @@ fun AppNavHost(
             val viewModel: ProductionHeadViewModel = hiltViewModel(parentEntry)
             val reviewData by viewModel.reviewData.collectAsState()
             
+            // Ensure we have valid review data before rendering
+            LaunchedEffect(Unit) {
+                android.util.Log.d("AppNavHost", "📋 ReviewProject composable - Phases: ${reviewData.phases.size}")
+                reviewData.phases.forEachIndexed { idx, phase ->
+                    val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                    android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget")
+                }
+            }
+            
             ReviewProjectScreen(
                 projectName = reviewData.projectName,
                 description = reviewData.description,
                 client = reviewData.client,
                 location = reviewData.location,
                 currency = reviewData.currency,
-                phases = reviewData.phases,
+                phases = reviewData.phases, // This will trigger recomposition when reviewData changes
                 selectedApprover = reviewData.approver,
                 selectedTeamMembers = reviewData.teamMembers,
                 onNavigateBack = { navController.popBackStack() },

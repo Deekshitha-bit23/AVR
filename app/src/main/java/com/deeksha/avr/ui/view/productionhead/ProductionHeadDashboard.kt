@@ -404,7 +404,7 @@ fun ProductionHeadDashboard(
                 items(projects.take(3)) { project ->
                     ProductionHeadProjectCard(
                         project = project,
-                        onClick = { onNavigateToProject(project.id) }
+                        onClick = { project.id?.let { onNavigateToProject(it) } }
                     )
                 }
                 
@@ -548,7 +548,7 @@ fun ProductionHeadProjectCard(
                 )
                 
                 // Temporary Approver Phone
-                if (project.temporaryApproverPhone.isNotEmpty()) {
+                if (!project.temporaryApproverPhone.isNullOrEmpty()) {
                     Text(
                         text = "Temp Approver: ${project.temporaryApproverPhone}",
                         fontSize = 12.sp,
@@ -562,7 +562,7 @@ fun ProductionHeadProjectCard(
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
-                    text = project.code.ifEmpty { "N/A" },
+                    text = (project.code ?: "").ifEmpty { "N/A" },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF4CAF50)

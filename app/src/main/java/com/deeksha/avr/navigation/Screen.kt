@@ -3,6 +3,7 @@ package com.deeksha.avr.navigation
 sealed class Screen(val route: String) {
     // Auth Screens
     object Login : Screen("login")
+    object AdminSignUp : Screen("admin_signup")
     object OtpVerification : Screen("otp_verification")
     object AccessRestricted : Screen("access_restricted")
     object Splash : Screen("splash")

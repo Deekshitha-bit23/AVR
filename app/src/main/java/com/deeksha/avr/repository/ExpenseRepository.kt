@@ -20,7 +20,8 @@ import java.util.*
 
 @Singleton
 class ExpenseRepository @Inject constructor(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val projectRepository: ProjectRepository
 ) {
     
     // Centralized mapping function to eliminate duplicates
@@ -178,49 +179,65 @@ class ExpenseRepository @Inject constructor(
                 "phaseId" to expense.phaseId
             )
             
-            // Store expense in Project1 collection (primary location)
-            val docRef = firestore.collection("Project1")
-                .document(expense.projectId)
-                .collection("expenses")
-                .add(expenseData).await()
+            // Find customer ID for this project
+            val customerId = projectRepository.findCustomerIdForProject(expense.projectId)
             
-            // Also store in projects collection for backward compatibility
-            try {
-                firestore.collection("projects")
+            if (customerId != null) {
+                // Store expense in new structure: customers/{customerId}/Projects/{projectId}/expenses
+                Log.d("ExpenseRepository", "📝 Storing expense in new structure: customers/$customerId/Projects/${expense.projectId}/expenses")
+                val docRef = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
                     .document(expense.projectId)
                     .collection("expenses")
-                    .document(docRef.id)
-                    .set(expenseData)
-                    .await()
-            } catch (e: Exception) {
-                Log.w("ExpenseRepository", "⚠️ Failed to sync expense to projects collection: ${e.message}")
-            }
-            
-            // Check if this is the first expense and update project status from DRAFT to ACTIVE
-            try {
-                val expensesSnapshot = firestore.collection("Project1")
-                    .document(expense.projectId)
-                    .collection("expenses")
-                    .get()
+                    .add(expenseData)
                     .await()
                 
-                // If this is the first expense, update project status
-                if (expensesSnapshot.documents.size == 1) {
-                    val projectRef = firestore.collection("Project1").document(expense.projectId)
-                    val projectDoc = projectRef.get().await()
-                    val currentStatus = projectDoc.getString("status") ?: "DRAFT"
-                    
-                    if (currentStatus == "DRAFT") {
-                        projectRef.update("status", "ACTIVE", "updatedAt", Timestamp.now()).await()
-                        Log.d("ExpenseRepository", "✅ Updated project ${expense.projectId} status from DRAFT to ACTIVE")
+                Log.d("ExpenseRepository", "✅ Successfully added expense with ID: ${docRef.id} to project: ${expense.projectId} under customer: $customerId")
+                
+                // Check if this is the first expense and update project status from DRAFT to ACTIVE
+                try {
+                    val projectDoc = projectRepository.getProjectDocument(expense.projectId)
+                    if (projectDoc != null && projectDoc.exists()) {
+                        val currentStatus = projectDoc.get("status") as? String ?: "DRAFT"
+                        
+                        // Count expenses for this project
+                        val expensesSnapshot = firestore.collection("customers")
+                            .document(customerId)
+                            .collection("Projects")
+                            .document(expense.projectId)
+                            .collection("expenses")
+                            .get()
+                            .await()
+                        
+                        // If this is the first expense, update project status
+                        if (expensesSnapshot.documents.size == 1 && currentStatus == "DRAFT") {
+                            firestore.collection("customers")
+                                .document(customerId)
+                                .collection("Projects")
+                                .document(expense.projectId)
+                                .update("status", "ACTIVE", "updatedAt", Timestamp.now())
+                                .await()
+                            Log.d("ExpenseRepository", "✅ Updated project ${expense.projectId} status from DRAFT to ACTIVE")
+                        }
                     }
+                } catch (e: Exception) {
+                    Log.w("ExpenseRepository", "⚠️ Failed to update project status: ${e.message}")
                 }
-            } catch (e: Exception) {
-                Log.w("ExpenseRepository", "⚠️ Failed to update project status: ${e.message}")
-            }
                 
-            Log.d("ExpenseRepository", "✅ Successfully added expense with ID: ${docRef.id} to project: ${expense.projectId}")
-            Result.success(docRef.id)
+                Result.success(docRef.id)
+            } else {
+                // Fallback to old structure for backward compatibility
+                Log.w("ExpenseRepository", "⚠️ Could not find customer for project: ${expense.projectId}, using old structure")
+                val docRef = firestore.collection("projects")
+                    .document(expense.projectId)
+                    .collection("expenses")
+                    .add(expenseData)
+                    .await()
+                
+                Log.d("ExpenseRepository", "✅ Successfully added expense with ID: ${docRef.id} to project: ${expense.projectId} (old structure)")
+                Result.success(docRef.id)
+            }
         } catch (e: Exception) {
             Log.e("ExpenseRepository", "❌ Error adding expense: ${e.message}")
             Result.failure(e)
@@ -475,7 +492,8 @@ class ExpenseRepository @Inject constructor(
                                 reviewedAt = expenseData["reviewedAt"] as? Timestamp,
                                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                 reviewComments = expenseData["reviewComments"] as? String ?: "",
-                                receiptNumber = expenseData["receiptNumber"] as? String ?: ""
+                                receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                                phaseId = expenseData["phaseId"] as? String ?: ""
                             )
                         } catch (e: Exception) {
                             Log.w("ExpenseRepository", "⚠️ Error mapping expense document ${doc.id}: ${e.message}")
@@ -995,11 +1013,78 @@ class ExpenseRepository @Inject constructor(
         return try {
             Log.d("ExpenseRepository", "🔄 Loading expense by ID: $expenseId")
             
-            // First get all projects
+            // Search across all customers and their projects
+            val customersSnapshot = firestore.collection("customers").get().await()
+            Log.d("ExpenseRepository", "📋 Found ${customersSnapshot.documents.size} customers to search")
+            
+            // Search for the expense in each customer's projects
+            for (customerDoc in customersSnapshot.documents) {
+                val customerId = customerDoc.id
+                val projectsSnapshot = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .get()
+                    .await()
+                
+                for (projectDoc in projectsSnapshot.documents) {
+                    val projectId = projectDoc.id
+                    try {
+                        val expenseSnapshot = firestore.collection("customers")
+                            .document(customerId)
+                            .collection("Projects")
+                            .document(projectId)
+                            .collection("expenses")
+                            .document(expenseId)
+                            .get()
+                            .await()
+                        
+                        if (expenseSnapshot.exists()) {
+                            val expenseData = expenseSnapshot.data ?: continue
+                            val expense = Expense(
+                                id = expenseSnapshot.id,
+                                projectId = projectId,
+                                userId = expenseData["userId"] as? String ?: "",
+                                userName = expenseData["userName"] as? String ?: "",
+                                date = expenseData["date"] as? Timestamp,
+                                amount = (expenseData["amount"] as? Number)?.toDouble() ?: 0.0,
+                                department = expenseData["department"] as? String ?: "",
+                                category = expenseData["category"] as? String ?: "",
+                                description = expenseData["description"] as? String ?: "",
+                                modeOfPayment = expenseData["modeOfPayment"] as? String ?: "",
+                                tds = (expenseData["tds"] as? Number)?.toDouble() ?: 0.0,
+                                gst = (expenseData["gst"] as? Number)?.toDouble() ?: 0.0,
+                                netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
+                                attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
+                                attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                status = when (expenseData["status"] as? String) {
+                                    "APPROVED" -> ExpenseStatus.APPROVED
+                                    "REJECTED" -> ExpenseStatus.REJECTED
+                                    "DRAFT" -> ExpenseStatus.DRAFT
+                                    else -> ExpenseStatus.PENDING
+                                },
+                                submittedAt = expenseData["submittedAt"] as? Timestamp,
+                                reviewedAt = expenseData["reviewedAt"] as? Timestamp,
+                                reviewedBy = expenseData["reviewedBy"] as? String ?: "",
+                                reviewComments = expenseData["reviewComments"] as? String ?: "",
+                                receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                                phaseId = expenseData["phaseId"] as? String ?: ""
+                            )
+                            
+                            Log.d("ExpenseRepository", "✅ Found expense $expenseId in project $projectId under customer $customerId")
+                            return expense
+                        }
+                    } catch (e: Exception) {
+                        Log.w("ExpenseRepository", "⚠️ Error checking project $projectId for expense $expenseId: ${e.message}")
+                        continue
+                    }
+                }
+            }
+            
+            // Also check old structure for backward compatibility
+            Log.d("ExpenseRepository", "🔄 Checking old structure for backward compatibility")
             val projectsSnapshot = firestore.collection("projects").get().await()
             val projectIds = projectsSnapshot.documents.map { it.id }
             
-            // Search for the expense in each project
             for (projectId in projectIds) {
                 try {
                     val expenseSnapshot = firestore.collection("projects")
@@ -1037,10 +1122,11 @@ class ExpenseRepository @Inject constructor(
                             reviewedAt = expenseData["reviewedAt"] as? Timestamp,
                             reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                             reviewComments = expenseData["reviewComments"] as? String ?: "",
-                            receiptNumber = expenseData["receiptNumber"] as? String ?: ""
+                            receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                            phaseId = expenseData["phaseId"] as? String ?: ""
                         )
                         
-                        Log.d("ExpenseRepository", "✅ Found expense $expenseId in project $projectId")
+                        Log.d("ExpenseRepository", "✅ Found expense $expenseId in project $projectId (old structure)")
                         return expense
                     }
                 } catch (e: Exception) {
@@ -1261,18 +1347,93 @@ class ExpenseRepository @Inject constructor(
     // Fallback method to get pending expenses without real-time listeners
     suspend fun getPendingExpensesDirectly(): List<Expense> {
         return try {
-            Log.d("ExpenseRepository", "🔄 Direct query for pending expenses (fallback method)")
-            
-            // First get all projects
-            val projectsSnapshot = firestore.collection("projects").get().await()
-            Log.d("ExpenseRepository", "📊 Direct query found ${projectsSnapshot.documents.size} projects")
-            
-            if (projectsSnapshot.isEmpty) {
-                Log.w("ExpenseRepository", "⚠️ No projects found in direct query")
-                return emptyList()
-            }
+            Log.d("ExpenseRepository", "🔄 Direct query for pending expenses")
             
             val allExpenses = mutableListOf<Expense>()
+            
+            // First search in new structure: customers/{customerId}/Projects/{projectId}/expenses
+            Log.d("ExpenseRepository", "📋 Searching in new structure: customers/{customerId}/Projects/{projectId}/expenses")
+            val customersSnapshot = firestore.collection("customers").get().await()
+            Log.d("ExpenseRepository", "📊 Found ${customersSnapshot.documents.size} customers")
+            
+            for (customerDoc in customersSnapshot.documents) {
+                val customerId = customerDoc.id
+                try {
+                    val projectsSnapshot = firestore.collection("customers")
+                        .document(customerId)
+                        .collection("Projects")
+                        .get()
+                        .await()
+                    
+                    for (projectDoc in projectsSnapshot.documents) {
+                        val projectId = projectDoc.id
+                        try {
+                            val expensesSnapshot = firestore.collection("customers")
+                                .document(customerId)
+                                .collection("Projects")
+                                .document(projectId)
+                                .collection("expenses")
+                                .whereEqualTo("status", ExpenseStatus.PENDING.name)
+                                .get()
+                                .await()
+                            
+                            Log.d("ExpenseRepository", "📦 Project $projectId under customer $customerId has ${expensesSnapshot.documents.size} pending expenses")
+                            
+                            val projectExpenses = expensesSnapshot.documents.mapNotNull { doc ->
+                                try {
+                                    val expenseData = doc.data ?: return@mapNotNull null
+                                    Expense(
+                                        id = doc.id,
+                                        projectId = projectId,
+                                        userId = expenseData["userId"] as? String ?: "",
+                                        userName = expenseData["userName"] as? String ?: "",
+                                        date = expenseData["date"] as? Timestamp,
+                                        amount = (expenseData["amount"] as? Number)?.toDouble() ?: 0.0,
+                                        department = expenseData["department"] as? String ?: "",
+                                        category = expenseData["category"] as? String ?: "",
+                                        description = expenseData["description"] as? String ?: "",
+                                        modeOfPayment = expenseData["modeOfPayment"] as? String ?: "",
+                                        tds = (expenseData["tds"] as? Number)?.toDouble() ?: 0.0,
+                                        gst = (expenseData["gst"] as? Number)?.toDouble() ?: 0.0,
+                                        netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
+                                        attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
+                                        attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                        status = when (expenseData["status"] as? String) {
+                                            "APPROVED" -> ExpenseStatus.APPROVED
+                                            "REJECTED" -> ExpenseStatus.REJECTED
+                                            "DRAFT" -> ExpenseStatus.DRAFT
+                                            else -> ExpenseStatus.PENDING
+                                        },
+                                        submittedAt = expenseData["submittedAt"] as? Timestamp,
+                                        reviewedAt = expenseData["reviewedAt"] as? Timestamp,
+                                        reviewedBy = expenseData["reviewedBy"] as? String ?: "",
+                                        reviewComments = expenseData["reviewComments"] as? String ?: "",
+                                        receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                                        phaseId = expenseData["phaseId"] as? String ?: ""
+                                    )
+                                } catch (e: Exception) {
+                                    Log.e("ExpenseRepository", "❌ Error parsing expense ${doc.id}: ${e.message}")
+                                    null
+                                }
+                            }
+                            
+                            allExpenses.addAll(projectExpenses)
+                            Log.d("ExpenseRepository", "✅ Added ${projectExpenses.size} expenses from project $projectId under customer $customerId")
+                        } catch (e: Exception) {
+                            Log.w("ExpenseRepository", "⚠️ Error querying expenses for project $projectId: ${e.message}")
+                            continue
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("ExpenseRepository", "⚠️ Error querying projects for customer $customerId: ${e.message}")
+                    continue
+                }
+            }
+            
+            // Also check old structure for backward compatibility
+            Log.d("ExpenseRepository", "🔄 Checking old structure for backward compatibility: projects/{projectId}/expenses")
+            val projectsSnapshot = firestore.collection("projects").get().await()
+            Log.d("ExpenseRepository", "📊 Found ${projectsSnapshot.documents.size} projects in old structure")
             
             for (projectDoc in projectsSnapshot.documents) {
                 val projectId = projectDoc.id
@@ -1286,9 +1447,14 @@ class ExpenseRepository @Inject constructor(
                         .get()
                         .await()
                     
-                    Log.d("ExpenseRepository", "📦 Project $projectId has ${expensesSnapshot.documents.size} pending expenses")
+                    Log.d("ExpenseRepository", "📦 Project $projectId (old structure) has ${expensesSnapshot.documents.size} pending expenses")
                     
                     val projectExpenses = expensesSnapshot.documents.mapNotNull { doc ->
+                        // Skip if already found in new structure
+                        if (allExpenses.any { it.id == doc.id && it.projectId == projectId }) {
+                            return@mapNotNull null
+                        }
+                        
                         try {
                             val expenseData = doc.data ?: return@mapNotNull null
                             Expense(
@@ -1317,7 +1483,8 @@ class ExpenseRepository @Inject constructor(
                                 reviewedAt = expenseData["reviewedAt"] as? Timestamp,
                                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                 reviewComments = expenseData["reviewComments"] as? String ?: "",
-                                receiptNumber = expenseData["receiptNumber"] as? String ?: ""
+                                receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                                phaseId = expenseData["phaseId"] as? String ?: ""
                             )
                         } catch (e: Exception) {
                             Log.w("ExpenseRepository", "⚠️ Error mapping expense ${doc.id} in direct query: ${e.message}")

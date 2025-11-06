@@ -67,7 +67,7 @@ class BudgetValidationService @Inject constructor(
             
             // Fallback to project-level department budgets if phase budget is 0 or phaseId not provided
             if (departmentBudget <= 0) {
-                departmentBudget = project.departmentBudgets[department] ?: 0.0
+                departmentBudget = project.departmentBudgets?.get(department) ?: 0.0
                 android.util.Log.d("BudgetValidationService", "📊 Project-level budget check: Department=$department, Budget=$departmentBudget")
             }
             
@@ -170,7 +170,7 @@ class BudgetValidationService @Inject constructor(
             val expenses = expenseRepository.getExpensesByProject(projectId).first()
             val approvedExpenses = expenses.filter { it.status == com.deeksha.avr.model.ExpenseStatus.APPROVED }
             
-            project.departmentBudgets.mapValues { (department, allocatedBudget) ->
+            project.departmentBudgets?.mapValues { (department, allocatedBudget) ->
                 val spent = approvedExpenses
                     .filter { it.department == department }
                     .sumOf { it.amount }
@@ -182,7 +182,7 @@ class BudgetValidationService @Inject constructor(
                     remaining = allocatedBudget - spent,
                     percentage = if (allocatedBudget > 0) (spent / allocatedBudget) * 100 else 0.0
                 )
-            }
+            } ?: emptyMap()
         } catch (e: Exception) {
             android.util.Log.e("BudgetValidationService", "Error getting budget summary: ${e.message}", e)
             emptyMap()

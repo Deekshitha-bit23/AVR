@@ -123,9 +123,10 @@ fun ExpenseChatScreen(
 
     // Load messages for expense chat
     LaunchedEffect(expenseChatId) {
-        chatViewModel.loadMessages(project.id, expenseChatId)
+        val projectId = project.id ?: return@LaunchedEffect
+        chatViewModel.loadMessages(projectId, expenseChatId)
         currentUser?.phone?.let { userPhone ->
-            chatViewModel.markMessagesAsRead(project.id, expenseChatId, userPhone)
+            chatViewModel.markMessagesAsRead(projectId, expenseChatId, userPhone)
         }
     }
 
@@ -189,7 +190,7 @@ fun ExpenseChatScreen(
                         .padding(16.dp)
                 ) {
                     Text(
-                        text = "EXPENSE ID: #EXP${project.id.takeLast(3).uppercase()} - ${project.name}",
+                        text = "EXPENSE ID: #EXP${(project.id ?: "").takeLast(3).uppercase()} - ${project.name}",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF4285F4)
@@ -344,7 +345,8 @@ fun ExpenseChatScreen(
                     // Send Button
                     IconButton(
                         onClick = {
-                            if (currentUser != null && !isUploadingImage) {
+                            val projectId = project.id
+                            if (currentUser != null && !isUploadingImage && projectId != null) {
                                 if (selectedImageUri != null) {
                                     // Send image message
                                     isUploadingImage = true
@@ -356,7 +358,7 @@ fun ExpenseChatScreen(
                                     } else {
                                         try {
                                             chatViewModel.sendImageMessageAsync(
-                                                projectId = project.id,
+                                                projectId = projectId,
                                                 chatId = expenseChatId,
                                                 senderId = currentUser.phone,
                                                 senderName = currentUser.name,
@@ -377,7 +379,7 @@ fun ExpenseChatScreen(
                                 } else if (messageText.isNotBlank()) {
                                     // Send text message
                                     chatViewModel.sendMessage(
-                                        projectId = project.id,
+                                        projectId = projectId,
                                         chatId = expenseChatId,
                                         senderId = currentUser.phone,
                                         senderName = currentUser.name,

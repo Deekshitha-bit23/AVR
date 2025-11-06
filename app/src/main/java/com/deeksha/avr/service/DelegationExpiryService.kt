@@ -39,7 +39,7 @@ class DelegationExpiryService @Inject constructor(
             Log.d(TAG, "📊 Found ${allProjects.size} projects to check")
             
             for (project in allProjects) {
-                processExpiredDelegationsForProject(project.id)
+                project.id?.let { processExpiredDelegationsForProject(it) }
             }
             
             Log.d(TAG, "✅ Completed delegation expiry check for all projects")
@@ -120,11 +120,21 @@ class DelegationExpiryService @Inject constructor(
         try {
             Log.d(TAG, "🔄 Removing team member $teamMemberId from project $projectId")
             
-            val projectRef = firestore.collection("projects").document(projectId)
+            // Get project from correct path: customers/{customerId}/Projects/{projectId}
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e(TAG, "❌ Could not find customer for project: $projectId")
+                return
+            }
+            
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
             val projectDoc = projectRef.get().await()
             
             if (!projectDoc.exists()) {
-                Log.e(TAG, "❌ Project not found: $projectId")
+                Log.e(TAG, "❌ Project not found: $projectId under customer: $customerId")
                 return
             }
             
@@ -177,10 +187,17 @@ class DelegationExpiryService @Inject constructor(
             )
             
             // Also remove the temporary approver phone from the project document
-            firestore.collection("projects")
-                .document(projectId)
-                .update("temporaryApproverPhone", com.google.firebase.firestore.FieldValue.delete())
-                .await()
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId != null) {
+                firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .document(projectId)
+                    .update("temporaryApproverPhone", com.google.firebase.firestore.FieldValue.delete())
+                    .await()
+            } else {
+                Log.e(TAG, "❌ Could not find customer for project: $projectId")
+            }
             
             Log.d(TAG, "✅ Successfully deactivated temporary approver assignment")
             
