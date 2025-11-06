@@ -143,7 +143,7 @@ fun EditProjectScreen(
     
     Scaffold(
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         text = "Project Details",

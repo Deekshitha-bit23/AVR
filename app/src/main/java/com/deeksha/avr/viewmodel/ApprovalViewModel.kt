@@ -67,8 +67,12 @@ class ApprovalViewModel @Inject constructor(
             _currentProjectId.value = null // Reset to indicate we're viewing all approvals
             
             try {
-                // Use ONLY direct query for stability - no real-time listeners that cause blinking
+                Log.d("ApprovalViewModel", "🔄 Loading pending approvals...")
+                
+                // Use direct query for immediate display - this is fast and reliable
                 val directExpenses = expenseRepository.getPendingExpensesDirectly()
+                
+                Log.d("ApprovalViewModel", "✅ Loaded ${directExpenses.size} pending expenses")
                 
                 // Always update UI with found data
                 _pendingExpenses.value = directExpenses
@@ -84,11 +88,15 @@ class ApprovalViewModel @Inject constructor(
                     recentSubmissions = recentSubmissions
                 )
                 
+                Log.d("ApprovalViewModel", "✅ Updated approval summary: ${directExpenses.size} expenses, ₹$totalAmount")
+                
             } catch (e: Exception) {
-                _error.value = "Failed to load pending approvals: ${e.message}"
+                Log.e("ApprovalViewModel", "❌ Error loading pending approvals: ${e.message}")
                 e.printStackTrace()
+                _error.value = "Failed to load pending approvals: ${e.message}"
             } finally {
                 _isLoading.value = false
+                Log.d("ApprovalViewModel", "✅ Loading completed")
             }
         }
     }
@@ -100,13 +108,17 @@ class ApprovalViewModel @Inject constructor(
             _currentProjectId.value = projectId // Track that we're viewing project-specific approvals
             
             try {
+                Log.d("ApprovalViewModel", "🔄 Loading pending approvals for project: $projectId")
+                
                 // Load project details first
                 val project = projectRepository.getProjectById(projectId)
                 _currentProject.value = project
                 
-                // Use direct query for project-specific expenses - more stable
+                // Use direct query for immediate display - this is fast and reliable
                 val directExpenses = expenseRepository.getPendingExpensesDirectly()
                     .filter { it.projectId == projectId }
+                
+                Log.d("ApprovalViewModel", "✅ Loaded ${directExpenses.size} pending expenses for project: $projectId")
                 
                 // Always update UI with found data
                 _pendingExpenses.value = directExpenses
@@ -123,11 +135,15 @@ class ApprovalViewModel @Inject constructor(
                     recentSubmissions = recentSubmissions
                 )
                 
+                Log.d("ApprovalViewModel", "✅ Updated approval summary: ${directExpenses.size} expenses, ₹$totalAmount")
+                
             } catch (e: Exception) {
-                _error.value = "Failed to load project details: ${e.message}"
+                Log.e("ApprovalViewModel", "❌ Error loading pending approvals for project: ${e.message}")
                 e.printStackTrace()
+                _error.value = "Failed to load project details: ${e.message}"
             } finally {
                 _isLoading.value = false
+                Log.d("ApprovalViewModel", "✅ Loading completed for project: $projectId")
             }
         }
     }
@@ -185,7 +201,12 @@ class ApprovalViewModel @Inject constructor(
                 // Send notification to expense submitter
                 sendExpenseStatusNotification(expense, true, reviewerName)
                 
+                // Refresh the list after approval
+                delay(500) // Give Firebase time to process update
+                refreshPendingExpenses()
+                
             } catch (e: Exception) {
+                Log.e("ApprovalViewModel", "❌ Error approving expense: ${e.message}")
                 _error.value = "Failed to approve expense: ${e.message}"
                 e.printStackTrace()
             } finally {
@@ -246,7 +267,12 @@ class ApprovalViewModel @Inject constructor(
                 // Send notification to expense submitter
                 sendExpenseStatusNotification(expense, false, reviewerName)
                 
+                // Refresh the list after rejection
+                delay(500) // Give Firebase time to process update
+                refreshPendingExpenses()
+                
             } catch (e: Exception) {
+                Log.e("ApprovalViewModel", "❌ Error rejecting expense: ${e.message}")
                 _error.value = "Failed to reject expense: ${e.message}"
                 e.printStackTrace()
             } finally {
@@ -332,16 +358,35 @@ class ApprovalViewModel @Inject constructor(
                 
                 if (failCount > 0) {
                     _error.value = "Some expenses could not be approved ($failCount failed)"
+                } else {
+                    Log.d("ApprovalViewModel", "✅ Successfully approved $successCount expenses")
                 }
                 
-                // Give Firebase time to process updates
-                delay(1000)
+                // Refresh the list after approval
+                delay(1000) // Give Firebase time to process updates
+                refreshPendingExpenses()
                 
             } catch (e: Exception) {
+                Log.e("ApprovalViewModel", "❌ Error approving expenses: ${e.message}")
                 _error.value = "Failed to approve selected expenses: ${e.message}"
                 e.printStackTrace()
             } finally {
                 _isProcessing.value = false
+            }
+        }
+    }
+    
+    private fun refreshPendingExpenses() {
+        viewModelScope.launch {
+            try {
+                val projectId = _currentProjectId.value
+                if (projectId != null) {
+                    loadPendingApprovalsForProject(projectId)
+                } else {
+                    loadPendingApprovals()
+                }
+            } catch (e: Exception) {
+                Log.e("ApprovalViewModel", "Error refreshing expenses: ${e.message}")
             }
         }
     }
@@ -389,12 +434,16 @@ class ApprovalViewModel @Inject constructor(
                 
                 if (failCount > 0) {
                     _error.value = "Some expenses could not be rejected ($failCount failed)"
+                } else {
+                    Log.d("ApprovalViewModel", "✅ Successfully rejected $successCount expenses")
                 }
                 
-                // Give Firebase time to process updates
-                delay(1000)
+                // Refresh the list after rejection
+                delay(1000) // Give Firebase time to process updates
+                refreshPendingExpenses()
                 
             } catch (e: Exception) {
+                Log.e("ApprovalViewModel", "❌ Error rejecting expenses: ${e.message}")
                 _error.value = "Failed to reject selected expenses: ${e.message}"
                 e.printStackTrace()
             } finally {

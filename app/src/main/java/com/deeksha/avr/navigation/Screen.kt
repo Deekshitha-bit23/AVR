@@ -38,6 +38,9 @@ sealed class Screen(val route: String) {
     object AllExpenses : Screen("all_expenses/{projectId}") {
         fun createRoute(projectId: String) = "all_expenses/$projectId"
     }
+    object RequestStatus : Screen("request_status/{projectId}/{phaseId}") {
+        fun createRoute(projectId: String, phaseId: String) = "request_status/$projectId/$phaseId"
+    }
     
     // Approver Flow
     object ApproverDashboard : Screen("approver_dashboard")

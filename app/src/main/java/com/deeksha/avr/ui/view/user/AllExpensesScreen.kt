@@ -26,7 +26,6 @@ import com.deeksha.avr.model.Expense
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.viewmodel.ExpenseViewModel
 import com.deeksha.avr.utils.FormatUtils
-import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.delay
 
@@ -203,8 +202,7 @@ private fun ExpenseRowAllExpenses(
         else -> Color.Gray
     }
     
-    val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    val formattedDate = expense.date?.toDate()?.let { dateFormatter.format(it) } ?: ""
+    val formattedDate = FormatUtils.formatDateLong(expense.date)
     
     Card(
         modifier = Modifier.fillMaxWidth(),

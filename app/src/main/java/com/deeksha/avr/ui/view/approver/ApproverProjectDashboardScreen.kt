@@ -94,13 +94,6 @@ import java.util.Date
 import androidx.compose.foundation.rememberScrollState
 
 
-@OptIn(ExperimentalMaterial3Api::class)
-// Helper function to format currency without decimals
-private fun formatCurrencyWithoutDecimals(amount: Double): String {
-    val formatter = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("en", "IN"))
-    formatter.maximumFractionDigits = 0
-    return formatter.format(amount)
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,6 +130,9 @@ fun ApproverProjectDashboardScreen(
     // Create AuthRepository instance
     val authRepository = remember { AuthRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance()) }
     
+    // State for phase requests modal
+    var showPhaseRequestsModal by remember { mutableStateOf(false) }
+    
     // Project-specific notifications
     val notifications by notificationViewModel.notifications.collectAsState()
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
@@ -164,6 +160,10 @@ fun ApproverProjectDashboardScreen(
         // Initialize notifications for this user
         authState.user?.uid?.let { userId ->
             notificationViewModel.loadNotifications(userId)
+        }
+        // Load phase request count in background for badge (only for Production Head)
+        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+            approverProjectViewModel.loadPhaseRequestCount(projectId)
         }
     }
     
@@ -239,12 +239,11 @@ fun ApproverProjectDashboardScreen(
                 .fillMaxSize()
                 .background(Color(0xFFF5F5F5))
         ) {
-            // Top Bar
-            TopAppBar(
+            // Top Bar - Center aligned
+            CenterAlignedTopAppBar(
                 title = {
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth()
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (projectBudgetSummary.project != null) {
                             Text(
@@ -254,6 +253,7 @@ fun ApproverProjectDashboardScreen(
                                 color = Color.Black,
                                 textAlign = TextAlign.Center
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = projectBudgetSummary.project?.status ?: "ACTIVE",
                                 fontSize = 12.sp,
@@ -286,6 +286,38 @@ fun ApproverProjectDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Notification icon button only for Production Head role
+                        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                            val phaseRequestCount by approverProjectViewModel.phaseRequestCount.collectAsState()
+                            Box {
+                                IconButton(onClick = { showPhaseRequestsModal = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = "Notifications",
+                                        tint = Color(0xFF4285F4),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                // Badge counter
+                                if (phaseRequestCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 8.dp, y = (-4).dp)
+                                            .size(18.dp)
+                                            .background(Color.Red, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (phaseRequestCount > 99) "99+" else phaseRequestCount.toString(),
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         // Edit project button only for Production Head role
                         if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
                             IconButton(onClick = { onNavigateToEditProject(projectId) }) {
@@ -635,14 +667,14 @@ fun ApproverProjectDashboardScreen(
                                 }
                             }
                             
-                            // Department Budgets Section (always shown)
-                            DepartmentBudgetsSection(
-                                departmentBreakdown = projectBudgetSummary.departmentBreakdown,
-                                onNavigateToDepartmentDetail = onNavigateToDepartmentDetail,
-                                projectId = projectId
-                            )
+                            // Department Budgets Section - REMOVED per user request
+                            // DepartmentBudgetsSection(
+                            //     departmentBreakdown = projectBudgetSummary.departmentBreakdown,
+                            //     onNavigateToDepartmentDetail = onNavigateToDepartmentDetail,
+                            //     projectId = projectId
+                            // )
                             
-                            Spacer(modifier = Modifier.height(24.dp))
+                            // Spacer(modifier = Modifier.height(24.dp))
                             
                             // Department Distribution Section
                             DepartmentDistributionSection(
@@ -707,6 +739,32 @@ fun ApproverProjectDashboardScreen(
                 }
             }
         }
+    }
+    
+    // Phase Requests Modal
+    if (showPhaseRequestsModal) {
+        PhaseRequestsModal(
+            projectId = projectId,
+            onDismiss = { 
+                showPhaseRequestsModal = false
+                // Refresh count when modal closes
+                if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                    approverProjectViewModel.loadPhaseRequestCount(projectId)
+                }
+            },
+            onRequestClick = { request ->
+                // Handle request click - could navigate to request details
+                showPhaseRequestsModal = false
+            },
+            viewModel = approverProjectViewModel,
+            authViewModel = authViewModel,
+            onRequestProcessed = {
+                // Refresh count when request is processed
+                if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                    approverProjectViewModel.loadPhaseRequestCount(projectId)
+                }
+            }
+        )
     }
 }
 
@@ -1207,9 +1265,9 @@ private fun ProjectOverviewSection(
             modifier = Modifier.weight(1f),
             icon = Icons.Default.Home,
             iconColor = Color(0xFFFF9800),
-            value = formatCurrencyWithoutDecimals(projectBudgetSummary.totalBudget),
+            value = FormatUtils.formatCurrencyWithoutDecimals(projectBudgetSummary.totalBudget),
             label = "Total Budget",
-            subtitle = "Remaining: ${formatCurrencyWithoutDecimals(projectBudgetSummary.totalRemaining)}",
+            subtitle = "Remaining: ${FormatUtils.formatCurrencyWithoutDecimals(projectBudgetSummary.totalRemaining)}",
             subtitleColor = Color(0xFF66BB6A)
         )
     }
@@ -1654,7 +1712,88 @@ private fun PhaseBudgetsSection(
         }
         
         // Start Date and End Date display below phase title with Active badge, toggle and plus icon on the right
-        if (startDate != null || endDate != null) {
+        // Or show days remaining if showDaysRemaining is true
+        if (showDaysRemaining && endDate != null) {
+            // Show days remaining instead of start/end dates
+            val daysRemaining = FormatUtils.calculateDaysLeft(endDate)
+            val daysText = when {
+                daysRemaining < 0 -> "Expired"
+                daysRemaining == 0L -> "Ends today"
+                daysRemaining == 1L -> "1 day remaining"
+                else -> "$daysRemaining days remaining"
+            }
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Days remaining on the left
+                Text(
+                    text = daysText,
+                    fontSize = 14.sp,
+                    color = if (daysRemaining < 0) Color(0xFFFF3B30) else Color(0xFF8E8E93),
+                    fontWeight = FontWeight.Normal
+                )
+                
+                // Active badge, toggle and plus icon on the right (only for ongoing phases and Production Head role)
+                if (isOngoing) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Text(
+                                text = "Active",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.Black,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        // Toggle switch - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                            Switch(
+                                checked = activeState,
+                                onCheckedChange = { newVal ->
+                                    activeState = newVal
+                                    onToggleActive(newVal)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF007AFF),
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFFBDBDBD)
+                                )
+                            )
+                        }
+                        // Plus icon - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(Color(0xFF007AFF), CircleShape)
+                                    .clickable { showAddDeptSheet = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Add Department",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (startDate != null || endDate != null) {
+            // Show original start/end dates when showDaysRemaining is false
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1872,7 +2011,7 @@ private fun PhaseBudgetsSection(
                             )
                         } else {
                             Text(
-                                text = formatCurrencyWithoutDecimals(totalPhaseBudget),
+                                text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
@@ -1897,7 +2036,7 @@ private fun PhaseBudgetsSection(
                             )
                         } else {
                             Text(
-                                text = formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
+                                text = FormatUtils.formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (remainingAmount >= 0) Color(0xFF4CAF50) else Color(0xFFFF5722)
@@ -1909,9 +2048,31 @@ private fun PhaseBudgetsSection(
         }
         
         if (departments.isNotEmpty()) {
+            // Deduplicate departments by department name to avoid showing duplicates
+            val uniqueDepartments = departments
+                .groupBy { it.department }
+                .map { (_, deptList) ->
+                    // If there are duplicates, merge them by summing budgets and expenses
+                    if (deptList.size > 1) {
+                        deptList.reduce { acc, dept ->
+                            DepartmentBudgetBreakdown(
+                                department = acc.department,
+                                budgetAllocated = acc.budgetAllocated + dept.budgetAllocated,
+                                spent = acc.spent + dept.spent,
+                                remaining = (acc.budgetAllocated + dept.budgetAllocated) - (acc.spent + dept.spent),
+                                percentage = if ((acc.budgetAllocated + dept.budgetAllocated) > 0) {
+                                    ((acc.spent + dept.spent) / (acc.budgetAllocated + dept.budgetAllocated)) * 100
+                                } else 0.0
+                            )
+                        }
+                    } else {
+                        deptList.first()
+                    }
+                }
+            
             // Always show departments horizontally (side-by-side)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(departments) { department ->
+                items(uniqueDepartments) { department ->
                     DepartmentBudgetCard(
                         department = department,
                         onClick = { onNavigateToDepartmentDetail(department.department) }
@@ -2119,7 +2280,7 @@ private fun DepartmentBudgetCard(
                     color = Color.Gray
                 )
                 Text(
-                    text = formatCurrencyWithoutDecimals(department.budgetAllocated),
+                    text = FormatUtils.formatCurrencyWithoutDecimals(department.budgetAllocated),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -2139,7 +2300,7 @@ private fun DepartmentBudgetCard(
                     color = Color.Gray
                 )
                 Text(
-                    text = formatCurrencyWithoutDecimals(department.spent),
+                    text = FormatUtils.formatCurrencyWithoutDecimals(department.spent),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -2159,7 +2320,7 @@ private fun DepartmentBudgetCard(
                     color = Color.Gray
                 )
                 Text(
-                    text = formatCurrencyWithoutDecimals(department.remaining),
+                    text = FormatUtils.formatCurrencyWithoutDecimals(department.remaining),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF4CAF50)
@@ -2843,7 +3004,7 @@ private fun AddPhaseBottomSheet(
                                         fontSize = 16.sp
                                     )
                                     Text(
-                                        text = formatCurrencyWithoutDecimals(dept.second),
+                                        text = FormatUtils.formatCurrencyWithoutDecimals(dept.second),
                                         color = Color.Gray,
                                         fontSize = 14.sp
                                     )

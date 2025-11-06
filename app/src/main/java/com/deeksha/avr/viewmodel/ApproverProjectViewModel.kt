@@ -53,6 +53,12 @@ class ApproverProjectViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
     
+    private val _phaseRequests = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val phaseRequests: StateFlow<List<Map<String, Any>>> = _phaseRequests.asStateFlow()
+    
+    private val _phaseRequestCount = MutableStateFlow(0)
+    val phaseRequestCount: StateFlow<Int> = _phaseRequestCount.asStateFlow()
+    
     fun loadProjects(userId: String? = null) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -431,8 +437,24 @@ class ApproverProjectViewModel @Inject constructor(
             .filter { it.key.isNotEmpty() }
             .mapValues { entry -> entry.value.sumOf { it.amount } }
 
-        val breakdown = departmentBudgets.entries.map { (department, allocatedBudget) ->
-            val spent = spendByDepartment[department] ?: 0.0
+        // Normalize department names to avoid duplicates (case-insensitive, trim whitespace)
+        val normalizedDepartmentBudgets = departmentBudgets.entries
+            .groupBy { (dept, _) -> dept.trim().lowercase() }
+            .map { (normalizedKey, entries) ->
+                // Sum budgets if same department appears multiple times with different cases
+                val totalBudget = entries.sumOf { it.value }
+                // Use the first occurrence's original name (preserve case)
+                val originalName = entries.first().key
+                originalName to totalBudget
+            }
+            .toMap()
+
+        val breakdown = normalizedDepartmentBudgets.entries.map { (department, allocatedBudget) ->
+            // Match spending by normalized name (case-insensitive)
+            val normalizedDept = department.trim().lowercase()
+            val spent = spendByDepartment.entries
+                .firstOrNull { it.key.trim().lowercase() == normalizedDept }
+                ?.value ?: 0.0
             val remaining = maxOf(0.0, allocatedBudget - spent)
             val usedPercentage = if (allocatedBudget > 0) (spent / allocatedBudget) * 100 else 0.0
             DepartmentBudgetBreakdown(
@@ -444,11 +466,11 @@ class ApproverProjectViewModel @Inject constructor(
             )
         }
 
-        // include departments with spend but no budget
-        val extras = spendByDepartment.keys
-            .filter { it.isNotEmpty() && !departmentBudgets.containsKey(it) }
-            .map { department ->
-                val spent = spendByDepartment[department] ?: 0.0
+        // include departments with spend but no budget (normalized matching)
+        val normalizedBudgetKeys = normalizedDepartmentBudgets.keys.map { it.trim().lowercase() }.toSet()
+        val extras = spendByDepartment.entries
+            .filter { it.key.isNotEmpty() && !normalizedBudgetKeys.contains(it.key.trim().lowercase()) }
+            .map { (department, spent) ->
                 DepartmentBudgetBreakdown(
                     department = department,
                     budgetAllocated = 0.0,
@@ -458,7 +480,29 @@ class ApproverProjectViewModel @Inject constructor(
                 )
             }
 
-        return (breakdown + extras).sortedByDescending { it.spent }
+        // Deduplicate final result by department name (case-insensitive)
+        val deduplicated = (breakdown + extras)
+            .groupBy { it.department.trim().lowercase() }
+            .map { (_, deptList) ->
+                if (deptList.size > 1) {
+                    // Merge duplicates
+                    deptList.reduce { acc, dept ->
+                        DepartmentBudgetBreakdown(
+                            department = acc.department, // Use first occurrence's name
+                            budgetAllocated = acc.budgetAllocated + dept.budgetAllocated,
+                            spent = acc.spent + dept.spent,
+                            remaining = (acc.budgetAllocated + dept.budgetAllocated) - (acc.spent + dept.spent),
+                            percentage = if ((acc.budgetAllocated + dept.budgetAllocated) > 0) {
+                                ((acc.spent + dept.spent) / (acc.budgetAllocated + dept.budgetAllocated)) * 100
+                            } else 0.0
+                        )
+                    }
+                } else {
+                    deptList.first()
+                }
+            }
+
+        return deduplicated.sortedByDescending { it.spent }
     }
     
     fun refreshProjectData() {
@@ -537,12 +581,6 @@ class ApproverProjectViewModel @Inject constructor(
         }
     }
     
-    // Keep old method name for backward compatibility
-    @Deprecated("Use updatePhaseEnabled instead", ReplaceWith("updatePhaseEnabled(projectId, phaseId, isEnabled)"))
-    fun updatePhaseActive(projectId: String, phaseId: String, isActive: Boolean) {
-        updatePhaseEnabled(projectId, phaseId, isActive)
-    }
-    
     fun addPhase(
         customerId: String,
         projectId: String,
@@ -612,6 +650,108 @@ class ApproverProjectViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 Log.e("ApproverProjectVM", "Error updating phase details: ${e.message}")
+            }
+        }
+    }
+    
+    /**
+     * Load all pending phase requests for a project
+     */
+    fun loadPhaseRequests(projectId: String) {
+        viewModelScope.launch {
+            try {
+                Log.d("ApproverProjectVM", "Loading phase requests for project: $projectId")
+                val requests = projectRepository.getAllPendingPhaseRequests(projectId)
+                _phaseRequests.value = requests
+                _phaseRequestCount.value = requests.size
+                Log.d("ApproverProjectVM", "Loaded ${requests.size} phase requests")
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error loading phase requests: ${e.message}", e)
+                _phaseRequests.value = emptyList()
+                _phaseRequestCount.value = 0
+            }
+        }
+    }
+    
+    /**
+     * Load phase request count only (faster, for badge display)
+     */
+    fun loadPhaseRequestCount(projectId: String) {
+        viewModelScope.launch {
+            try {
+                val requests = projectRepository.getAllPendingPhaseRequests(projectId)
+                _phaseRequestCount.value = requests.size
+                // Also update the full list if not already loaded
+                if (_phaseRequests.value.isEmpty()) {
+                    _phaseRequests.value = requests
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error loading phase request count: ${e.message}", e)
+                _phaseRequestCount.value = 0
+            }
+        }
+    }
+    
+    /**
+     * Approve a phase request
+     */
+    fun approvePhaseRequest(
+        projectId: String,
+        phaseId: String,
+        requestId: String,
+        extendedDate: String,
+        reason: String,
+        onComplete: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = projectRepository.approvePhaseRequest(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    requestId = requestId,
+                    extendedDate = extendedDate,
+                    reason = reason
+                )
+                if (result.isSuccess) {
+                    // Refresh the count and list
+                    loadPhaseRequests(projectId)
+                    onComplete()
+                } else {
+                    Log.e("ApproverProjectVM", "Failed to approve phase request: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error approving phase request: ${e.message}", e)
+            }
+        }
+    }
+    
+    /**
+     * Reject a phase request
+     */
+    fun rejectPhaseRequest(
+        projectId: String,
+        phaseId: String,
+        requestId: String,
+        reason: String,
+        onComplete: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = projectRepository.rejectPhaseRequest(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    requestId = requestId,
+                    reason = reason
+                )
+                if (result.isSuccess) {
+                    // Refresh the count and list
+                    loadPhaseRequests(projectId)
+                    onComplete()
+                } else {
+                    Log.e("ApproverProjectVM", "Failed to reject phase request: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "Error rejecting phase request: ${e.message}", e)
             }
         }
     }

@@ -64,81 +64,153 @@ class NotificationService @Inject constructor(
             val productionHeadIdsList = mutableListOf<String>()
 
             // Add project-specific approvers
+            // approverIds can be phone numbers or UIDs - need to check both
             approverIds.forEach { approverId ->
                 Log.d("NotificationService", "🔍 Checking approver ID: $approverId")
-                val user = allUsers.find { it.phone == approverId }
-                if (user?.role == com.deeksha.avr.model.UserRole.APPROVER) {
-                    approverIdsList.add(approverId)
-                    Log.d("NotificationService", "✅ Added approver: ${user.name} (${user.uid})")
+                
+                // First try to find by phone number (most common)
+                var user = allUsers.find { it.phone == approverId }
+                
+                // If not found by phone, try by UID
+                if (user == null) {
+                    user = allUsers.find { it.uid == approverId }
+                }
+                
+                if (user != null && user.role == com.deeksha.avr.model.UserRole.APPROVER) {
+                    // Use phone number as recipientId for notifications
+                    val phoneNumber = user.phone
+                    if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
+                        approverIdsList.add(phoneNumber)
+                        Log.d("NotificationService", "✅ Added approver: ${user.name} (Phone: $phoneNumber, UID: ${user.uid})")
+                    } else {
+                        Log.w("NotificationService", "⚠️ Approver ${user.name} has no phone number or already in list")
+                    }
                 } else {
                     Log.w("NotificationService", "⚠️ User not found or not approver: $approverId")
                 }
             }
             
             // Add project-specific production heads
+            // productionHeadIds can be phone numbers or UIDs - need to check both
             productionHeadIds.forEach { productionHeadId ->
                 Log.d("NotificationService", "🔍 Checking production head ID: $productionHeadId")
-                val user = allUsers.find { it.uid == productionHeadId }
-                if (user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD) {
-                    productionHeadIdsList.add(productionHeadId)
-                    Log.d("NotificationService", "✅ Added production head: ${user.name} (${user.uid})")
+                
+                // First try to find by phone number
+                var user = allUsers.find { it.phone == productionHeadId }
+                
+                // If not found by phone, try by UID
+                if (user == null) {
+                    user = allUsers.find { it.uid == productionHeadId }
+                }
+                
+                if (user != null && user.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD) {
+                    // Use phone number as recipientId for notifications
+                    val phoneNumber = user.phone
+                    if (!phoneNumber.isNullOrEmpty() && !productionHeadIdsList.contains(phoneNumber)) {
+                        productionHeadIdsList.add(phoneNumber)
+                        Log.d("NotificationService", "✅ Added production head: ${user.name} (Phone: $phoneNumber, UID: ${user.uid})")
+                    } else {
+                        Log.w("NotificationService", "⚠️ Production head ${user.name} has no phone number or already in list")
+                    }
                 } else {
                     Log.w("NotificationService", "⚠️ User not found or not production head: $productionHeadId")
                 }
             }
             
             // Add project manager as approver if not already included
-            if (managerId.isNotEmpty() && !approverIds.contains(managerId)) {
+            if (managerId.isNotEmpty()) {
                 Log.d("NotificationService", "🔍 Checking manager ID: $managerId")
-                val manager = allUsers.find { it.phone == managerId }
-                if (manager?.role == com.deeksha.avr.model.UserRole.APPROVER) {
-                    approverIdsList.add(managerId)
-                    Log.d("NotificationService", "✅ Added manager as approver: ${manager.name} (${manager.uid})")
+                
+                // First try to find by phone number
+                var manager = allUsers.find { it.phone == managerId }
+                
+                // If not found by phone, try by UID
+                if (manager == null) {
+                    manager = allUsers.find { it.uid == managerId }
+                }
+                
+                if (manager != null && manager.role == com.deeksha.avr.model.UserRole.APPROVER) {
+                    val phoneNumber = manager.phone
+                    if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
+                        approverIdsList.add(phoneNumber)
+                        Log.d("NotificationService", "✅ Added manager as approver: ${manager.name} (Phone: $phoneNumber, UID: ${manager.uid})")
+                    }
                 } else {
                     Log.w("NotificationService", "⚠️ Manager not found or not approver: $managerId")
                 }
             }
             
+            // Also check managerIds (plural) - list of managers
+            managerIds.forEach { managerId ->
+                if (managerId.isNotEmpty()) {
+                    Log.d("NotificationService", "🔍 Checking manager ID from list: $managerId")
+                    
+                    // First try to find by phone number
+                    var manager = allUsers.find { it.phone == managerId }
+                    
+                    // If not found by phone, try by UID
+                    if (manager == null) {
+                        manager = allUsers.find { it.uid == managerId }
+                    }
+                    
+                    if (manager != null && manager.role == com.deeksha.avr.model.UserRole.APPROVER) {
+                        val phoneNumber = manager.phone
+                        if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
+                            approverIdsList.add(phoneNumber)
+                            Log.d("NotificationService", "✅ Added manager from list as approver: ${manager.name} (Phone: $phoneNumber)")
+                        }
+                    }
+                }
+            }
+            
             Log.d("NotificationService", "📋 Final: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
+            
+            // Check for temporary approver
+            val temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String
+            if (!temporaryApproverPhone.isNullOrEmpty()) {
+                val tempApproverUser = allUsers.find { it.phone == temporaryApproverPhone }
+                if (tempApproverUser?.role == com.deeksha.avr.model.UserRole.APPROVER && 
+                    !approverIdsList.contains(temporaryApproverPhone)) {
+                    approverIdsList.add(temporaryApproverPhone)
+                    Log.d("NotificationService", "✅ Added temporary approver: ${tempApproverUser.name} ($temporaryApproverPhone)")
+                }
+            }
+            
+            // Check tempApproverID (legacy field)
+            val tempApproverID = projectData["tempApproverID"] as? String
+            if (!tempApproverID.isNullOrEmpty()) {
+                val tempApproverUser = allUsers.find { it.uid == tempApproverID || it.phone == tempApproverID }
+                if (tempApproverUser?.role == com.deeksha.avr.model.UserRole.APPROVER) {
+                    val phoneNumber = tempApproverUser.phone
+                    if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
+                        approverIdsList.add(phoneNumber)
+                        Log.d("NotificationService", "✅ Added temporary approver (legacy): ${tempApproverUser.name} ($phoneNumber)")
+                    }
+                }
+            }
             
             // If no approvers or production heads found, log a warning
             if (approverIdsList.isEmpty() && productionHeadIdsList.isEmpty()) {
                 Log.w("NotificationService", "⚠️ No approvers or production heads found for project: $projectName")
                 Log.w("NotificationService", "⚠️ This means notifications won't be sent to anyone!")
                 
-                // TEMPORARY FIX: Send to all approvers and production heads if project-specific ones are not set
+                // Fallback: Send to all approvers and production heads if project-specific ones are not set
                 Log.d("NotificationService", "🔄 Using fallback: sending to all approvers and production heads")
                 
                 allUsers.forEach { user ->
                     when (user.role) {
                         com.deeksha.avr.model.UserRole.APPROVER -> {
-                            if (!approverIdsList.contains(user.uid)) {
-                                val firestore = FirebaseFirestore.getInstance()
-
-                                firestore.collection("users")
-                                    .whereEqualTo("uid", user.uid)
-                                    .get()
-                                    .addOnSuccessListener { querySnapshot ->
-                                        if (!querySnapshot.isEmpty) {
-                                            val document = querySnapshot.documents[0]
-                                            val phoneNumber = document.getString("phoneNumber")
-                                            Log.d("UserPhone", "📱 Approver phone number: $phoneNumber")
-                                            if (phoneNumber != null) { approverIdsList.add(phoneNumber) }
-                                            Log.d("NotificationService", "✅ Added fallback approver: ${user.name} (${user.uid})")
-                                        } else {
-                                            Log.w("UserPhone", "⚠️ No user found with UID: $user.uid")
-                                        }
-                                    }
-                                    .addOnFailureListener { e ->
-                                        Log.e("UserPhone", "❌ Error getting phone number: ${e.message}")
-                                    }
-
+                            val phoneNumber = user.phone
+                            if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
+                                approverIdsList.add(phoneNumber)
+                                Log.d("NotificationService", "✅ Added fallback approver: ${user.name} ($phoneNumber)")
                             }
                         }
                         com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> {
-                            if (!productionHeadIdsList.contains(user.uid)) {
-                                 productionHeadIdsList.add(user.uid)
-                                Log.d("NotificationService", "✅ Added fallback production head: ${user.name} (${user.uid})")
+                            val phoneNumber = user.phone
+                            if (!phoneNumber.isNullOrEmpty() && !productionHeadIdsList.contains(phoneNumber)) {
+                                productionHeadIdsList.add(phoneNumber)
+                                Log.d("NotificationService", "✅ Added fallback production head: ${user.name} ($phoneNumber)")
                             }
                         }
                         else -> {}
@@ -247,7 +319,15 @@ class NotificationService @Inject constructor(
             val submittedByUser = allUsers.find { it.uid == submittedByUserId }
             val submittedByUserName = submittedByUser?.name ?: "User"
             
-            Log.d("NotificationService", "📋 Found user: $submittedByUserName (ID: $submittedByUserId)")
+            // Get user's phoneNumber as recipientId (notifications use phoneNumber, not UID)
+            val recipientId = submittedByUser?.phone ?: submittedByUserId
+            Log.d("NotificationService", "📋 Found user: $submittedByUserName (UID: $submittedByUserId, Phone: $recipientId)")
+            
+            // Validate that recipient ID is not empty
+            if (recipientId.isEmpty()) {
+                Log.e("NotificationService", "❌ Cannot send notification: recipient phone number is empty")
+                return Result.failure(Exception("Recipient phone number is empty"))
+            }
             
             // Create more detailed notification message
             val notificationTitle = if (isApproved) "✅ Expense Approved" else "❌ Expense Rejected"
@@ -266,7 +346,7 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "📋 Notification message: $notificationMessage")
             
             val notification = Notification(
-                recipientId = submittedByUserId,
+                recipientId = recipientId,
                 recipientRole = "USER",
                 title = notificationTitle,
                 message = notificationMessage,
@@ -277,12 +357,6 @@ class NotificationService @Inject constructor(
                 actionRequired = false, // User doesn't need to take action, just informational
                 navigationTarget = "expense_list/$projectId" // Navigate to expense list for the specific project
             )
-            
-            // Validate that recipient ID is not empty
-            if (submittedByUserId.isEmpty()) {
-                Log.e("NotificationService", "❌ Cannot send notification: recipient ID is empty")
-                return Result.failure(Exception("Recipient ID is empty"))
-            }
             
             notificationRepository.createNotification(notification).onSuccess { notificationId ->
                 Log.d("NotificationService", "✅ Successfully sent expense status notification to $submittedByUserName: $notificationId")

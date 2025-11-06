@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -25,6 +26,8 @@ import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.repository.ProjectRepository
+import com.google.firebase.firestore.FirebaseFirestore
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
@@ -37,17 +40,41 @@ fun ProductionHeadProjectsTab(
     onNavigateToEditProject: (String) -> Unit,
     onLogout: () -> Unit,
     projectViewModel: ProjectViewModel = hiltViewModel() ,
+    authViewModel: AuthViewModel = hiltViewModel()
 ) {
     val projects by projectViewModel.projects.collectAsState()
     val isLoading by projectViewModel.isLoading.collectAsState()
     val error by projectViewModel.error.collectAsState()
+    val authState by authViewModel.authState.collectAsState()
     var showFilterMenu by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf("All Projects") }
     var showMainMenu by remember { mutableStateOf(false) }
+    var businessName by remember { mutableStateOf<String?>(null) }
     
     // Load projects when screen appears
     LaunchedEffect(Unit) {
         projectViewModel.loadProjects()
+    }
+    
+    // Load business name from customer
+    LaunchedEffect(authState.user) {
+        val currentUser = authState.user
+        if (currentUser != null) {
+            try {
+                // For Production Head, customer ID is their UID
+                val customerId = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                if (customerId != null) {
+                    val firestore = FirebaseFirestore.getInstance()
+                    val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
+                    val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
+                    val projectRepo = ProjectRepository(firestore, tempApproverRepo, authRepo)
+                    val customer = projectRepo.getCustomerById(customerId)
+                    businessName = customer?.businessName?.takeIf { it.isNotBlank() }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ProductionHeadProjectsTab", "Error loading business name: ${e.message}")
+            }
+        }
     }
     
     // Filter projects based on selection
@@ -74,20 +101,23 @@ fun ProductionHeadProjectsTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Your Projects",
-                fontSize = 28.sp,
+                text = businessName ?: "Your Projects",
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = Color.Black,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            
+            Spacer(modifier = Modifier.width(12.dp))
             
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Filter dropdown - "All" button style
-                Box(
-                    modifier = Modifier.offset(x = (-8).dp)
-                ) {
+                Box {
                     Surface(
                         onClick = { showFilterMenu = true },
                         shape = RoundedCornerShape(20.dp),

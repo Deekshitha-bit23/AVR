@@ -74,9 +74,9 @@ class ReportsViewModel @Inject constructor(
                 val totalBudget = project?.budget ?: 0.0
                 android.util.Log.d("ReportsViewModel", "📊 Project: ${project?.name}, Budget: $totalBudget")
                 
-                // Get expenses based on filters
+                // Get expenses based on filters (all statuses: approved, pending, rejected)
                 val expenses = getFilteredExpenses()
-                android.util.Log.d("ReportsViewModel", "💰 Found ${expenses.size} approved expenses")
+                android.util.Log.d("ReportsViewModel", "💰 Found ${expenses.size} total expenses (all statuses)")
                 
                 // Calculate total spent
                 val totalSpent = expenses.sumOf { it.amount }

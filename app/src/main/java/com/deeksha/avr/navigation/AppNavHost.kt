@@ -876,6 +876,23 @@ fun AppNavHost(
                 }
             )
         }
+        
+        // Request Status Screen
+        composable(
+            route = Screen.RequestStatus.route,
+            arguments = listOf(
+                navArgument("projectId") { type = NavType.StringType },
+                navArgument("phaseId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
+            val phaseId = backStackEntry.arguments?.getString("phaseId") ?: ""
+            com.deeksha.avr.ui.view.user.RequestStatusScreen(
+                projectId = projectId,
+                phaseId = phaseId,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
 
         // User Dashboard (Alternative entry point)
         composable(Screen.UserDashboard.route) {

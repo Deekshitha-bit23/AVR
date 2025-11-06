@@ -53,6 +53,12 @@ class ExpenseViewModel @Inject constructor(
     private val _phases = MutableStateFlow<List<com.deeksha.avr.model.Phase>>(emptyList())
     val phases: StateFlow<List<com.deeksha.avr.model.Phase>> = _phases.asStateFlow()
 
+    private val _requestSubmissionSuccess = MutableStateFlow(false)
+    val requestSubmissionSuccess: StateFlow<Boolean> = _requestSubmissionSuccess.asStateFlow()
+    
+    private val _phaseOverrideRequests = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val phaseOverrideRequests: StateFlow<List<Map<String, Any>>> = _phaseOverrideRequests.asStateFlow()
+
     // Additional properties for TrackSubmissionsScreen compatibility
     private val _statusCounts = MutableStateFlow(StatusCounts())
     val statusCounts: StateFlow<StatusCounts> = _statusCounts.asStateFlow()
@@ -180,21 +186,28 @@ class ExpenseViewModel @Inject constructor(
                 val project = projectRepository.getProjectById(projectId)
                 _selectedProject.value = project
                 
-                // Load project expenses using first() to get initial snapshot
+                // Load initial expenses first for immediate display
+                val initialExpenses = expenseRepository.getProjectExpenses(projectId).first()
+                _expenses.value = initialExpenses
+                _filteredExpenses.value = initialExpenses
+                calculateProjectSummary(initialExpenses)
+                _isLoading.value = false
+                Log.d("ExpenseViewModel", "✅ Loaded ${initialExpenses.size} initial expenses for project")
+                
+                // Set up real-time listener for automatic updates in a separate coroutine
+                viewModelScope.launch {
                 expenseRepository.getProjectExpenses(projectId)
                     .onEach { expenseList ->
                         _expenses.value = expenseList
                         _filteredExpenses.value = expenseList
                         calculateProjectSummary(expenseList)
-                        Log.d("ExpenseViewModel", "✅ Loaded ${expenseList.size} expenses for project")
-                        _isLoading.value = false // Set loading to false after first emission
+                            Log.d("ExpenseViewModel", "✅ Real-time update: ${expenseList.size} expenses for project")
                     }
                     .catch { exception ->
-                        _error.value = "Failed to load project expenses: ${exception.message}"
-                        Log.e("ExpenseViewModel", "❌ Error loading project expenses: ${exception.message}")
-                        _isLoading.value = false
+                            Log.e("ExpenseViewModel", "❌ Error in real-time listener: ${exception.message}")
                     }
-                    .first() // Use first() to get the initial snapshot
+                        .collect() // Keep collecting for real-time updates
+                }
                 
             } catch (e: Exception) {
                 _error.value = "Failed to load project: ${e.message}"
@@ -413,10 +426,14 @@ class ExpenseViewModel @Inject constructor(
                 val result = expenseRepository.addExpense(expense)
                 
                 if (result.isSuccess) {
-                    Log.d("ExpenseViewModel", "✅ Expense submitted successfully - will trigger real-time updates")
+                    val expenseId = result.getOrNull() ?: ""
+                    Log.d("ExpenseViewModel", "✅ Expense submitted successfully with ID: $expenseId - will trigger real-time updates")
                     
-                    // Send notifications using the expense data we created
-                    sendExpenseSubmissionNotifications(expense, projectId)
+                    // Update expense with the actual ID from Firestore
+                    val expenseWithId = expense.copy(id = expenseId)
+                    
+                    // Send notifications using the expense with actual ID
+                    sendExpenseSubmissionNotifications(expenseWithId, projectId)
                     
                     // Clear form and error
                     _formData.value = ExpenseFormData()
@@ -1001,12 +1018,6 @@ class ExpenseViewModel @Inject constructor(
         }
     }
     
-    // This method is now integrated into loadUserExpensesForProject
-    // Keeping for backward compatibility but it's no longer used
-    @Deprecated("Use loadUserExpensesForProject instead")
-    fun listenForStatusUpdates(projectId: String, userId: String) {
-        Log.d("ExpenseViewModel", "⚠️ listenForStatusUpdates is deprecated, use loadUserExpensesForProject instead")
-    }
     
     fun addDemoExpenses(projectId: String, userId: String, userName: String) {
         viewModelScope.launch {
@@ -1159,6 +1170,88 @@ class ExpenseViewModel @Inject constructor(
                 
             } catch (e: Exception) {
                 Log.e("ExpenseViewModel", "❌ Error sending expense submission notifications: ${e.message}")
+            }
+        }
+    }
+    
+    /**
+     * Submit a phase override request
+     */
+    fun submitPhaseOverrideRequest(
+        projectId: String,
+        phaseId: String,
+        reason: String,
+        extendedDate: Date,
+        userPhoneNumber: String,
+        phase: com.deeksha.avr.model.Phase
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _error.value = null
+            _requestSubmissionSuccess.value = false
+            
+            try {
+                // Format date as dd/MM/yyyy
+                val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                val extendedDateString = dateFormatter.format(extendedDate)
+                
+                Log.d("ExpenseViewModel", "📝 Submitting phase override request:")
+                Log.d("ExpenseViewModel", "   Project ID: $projectId")
+                Log.d("ExpenseViewModel", "   Phase ID: $phaseId")
+                Log.d("ExpenseViewModel", "   Reason: $reason")
+                Log.d("ExpenseViewModel", "   Extended Date: $extendedDateString")
+                Log.d("ExpenseViewModel", "   User Phone: $userPhoneNumber")
+                
+                val result = projectRepository.addPhaseOverrideRequest(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    reason = reason,
+                    extendedDate = extendedDateString,
+                    userPhoneNumber = userPhoneNumber,
+                    phase = phase
+                )
+                
+                result.onSuccess { requestId ->
+                    Log.d("ExpenseViewModel", "✅ Phase override request submitted successfully with ID: $requestId")
+                    _requestSubmissionSuccess.value = true
+                    _successMessage.value = "Request submitted successfully"
+                }.onFailure { error ->
+                    Log.e("ExpenseViewModel", "❌ Failed to submit phase override request: ${error.message}")
+                    _error.value = "Failed to submit request: ${error.message}"
+                }
+                
+            } catch (e: Exception) {
+                Log.e("ExpenseViewModel", "❌ Error submitting phase override request: ${e.message}", e)
+                _error.value = "Error submitting request: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+    
+    /**
+     * Load phase override requests
+     */
+    fun loadPhaseOverrideRequests(projectId: String, phaseId: String, userPhoneNumber: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _error.value = null
+            
+            try {
+                val requests = projectRepository.getPhaseOverrideRequests(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    userPhoneNumber = userPhoneNumber
+                )
+                
+                _phaseOverrideRequests.value = requests
+                Log.d("ExpenseViewModel", "✅ Loaded ${requests.size} phase override requests")
+                
+            } catch (e: Exception) {
+                Log.e("ExpenseViewModel", "❌ Error loading phase override requests: ${e.message}", e)
+                _error.value = "Failed to load requests: ${e.message}"
+            } finally {
+                _isLoading.value = false
             }
         }
     }

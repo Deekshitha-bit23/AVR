@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -435,6 +438,41 @@ class ProjectRepository @Inject constructor(
     }
     
     /**
+     * Get customer by customer ID
+     */
+    suspend fun getCustomerById(customerId: String): com.deeksha.avr.model.Customer? {
+        return try {
+            val document = firestore.collection("customers")
+                .document(customerId)
+                .get()
+                .await()
+            
+            if (document.exists()) {
+                val data = document.data
+                if (data != null) {
+                    com.deeksha.avr.model.Customer(
+                        id = document.id,
+                        name = data["name"] as? String ?: "",
+                        email = data["email"] as? String ?: "",
+                        phoneNumber = data["phoneNumber"] as? String,
+                        businessName = data["businessName"] as? String ?: "",
+                        location = data["location"] as? String,
+                        createdAt = data["createdAt"] as? com.google.firebase.Timestamp ?: com.google.firebase.Timestamp.now(),
+                        updatedAt = data["updatedAt"] as? com.google.firebase.Timestamp ?: com.google.firebase.Timestamp.now()
+                    )
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting customer by ID: ${e.message}", e)
+            null
+        }
+    }
+    
+    /**
      * Get current user's customer ID
      * - For Production Head: Use their UID as customerId
      * - For Users/Approvers: Use their customerId field from the user document (don't create customer documents)
@@ -492,6 +530,277 @@ class ProjectRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("ProjectRepository", "Error getting current user customer ID: ${e.message}", e)
             null
+        }
+    }
+    
+    /**
+     * Add a phase override request to Firebase
+     * Path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}/requests/{requestId}
+     */
+    suspend fun addPhaseOverrideRequest(
+        projectId: String,
+        phaseId: String,
+        reason: String,
+        extendedDate: String,
+        userPhoneNumber: String,
+        phase: Phase
+    ): Result<String> {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Customer not found for project"))
+            }
+            
+            Log.d("ProjectRepository", "📝 Adding phase override request for phase: $phaseId in project: $projectId")
+            
+            // Create request document
+            val requestData = hashMapOf<String, Any>(
+                "createdAt" to com.google.firebase.Timestamp.now(),
+                "extendedDate" to extendedDate,
+                "reason" to reason,
+                "reasonToReact" to "",
+                "status" to "PENDING",
+                "updatedAt" to com.google.firebase.Timestamp.now(),
+                "userID" to userPhoneNumber,
+                "categories" to hashMapOf<String, Any>(
+                    "createdAt" to com.google.firebase.Timestamp.now()
+                ),
+                "departments" to hashMapOf<String, Any>().apply {
+                    // Add all department budgets
+                    phase.departments.forEach { (deptName, budget) ->
+                        put(deptName, budget)
+                    }
+                    // Add phase details
+                    put("endDate", phase.endDate ?: "")
+                    put("isEnabled", phase.isEnabled)
+                    put("phaseName", phase.phaseName)
+                    put("phaseNumber", phase.phaseNumber)
+                    put("startDate", phase.startDate ?: "")
+                    put("updatedAt", phase.updatedAt)
+                }
+            )
+            
+            val requestRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("requests")
+                .document()
+            
+            val requestId = requestRef.id
+            
+            // Add the id field to the request data
+            requestData["id"] = requestId
+            
+            requestRef.set(requestData).await()
+            
+            Log.d("ProjectRepository", "✅ Phase override request added successfully with ID: $requestId")
+            
+            Result.success(requestId)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error adding phase override request: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+    
+    /**
+     * Get phase override requests for a specific phase
+     * Path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}/requests
+     */
+    suspend fun getPhaseOverrideRequests(
+        projectId: String,
+        phaseId: String,
+        userPhoneNumber: String
+    ): List<Map<String, Any>> {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return emptyList()
+            }
+            
+            Log.d("ProjectRepository", "🔍 Fetching phase override requests for phase: $phaseId")
+            
+            val requestsSnapshot = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("requests")
+                .whereEqualTo("userID", userPhoneNumber)
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .get()
+                .await()
+            
+            val requests = requestsSnapshot.documents.map { doc ->
+                val data = doc.data ?: emptyMap()
+                data.toMutableMap().apply {
+                    put("id", doc.id)
+                }
+            }
+            
+            Log.d("ProjectRepository", "✅ Found ${requests.size} requests for phase: $phaseId")
+            requests
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error fetching phase override requests: ${e.message}", e)
+            emptyList()
+        }
+    }
+    
+    /**
+     * Get all pending phase override requests for a project (across all phases)
+     * Path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}/requests
+     * Optimized with parallel queries for faster loading
+     */
+    suspend fun getAllPendingPhaseRequests(projectId: String): List<Map<String, Any>> {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return emptyList()
+            }
+            
+            Log.d("ProjectRepository", "🔍 Fetching all pending phase requests for project: $projectId")
+            
+            // Get all phases for the project
+            val phases = getPhasesForProject(projectId)
+            
+            // Fetch requests from all phases in parallel for faster loading
+            val allRequests = coroutineScope {
+                phases.map { phase ->
+                    async {
+                        try {
+                            val requestsSnapshot = firestore.collection("customers")
+                                .document(customerId)
+                                .collection("Projects")
+                                .document(projectId)
+                                .collection("phases")
+                                .document(phase.id)
+                                .collection("requests")
+                                .whereEqualTo("status", "PENDING")
+                                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                                .get()
+                                .await()
+                            
+                            requestsSnapshot.documents.map { doc ->
+                                val data = doc.data ?: emptyMap()
+                                data.toMutableMap().apply {
+                                    put("id", doc.id)
+                                    put("phaseId", phase.id)
+                                    put("phaseName", phase.phaseName)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error fetching requests for phase ${phase.id}: ${e.message}")
+                            emptyList()
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+            
+            Log.d("ProjectRepository", "✅ Found ${allRequests.size} pending requests for project: $projectId")
+            allRequests
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error fetching all pending phase requests: ${e.message}", e)
+            emptyList()
+        }
+    }
+    
+    /**
+     * Approve a phase request
+     */
+    suspend fun approvePhaseRequest(
+        projectId: String,
+        phaseId: String,
+        requestId: String,
+        extendedDate: String,
+        reason: String
+    ): Result<Unit> {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            val requestRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("requests")
+                .document(requestId)
+            
+            // Update request status to APPROVED
+            requestRef.update(
+                "status", "APPROVED",
+                "reasonToReact", reason,
+                "updatedAt", com.google.firebase.Timestamp.now()
+            ).await()
+            
+            // Update phase end date
+            val phaseRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+            
+            // Parse extended date (dd/MM/yyyy) and update phase endDate
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val date = dateFormatter.parse(extendedDate)
+            val formattedDate = dateFormatter.format(date ?: java.util.Date())
+            
+            phaseRef.update("endDate", formattedDate).await()
+            
+            Log.d("ProjectRepository", "✅ Phase request approved successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error approving phase request: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+    
+    /**
+     * Reject a phase request
+     */
+    suspend fun rejectPhaseRequest(
+        projectId: String,
+        phaseId: String,
+        requestId: String,
+        reason: String
+    ): Result<Unit> {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            val requestRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("requests")
+                .document(requestId)
+            
+            // Update request status to REJECTED
+            requestRef.update(
+                "status", "REJECTED",
+                "reasonToReact", reason,
+                "updatedAt", com.google.firebase.Timestamp.now()
+            ).await()
+            
+            Log.d("ProjectRepository", "✅ Phase request rejected successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error rejecting phase request: ${e.message}", e)
+            Result.failure(e)
         }
     }
     
@@ -604,17 +913,6 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    // Legacy method for backward compatibility - will be removed
-    @Deprecated("Use createProject(project, customerId) instead")
-    suspend fun createProjectLegacy(project: Project): Result<String> {
-        return try {
-            // Store new projects temporarily in Project1 collection as requested
-            val docRef = firestore.collection("Project1").add(project).await()
-            Result.success(docRef.id)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
 
     suspend fun addPhasesToProject(customerId: String, projectId: String, phases: List<Phase>): Result<Unit> {
         return try {
@@ -653,35 +951,6 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    // Legacy methods for backward compatibility
-    @Deprecated("Use addPhasesToProject(customerId, projectId, phases) instead")
-    suspend fun addPhasesToProjectLegacy(projectId: String, phases: List<Phase>): Result<Unit> {
-        return try {
-            val batch = firestore.batch()
-            // Phases under the temporary Project1 collection
-            val phasesCol = firestore.collection("Project1").document(projectId).collection("phases")
-            phases.forEach { phase ->
-                val doc = phasesCol.document()
-                batch.set(doc, phase)
-            }
-            batch.commit().await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-    
-    @Deprecated("Use addPhaseToProject(customerId, projectId, phase) instead")
-    suspend fun addPhaseToProjectLegacy(projectId: String, phase: Phase): Result<String> {
-        return try {
-            val phasesCol = firestore.collection("Project1").document(projectId).collection("phases")
-            val docRef = phasesCol.add(phase).await()
-            Result.success(docRef.id)
-        } catch (e: Exception) {
-            Log.e("ProjectRepository", "❌ Error adding phase to project: ${e.message}")
-            Result.failure(e)
-        }
-    }
 
     // Fetch phases for a project - ONLY from Project1 collection
     suspend fun getPhasesForProject(projectId: String): List<Phase> {
@@ -765,13 +1034,6 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    // Keep old function name for backward compatibility
-    @Deprecated("Use updatePhaseEnabled instead", ReplaceWith("updatePhaseEnabled(projectId, phaseId, isEnabled)"))
-    suspend fun updatePhaseActive(
-        projectId: String,
-        phaseId: String,
-        isActive: Boolean
-    ): Result<Unit> = updatePhaseEnabled(projectId, phaseId, isActive)
     
     // Update phase name, start date, and end date
     suspend fun updatePhaseDetails(

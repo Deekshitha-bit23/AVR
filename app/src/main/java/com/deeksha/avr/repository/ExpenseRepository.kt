@@ -65,9 +65,20 @@ class ExpenseRepository @Inject constructor(
     }
 
     fun getProjectExpenses(projectId: String): Flow<List<Expense>> = callbackFlow {
-        Log.d("ExpenseRepository", "🔥 Fetching expenses for project: $projectId")
+        Log.d("ExpenseRepository", "🔥 Fetching expenses for project: $projectId (NEW STRUCTURE ONLY)")
         
-        val listener = firestore.collection("projects")
+        // Use new structure: customers/{customerId}/Projects/{projectId}/expenses
+        val customerId = projectRepository.findCustomerIdForProject(projectId)
+        if (customerId == null) {
+            Log.w("ExpenseRepository", "⚠️ Could not find customer for project $projectId")
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
+        
+        val listener = firestore.collection("customers")
+            .document(customerId)
+            .collection("Projects")
             .document(projectId)
             .collection("expenses")
             .addSnapshotListener { snapshot, error ->
@@ -227,7 +238,9 @@ class ExpenseRepository @Inject constructor(
                 
                 Result.success(docRef.id)
             } else {
-                // Fallback to old structure for backward compatibility
+                // OLD STRUCTURE FALLBACK REMOVED - Only using new structure
+                // Old structure: projects/{projectId}/expenses - COMMENTED OUT
+                /*
                 Log.w("ExpenseRepository", "⚠️ Could not find customer for project: ${expense.projectId}, using old structure")
                 val docRef = firestore.collection("projects")
                     .document(expense.projectId)
@@ -237,6 +250,9 @@ class ExpenseRepository @Inject constructor(
                 
                 Log.d("ExpenseRepository", "✅ Successfully added expense with ID: ${docRef.id} to project: ${expense.projectId} (old structure)")
                 Result.success(docRef.id)
+                */
+                Log.e("ExpenseRepository", "❌ Could not find customer for project: ${expense.projectId}")
+                Result.failure(Exception("Customer not found for project"))
             }
         } catch (e: Exception) {
             Log.e("ExpenseRepository", "❌ Error adding expense: ${e.message}")
@@ -248,7 +264,16 @@ class ExpenseRepository @Inject constructor(
     
     suspend fun getExpenseSummary(projectId: String): ExpenseSummary {
         return try {
-            val snapshot = firestore.collection("projects")
+            // Use new structure: customers/{customerId}/Projects/{projectId}/expenses
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.w("ExpenseRepository", "⚠️ Could not find customer for project $projectId")
+                return ExpenseSummary()
+            }
+            
+            val snapshot = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("expenses")
                 .get().await()
@@ -578,10 +603,18 @@ class ExpenseRepository @Inject constructor(
             )
             
             Log.d("ExpenseRepository", "📝 Update data: $updates")
-            Log.d("ExpenseRepository", "🎯 Firebase path: projects/$projectId/expenses/$expenseId")
             
-            // Verify the document exists first
-            val docRef = firestore.collection("projects")
+            // Use new structure: customers/{customerId}/Projects/{projectId}/expenses/{expenseId}
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ExpenseRepository", "❌ Could not find customer for project $projectId")
+                throw Exception("Customer not found for project")
+            }
+            
+            Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses/$expenseId")
+            val docRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("expenses")
                 .document(expenseId)
@@ -590,19 +623,17 @@ class ExpenseRepository @Inject constructor(
             val docSnapshot = docRef.get().await()
             
             if (!docSnapshot.exists()) {
-                Log.e("ExpenseRepository", "❌ Document does not exist at path: projects/$projectId/expenses/$expenseId")
+                Log.e("ExpenseRepository", "❌ Document does not exist at path: customers/$customerId/Projects/$projectId/expenses/$expenseId")
                 throw Exception("Expense document not found")
             }
             
-            Log.d("ExpenseRepository", "✅ Document exists, current data: ${docSnapshot.data}")
-            
+            Log.d("ExpenseRepository", "✅ Document found, current data: ${docSnapshot.data}")
             Log.d("ExpenseRepository", "🔄 Performing Firebase update...")
             docRef.update(updates).await()
             
             Log.d("ExpenseRepository", "✅ Firebase update completed successfully")
             
             // Verify the update was applied
-            Log.d("ExpenseRepository", "🔍 Verifying update...")
             val updatedDoc = docRef.get().await()
             if (updatedDoc.exists()) {
                 val updatedData = updatedDoc.data
@@ -648,10 +679,18 @@ class ExpenseRepository @Inject constructor(
             )
             
             Log.d("ExpenseRepository", "📝 Update data: $updates")
-            Log.d("ExpenseRepository", "🎯 Firebase path: projects/$projectId/expenses/$expenseId")
             
-            // Verify the document exists first
-            val docRef = firestore.collection("projects")
+            // Use new structure: customers/{customerId}/Projects/{projectId}/expenses/{expenseId}
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ExpenseRepository", "❌ Could not find customer for project $projectId")
+                throw Exception("Customer not found for project")
+            }
+            
+            Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses/$expenseId")
+            val docRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("expenses")
                 .document(expenseId)
@@ -660,7 +699,7 @@ class ExpenseRepository @Inject constructor(
             val docSnapshot = docRef.get().await()
             
             if (!docSnapshot.exists()) {
-                Log.e("ExpenseRepository", "❌ Document does not exist at path: projects/$projectId/expenses/$expenseId")
+                Log.e("ExpenseRepository", "❌ Document does not exist at path: customers/$customerId/Projects/$projectId/expenses/$expenseId")
                 throw Exception("Expense document not found")
             }
             
@@ -672,7 +711,6 @@ class ExpenseRepository @Inject constructor(
             Log.d("ExpenseRepository", "✅ Firebase update completed successfully")
             
             // Verify the update was applied
-            Log.d("ExpenseRepository", "🔍 Verifying update...")
             val updatedDoc = docRef.get().await()
             if (updatedDoc.exists()) {
                 val updatedData = updatedDoc.data
@@ -886,29 +924,26 @@ class ExpenseRepository @Inject constructor(
     // Method to get ALL expenses for a project (for debugging)
     suspend fun getAllExpensesForProject(projectId: String): List<Expense> {
         return try {
-            Log.d("ExpenseRepository", "🔄 Loading ALL expenses for project: $projectId")
+            Log.d("ExpenseRepository", "🔄 Loading ALL expenses for project: $projectId (NEW STRUCTURE ONLY)")
             
-            // First verify the project exists
-            val projectDoc = firestore.collection("projects")
-                .document(projectId)
-                .get()
-                .await()
-            
-            if (!projectDoc.exists()) {
-                Log.e("ExpenseRepository", "❌ Project $projectId does not exist")
+            // Use new structure: customers/{customerId}/Projects/{projectId}/expenses
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.w("ExpenseRepository", "⚠️ Could not find customer for project $projectId")
                 return emptyList()
             }
             
-            // Query all expenses without status filter
-            Log.d("ExpenseRepository", "🔍 Querying all expenses for project: $projectId")
-            val snapshot = firestore.collection("projects")
+            Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses")
+            val snapshot = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("expenses")
                 .orderBy("submittedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
                 .get()
                 .await()
             
-            Log.d("ExpenseRepository", "📊 Found ${snapshot.documents.size} total expense documents")
+            Log.d("ExpenseRepository", "📊 Found ${snapshot.documents.size} expenses")
             
             val expenses = snapshot.documents.mapNotNull { doc ->
                 try {
@@ -916,9 +951,6 @@ class ExpenseRepository @Inject constructor(
                         Log.w("ExpenseRepository", "⚠️ Empty data for expense document ${doc.id}")
                         return@mapNotNull null
                     }
-                    
-                    // Log raw data for debugging
-                    Log.d("ExpenseRepository", "📝 Raw expense data for ${doc.id}: $expenseData")
                     
                     Expense(
                         id = doc.id,
@@ -947,14 +979,17 @@ class ExpenseRepository @Inject constructor(
                         reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                         reviewComments = expenseData["reviewComments"] as? String ?: "",
                         receiptNumber = expenseData["receiptNumber"] as? String ?: ""
-                    ).also {
-                        Log.d("ExpenseRepository", "✅ Successfully mapped expense: ${it.id} - Status: ${it.status} - ₹${it.amount} - ${it.category}")
-                    }
+                    )
                 } catch (e: Exception) {
                     Log.e("ExpenseRepository", "❌ Error mapping expense document ${doc.id}: ${e.message}")
-                    e.printStackTrace()
                     null
                 }
+            }
+            
+            // Log status breakdown
+            val statusCounts = expenses.groupBy { it.status }
+            statusCounts.forEach { (status, expenseList) ->
+                Log.d("ExpenseRepository", "📊 ${status.name} expenses: ${expenseList.size}")
             }
             
             Log.d("ExpenseRepository", "✅ Successfully loaded ${expenses.size} total expenses for project $projectId")
@@ -1080,7 +1115,9 @@ class ExpenseRepository @Inject constructor(
                 }
             }
             
-            // Also check old structure for backward compatibility
+            // OLD STRUCTURE CHECK REMOVED - Only using new structure
+            // Old structure: projects/{projectId}/expenses - COMMENTED OUT
+            /*
             Log.d("ExpenseRepository", "🔄 Checking old structure for backward compatibility")
             val projectsSnapshot = firestore.collection("projects").get().await()
             val projectIds = projectsSnapshot.documents.map { it.id }
@@ -1134,8 +1171,9 @@ class ExpenseRepository @Inject constructor(
                     continue
                 }
             }
+            */
             
-            Log.w("ExpenseRepository", "❌ Expense $expenseId not found in any project")
+            Log.d("ExpenseRepository", "❌ Expense $expenseId not found in new structure")
             null
         } catch (e: Exception) {
             Log.e("ExpenseRepository", "❌ Error loading expense by ID: ${e.message}")
@@ -1280,12 +1318,21 @@ class ExpenseRepository @Inject constructor(
         }
     }
     
-    // Direct query method for debugging/fallback
+    // Direct query method for debugging/fallback (NEW STRUCTURE ONLY)
     suspend fun getUserExpensesForProjectDirect(projectId: String, userId: String): List<Expense> {
         return try {
-            Log.d("ExpenseRepository", "🔍 Direct query for user $userId expenses in project $projectId")
+            Log.d("ExpenseRepository", "🔍 Direct query for user $userId expenses in project $projectId (NEW STRUCTURE ONLY)")
             
-            val snapshot = firestore.collection("projects")
+            // Use new structure: customers/{customerId}/Projects/{projectId}/expenses
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.w("ExpenseRepository", "⚠️ Could not find customer for project $projectId")
+                return emptyList()
+            }
+            
+            val snapshot = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("expenses")
                 .whereEqualTo("userId", userId)

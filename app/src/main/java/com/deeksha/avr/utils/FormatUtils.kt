@@ -17,6 +17,13 @@ object FormatUtils {
         return "₹${String.format("%.2f", amount)}"
     }
     
+    // Currency formatting without decimals
+    fun formatCurrencyWithoutDecimals(amount: Double): String {
+        val formatter = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
+        formatter.maximumFractionDigits = 0
+        return formatter.format(amount)
+    }
+    
     // Date formatting utilities - handles both Timestamp? and String? (dd/MM/yyyy format)
     fun formatDate(timestamp: Timestamp?, pattern: String = "dd/MM/yyyy"): String {
         return timestamp?.let {

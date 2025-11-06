@@ -21,7 +21,9 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.viewmodel.ExpenseViewModel
 import com.deeksha.avr.viewmodel.NotificationViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.model.AuthState
 import com.deeksha.avr.ui.common.NotificationBadgeComponent
 import com.deeksha.avr.model.ExpenseNotificationSummary
 import com.deeksha.avr.navigation.Screen
@@ -47,6 +50,13 @@ import java.text.NumberFormat
 import java.util.*
 import com.deeksha.avr.utils.FormatUtils
 import java.text.SimpleDateFormat
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
+import androidx.compose.ui.platform.LocalContext
+import java.util.Date
+import com.deeksha.avr.ui.view.user.RequestStatusBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,6 +170,13 @@ fun ExpenseListScreen(
                 }
             }
             
+            // Recent Expenses - Show all expenses sorted by submittedAt (most recent first)
+            val recentExpenses = remember(expenses) {
+                expenses.sortedByDescending { 
+                    it.submittedAt?.toDate()?.time ?: it.date?.toDate()?.time ?: 0L 
+                }
+            }
+            
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -186,14 +203,18 @@ fun ExpenseListScreen(
                 PhaseBudgetBreakdownCard(
                     project = project,
                     phases = phases,
-                    expenses = expenses
+                    expenses = expenses,
+                    authState = authState,
+                    expenseViewModel = expenseViewModel,
+                    navController = navController
                 )
             }
             
             // Recent Expenses
             item {
                 RecentExpensesCard(
-                    expenses = expenses.take(4),
+                    expenses = recentExpenses.take(4),
+                    totalExpensesCount = recentExpenses.size,
                     onShowAll = onShowAllExpenses,
                     onNavigateToExpenseChat = { expenseId ->
                         navController.navigate(Screen.UserExpenseChat.createRoute(expenseId))
@@ -786,7 +807,10 @@ fun DepartmentBudgetCard(
 fun PhaseBudgetBreakdownCard(
     project: Project,
     phases: List<com.deeksha.avr.model.Phase>,
-    expenses: List<Expense>
+    expenses: List<Expense>,
+    authState: AuthState,
+    expenseViewModel: ExpenseViewModel,
+    navController: NavController
 ) {
     var showAllPhases by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -907,7 +931,11 @@ fun PhaseBudgetBreakdownCard(
                 phasesToShow.forEachIndexed { index, phase ->
                     PhaseBudgetItem(
                         phase = phase,
-                        expenses = expenses
+                        expenses = expenses,
+                        project = project,
+                        authState = authState,
+                        expenseViewModel = expenseViewModel,
+                        navController = navController
                     )
                     if (index < phasesToShow.size - 1) {
                         Spacer(modifier = Modifier.height(20.dp))
@@ -1073,9 +1101,16 @@ fun PhaseBudgetBreakdownCard(
 @Composable
 private fun PhaseBudgetItem(
     phase: com.deeksha.avr.model.Phase,
-    expenses: List<Expense>
+    expenses: List<Expense>,
+    project: Project,
+    authState: AuthState,
+    expenseViewModel: ExpenseViewModel,
+    navController: NavController
 ) {
     var isExpanded by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showRequestOverrideSheet by remember { mutableStateOf(false) }
+    var showRequestStatusSheet by remember { mutableStateOf(false) }
     
     // Calculate phase budget and spending
     val phaseBudget = phase.departments.values.sum()
@@ -1113,16 +1148,16 @@ private fun PhaseBudgetItem(
     Column(
         modifier = Modifier.fillMaxWidth()
     ) {
-        // Phase Header with Expand/Collapse
+        // Phase Header with Expand/Collapse and Three Dots Menu
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { isExpanded = !isExpanded },
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { isExpanded = !isExpanded },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1150,16 +1185,96 @@ private fun PhaseBudgetItem(
                 }
             }
             
-            IconButton(
-                onClick = { isExpanded = !isExpanded },
-                modifier = Modifier.size(24.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = Color(0xFF007AFF),
-                    modifier = Modifier.size(20.dp)
-                )
+                // Three dots menu
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More options",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        modifier = Modifier.background(Color.White),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        // See Request Status option
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "See Request Status",
+                                        fontSize = 16.sp,
+                                        color = Color.Black
+                                    )
+                                }
+                            },
+                            onClick = {
+                                showMenu = false
+                                showRequestStatusSheet = true
+                            }
+                        )
+                        
+                        // Request Override option in red
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD32F2F), // Red color
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Request Override",
+                                        fontSize = 16.sp,
+                                        color = Color(0xFFD32F2F) // Red color
+                                    )
+                                }
+                            },
+                            onClick = {
+                                showMenu = false
+                                showRequestOverrideSheet = true
+                            }
+                        )
+                    }
+                }
+                
+                // Expand/Collapse icon
+                IconButton(
+                    onClick = { isExpanded = !isExpanded },
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse" else "Expand",
+                        tint = Color(0xFF007AFF),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
         
@@ -1356,6 +1471,43 @@ private fun PhaseBudgetItem(
                 }
             }
         }
+    }
+    
+    // Request Override Bottom Sheet
+    if (showRequestOverrideSheet) {
+        RequestOverrideBottomSheet(
+            phase = phase,
+            projectId = project.id ?: "",
+            userPhoneNumber = authState.user?.phone ?: "",
+            expenseViewModel = expenseViewModel,
+            onDismiss = { showRequestOverrideSheet = false },
+            onSendRequest = { description, extensionDate ->
+                if (extensionDate != null && description.isNotBlank()) {
+                    expenseViewModel.submitPhaseOverrideRequest(
+                        projectId = project.id ?: "",
+                        phaseId = phase.id,
+                        reason = description,
+                        extendedDate = extensionDate,
+                        userPhoneNumber = authState.user?.phone ?: "",
+                        phase = phase
+                    )
+                    // Don't close immediately - wait for success/error
+                } else {
+                    showRequestOverrideSheet = false
+                }
+            }
+        )
+    }
+    
+    // Request Status Bottom Sheet
+    if (showRequestStatusSheet) {
+        RequestStatusBottomSheet(
+            phase = phase,
+            projectId = project.id ?: "",
+            userPhoneNumber = authState.user?.phone ?: "",
+            expenseViewModel = expenseViewModel,
+            onDismiss = { showRequestStatusSheet = false }
+        )
     }
 }
 
@@ -1661,6 +1813,7 @@ private fun PhaseBudgetItemForModal(
 @Composable
 fun RecentExpensesCard(
     expenses: List<Expense>,
+    totalExpensesCount: Int,
     onShowAll: () -> Unit,
     onNavigateToExpenseChat: (String) -> Unit = {}
 ) {
@@ -1687,10 +1840,11 @@ fun RecentExpensesCard(
                     color = Color.Black
                 )
                 
-                if (expenses.size >= 4) {
+                // Show "View All" if there are more than 4 expenses
+                if (totalExpensesCount > 4) {
                     TextButton(onClick = onShowAll) {
                         Text(
-                            text = "Show All",
+                            text = "View All",
                             fontSize = 15.sp,
                             color = Color(0xFF007AFF),
                             fontWeight = FontWeight.Medium
@@ -1735,8 +1889,7 @@ fun ExpenseRow(
         else -> Color.Gray
     }
     
-    val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    val formattedDate = expense.date?.toDate()?.let { dateFormatter.format(it) } ?: ""
+    val formattedDate = FormatUtils.formatDateLong(expense.date)
     
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1804,5 +1957,308 @@ fun ExpenseRow(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RequestOverrideBottomSheet(
+    phase: com.deeksha.avr.model.Phase,
+    projectId: String,
+    userPhoneNumber: String,
+    expenseViewModel: ExpenseViewModel,
+    onDismiss: () -> Unit,
+    onSendRequest: (String, Date?) -> Unit
+) {
+    val requestSubmissionSuccess by expenseViewModel.requestSubmissionSuccess.collectAsState()
+    val isLoading by expenseViewModel.isLoading.collectAsState()
+    val error by expenseViewModel.error.collectAsState()
+    
+    LaunchedEffect(requestSubmissionSuccess) {
+        if (requestSubmissionSuccess) {
+            // Show success message and close after a delay
+            kotlinx.coroutines.delay(1500)
+            onDismiss()
+        }
+    }
+    var description by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var selectedDate by remember { mutableStateOf<Date?>(null) }
+    val datePickerState = rememberDatePickerState()
+    
+    val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White, // White background
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
+        ) {
+            // Header with Cancel and Title
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Cancel",
+                        color = Color(0xFF007AFF), // Blue color
+                        fontSize = 16.sp
+                    )
+                }
+                
+                Text(
+                    text = "Request Override",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black, // Changed to black
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                
+                Spacer(modifier = Modifier.width(80.dp)) // Balance the Cancel button
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Phase Information Section
+            Text(
+                text = "Phase Information",
+                fontSize = 13.sp,
+                color = Color.Gray, // Changed to gray for better contrast
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            // Phase field (read-only)
+            OutlinedTextField(
+                value = phase.phaseName.ifEmpty { "Phase ${phase.phaseNumber}" },
+                onValueChange = { },
+                readOnly = true,
+                enabled = false,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Phase", color = Color.Black) }, // Changed to black
+                colors = OutlinedTextFieldDefaults.colors(
+                    disabledTextColor = Color.Black, // Changed to black
+                    disabledLabelColor = Color.Black, // Changed to black
+                    disabledBorderColor = Color(0xFFC7C7CC), // Light gray border
+                    disabledContainerColor = Color(0xFFF2F2F7) // Light gray background
+                ),
+                shape = RoundedCornerShape(12.dp)
+            )
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Request Details Section
+            Text(
+                text = "Request Details",
+                fontSize = 13.sp,
+                color = Color.Gray, // Changed to gray for better contrast
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            // Description text area
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp),
+                label = { Text("Description", color = Color.Black) }, // Changed to black
+                placeholder = { Text("", color = Color.Gray) }, // Changed to gray
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.Black, // Changed to black
+                    unfocusedTextColor = Color.Black, // Changed to black
+                    focusedLabelColor = Color.Black, // Changed to black
+                    unfocusedLabelColor = Color.Black, // Changed to black
+                    focusedBorderColor = Color(0xFFC7C7CC), // Light gray border
+                    unfocusedBorderColor = Color(0xFFC7C7CC), // Light gray border
+                    focusedContainerColor = Color(0xFFF2F2F7), // Light gray background
+                    unfocusedContainerColor = Color(0xFFF2F2F7) // Light gray background
+                ),
+                shape = RoundedCornerShape(12.dp),
+                maxLines = 5
+            )
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            // Helper text
+            Text(
+                text = "Please provide a detailed reason for requesting a phase extension.",
+                fontSize = 12.sp,
+                color = Color.Gray, // Changed to gray for better contrast
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Extension Date Section
+            Text(
+                text = "Extension Date",
+                fontSize = 13.sp,
+                color = Color.Gray, // Changed to gray for better contrast
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            // Date picker field
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showDatePicker = true }
+            ) {
+                OutlinedTextField(
+                    value = selectedDate?.let { dateFormatter.format(it) } ?: "",
+                    onValueChange = { },
+                    readOnly = true,
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Extend Phase To", color = Color.Black) }, // Changed to black
+                    placeholder = { Text("Select extension date", color = Color.Gray) }, // Changed to gray
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = Color.Black, // Changed to black
+                        disabledLabelColor = Color.Black, // Changed to black
+                        disabledBorderColor = Color(0xFFC7C7CC), // Light gray border
+                        disabledContainerColor = Color(0xFFF2F2F7) // Light gray background
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Info message
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = Color(0xFF007AFF), // Blue color
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "The phase will be extended to this date if approved",
+                    fontSize = 12.sp,
+                    color = Color.Gray // Changed to gray for better contrast
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(32.dp))
+            
+            // Error message
+            if (error != null) {
+                Text(
+                    text = error ?: "",
+                    fontSize = 14.sp,
+                    color = Color(0xFFFF3B30), // Red color
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                )
+            }
+            
+            // Success message
+            if (requestSubmissionSuccess) {
+                Text(
+                    text = "Request submitted successfully!",
+                    fontSize = 14.sp,
+                    color = Color(0xFF34C759), // Green color
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                )
+            }
+            
+            // Send Request Button
+            Button(
+                onClick = {
+                    onSendRequest(description, selectedDate)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF007AFF), // Blue color
+                    contentColor = Color.White,
+                    disabledContainerColor = Color(0xFFE0E0E0), // Light gray when disabled
+                    disabledContentColor = Color.Gray // Gray text when disabled
+                ),
+                shape = RoundedCornerShape(12.dp),
+                enabled = !isLoading && description.isNotBlank() && selectedDate != null
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Send Request",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+    
+    // Date Picker Dialog
+    if (showDatePicker) {
+        RequestOverrideDatePickerDialog(
+            onDateSelected = { date ->
+                selectedDate = date
+                showDatePicker = false
+            },
+            onDismiss = { showDatePicker = false },
+            datePickerState = datePickerState,
+            title = "Select Extension Date"
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RequestOverrideDatePickerDialog(
+    onDateSelected: (Date) -> Unit,
+    onDismiss: () -> Unit,
+    datePickerState: DatePickerState,
+    title: String
+) {
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        onDateSelected(Date(millis))
+                    }
+                }
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        DatePicker(
+            state = datePickerState,
+            modifier = Modifier.padding(16.dp),
+            title = {
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(16.dp)
+                )
+            },
+            showModeToggle = false
+        )
     }
 } 
