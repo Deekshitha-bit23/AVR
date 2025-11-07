@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -463,7 +464,8 @@ fun ApproverProjectDashboardScreen(
                                         },
                                         userRole = authState.user?.role,
                                         projectId = projectId,
-                                        expenseRepository = expenseRepository
+                                        expenseRepository = expenseRepository,
+                                        approverProjectViewModel = approverProjectViewModel
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
@@ -629,7 +631,8 @@ fun ApproverProjectDashboardScreen(
                                                 expenseRepository = expenseRepositoryAllPhases,
                                                 showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
                                                 onEditClick = { showEditPhaseSheet = true },
-                                                showDaysRemaining = true
+                                                showDaysRemaining = false,
+                                                approverProjectViewModel = approverProjectViewModel
                                             )
                                             
                                             // Edit Phase Bottom Sheet
@@ -1646,11 +1649,27 @@ private fun PhaseBudgetsSection(
     expenseRepository: ExpenseRepository? = null,
     showEditButton: Boolean = false,
     onEditClick: () -> Unit = {},
-    showDaysRemaining: Boolean = false
+    showDaysRemaining: Boolean = true,
+    approverProjectViewModel: ApproverProjectViewModel? = null
 ) {
     var showAddDeptSheet by remember { mutableStateOf(false) }
     var newDeptName by remember { mutableStateOf("") }
     var newDeptBudget by remember { mutableStateOf("") }
+    
+    // Check if phase has an approved override request
+    var hasApprovedRequest by remember { mutableStateOf(false) }
+    
+    LaunchedEffect(phaseId, projectId) {
+        if (projectId.isNotEmpty() && phaseId.isNotEmpty() && approverProjectViewModel != null) {
+            try {
+                hasApprovedRequest = approverProjectViewModel.hasApprovedPhaseRequest(projectId, phaseId)
+                android.util.Log.d("PhaseBudgetsSection", "Phase $phaseId has approved request: $hasApprovedRequest")
+            } catch (e: Exception) {
+                android.util.Log.e("PhaseBudgetsSection", "Error checking approved request: ${e.message}")
+                hasApprovedRequest = false
+            }
+        }
+    }
     
     // Calculate total budget for this phase
     val totalPhaseBudget = departments.sumOf { it.budgetAllocated }
@@ -1677,25 +1696,152 @@ private fun PhaseBudgetsSection(
     Column(
         modifier = Modifier.fillMaxWidth()
     ) {
-        // Phase title row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Single horizontal row: Phase name, days remaining chip, Active/Extended chips, toggle, plus button
+        if (showDaysRemaining && endDate != null) {
+            // Show days remaining in a chip
+            val daysRemaining = FormatUtils.calculateDaysLeft(endDate)
+            val daysText = when {
+                daysRemaining < 0 -> "Expired"
+                daysRemaining == 0L -> "Ends today"
+                daysRemaining == 1L -> "1 day remaining"
+                else -> "$daysRemaining days remaining"
+            }
+            
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = title,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                // Edit icon (only for Production Head in All Phases view)
-                if (showEditButton) {
+                // Left side: Phase name and days remaining stacked vertically
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Phase name
+                    Text(
+                        text = title,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    
+                    // Days remaining with clock icon
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccessTime,
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = daysText,
+                            fontSize = 14.sp,
+                            color = if (daysRemaining < 0) Color(0xFFFF3B30) else Color(0xFF8E8E93),
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                }
+                
+                // Right side: Active and Extended chips (vertical), toggle, and plus button
+                if (isOngoing) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Active and Extended chips stacked vertically
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            // Active chip
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Active",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            
+                            // Extended chip - show if phase has approved request
+                            if (hasApprovedRequest) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "Extended",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Color.Black,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        
+                        // Toggle switch - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                            Box(
+                                modifier = Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Switch(
+                                    checked = activeState,
+                                    onCheckedChange = { newVal ->
+                                        activeState = newVal
+                                        onToggleActive(newVal)
+                                    },
+                                    modifier = Modifier.scale(0.75f),
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF007AFF),
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = Color(0xFFBDBDBD)
+                                    )
+                                )
+                            }
+                        }
+                        
+                        // Plus icon - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(Color(0xFF007AFF), CircleShape)
+                                    .clickable { showAddDeptSheet = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Add Department",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Edit icon row below (only for Production Head in All Phases view)
+            if (showEditButton) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
                     IconButton(
                         onClick = onEditClick,
                         modifier = Modifier.size(24.dp)
@@ -1709,185 +1855,167 @@ private fun PhaseBudgetsSection(
                     }
                 }
             }
-        }
-        
-        // Start Date and End Date display below phase title with Active badge, toggle and plus icon on the right
-        // Or show days remaining if showDaysRemaining is true
-        if (showDaysRemaining && endDate != null) {
-            // Show days remaining instead of start/end dates
-            val daysRemaining = FormatUtils.calculateDaysLeft(endDate)
-            val daysText = when {
-                daysRemaining < 0 -> "Expired"
-                daysRemaining == 0L -> "Ends today"
-                daysRemaining == 1L -> "1 day remaining"
-                else -> "$daysRemaining days remaining"
-            }
-            
+        } else if (startDate != null || endDate != null) {
+            // Show original start/end dates when showDaysRemaining is false - same layout as days remaining
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Days remaining on the left
-                Text(
-                    text = daysText,
-                    fontSize = 14.sp,
-                    color = if (daysRemaining < 0) Color(0xFFFF3B30) else Color(0xFF8E8E93),
-                    fontWeight = FontWeight.Normal
-                )
-                
-                // Active badge, toggle and plus icon on the right (only for ongoing phases and Production Head role)
-                if (isOngoing) {
+                // Left side: Phase name and dates stacked vertically
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Phase name with edit icon beside it
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                        ) {
-                            Text(
-                                text = "Active",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.Black,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        // Toggle switch - only for Production Head
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
-                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                            Switch(
-                                checked = activeState,
-                                onCheckedChange = { newVal ->
-                                    activeState = newVal
-                                    onToggleActive(newVal)
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF007AFF),
-                                    uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = Color(0xFFBDBDBD)
-                                )
-                            )
-                        }
-                        // Plus icon - only for Production Head
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .background(Color(0xFF007AFF), CircleShape)
-                                    .clickable { showAddDeptSheet = true },
-                                contentAlignment = Alignment.Center
+                        Text(
+                            text = title,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                        // Edit icon - only for Production Head in All Phases view
+                        if (showEditButton) {
+                            IconButton(
+                                onClick = onEditClick,
+                                modifier = Modifier.size(20.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Add Department",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit Phase",
+                                    tint = Color(0xFF007AFF),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    
+                    // Start Date and End Date - stacked vertically
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Start Date
+                        if (startDate != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Start:",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF8E8E93),
+                                    fontWeight = FontWeight.Normal
+                                )
+                                Text(
+                                    text = startDate,
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF8E8E93),
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                        }
+                        
+                        // End Date
+                        if (endDate != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "End:",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF8E8E93),
+                                    fontWeight = FontWeight.Normal
+                                )
+                                Text(
+                                    text = endDate,
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF8E8E93),
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
                     }
                 }
-            }
-        } else if (startDate != null || endDate != null) {
-            // Show original start/end dates when showDaysRemaining is false
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Start Date and End Date on the left
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Start Date
-                    if (startDate != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Start:",
-                                fontSize = 14.sp,
-                                color = Color(0xFF8E8E93),
-                                fontWeight = FontWeight.Normal
-                            )
-                            Text(
-                                text = startDate,
-                                fontSize = 14.sp,
-                                color = Color(0xFF8E8E93),
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
-                    }
-                    
-                    // End Date
-                    if (endDate != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "End:",
-                                fontSize = 14.sp,
-                                color = Color(0xFF8E8E93),
-                                fontWeight = FontWeight.Normal
-                            )
-                            Text(
-                                text = endDate,
-                                fontSize = 14.sp,
-                                color = Color(0xFF8E8E93),
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
-                    }
-                }
                 
-                // Active badge, toggle and plus icon on the right (only for ongoing phases and Production Head role)
+                // Right side: Active and Extended chips (vertical), toggle, and plus button
                 if (isOngoing) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        // Active and Extended chips stacked vertically
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalAlignment = Alignment.Start
                         ) {
-                            Text(
-                                text = "Active",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.Black,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            // Active chip
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Active",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            
+                            // Extended chip - show if phase has approved request
+                            if (hasApprovedRequest) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "Extended",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Color.Black,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
+                        
                         // Toggle switch - only for Production Head
                         if (userRole == UserRole.PRODUCTION_HEAD) {
                             var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                            Switch(
-                                checked = activeState,
-                                onCheckedChange = { newVal ->
-                                    activeState = newVal
-                                    onToggleActive(newVal)
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF007AFF),
-                                    uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = Color(0xFFBDBDBD)
+                            Box(
+                                modifier = Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Switch(
+                                    checked = activeState,
+                                    onCheckedChange = { newVal ->
+                                        activeState = newVal
+                                        onToggleActive(newVal)
+                                    },
+                                    modifier = Modifier.scale(0.75f),
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF007AFF),
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = Color(0xFFBDBDBD)
+                                    )
                                 )
-                            )
+                            }
                         }
+                        
                         // Plus icon - only for Production Head
                         if (userRole == UserRole.PRODUCTION_HEAD) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .background(Color(0xFF007AFF), CircleShape)
                                     .clickable { showAddDeptSheet = true },
                                 contentAlignment = Alignment.Center
@@ -1896,7 +2024,7 @@ private fun PhaseBudgetsSection(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Add Department",
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1910,55 +2038,84 @@ private fun PhaseBudgetsSection(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    // Chips column (Active and Extended)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        Text(
-                            text = "Active",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color.Black,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    // Toggle switch - only for Production Head
-                    if (userRole == UserRole.PRODUCTION_HEAD) {
-                        var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                        Switch(
-                            checked = activeState,
-                            onCheckedChange = { newVal ->
-                                activeState = newVal
-                                onToggleActive(newVal)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF007AFF),
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = Color(0xFFBDBDBD)
-                            )
-                        )
-                    }
-                    // Plus icon - only for Production Head
-                    if (userRole == UserRole.PRODUCTION_HEAD) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .background(Color(0xFF007AFF), CircleShape)
-                                .clickable { showAddDeptSheet = true },
-                            contentAlignment = Alignment.Center
+                        // Active chip
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Add Department",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = "Active",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.Black,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
+                        }
+                        // Extended chip - show below Active if phase has approved request
+                        if (hasApprovedRequest) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Extended",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    // Toggle and Plus icon row
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Toggle switch - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                            Switch(
+                                checked = activeState,
+                                onCheckedChange = { newVal ->
+                                    activeState = newVal
+                                    onToggleActive(newVal)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF007AFF),
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFFBDBDBD)
+                                )
+                            )
+                        }
+                        // Plus icon - only for Production Head
+                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(Color(0xFF007AFF), CircleShape)
+                                    .clickable { showAddDeptSheet = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Add Department",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

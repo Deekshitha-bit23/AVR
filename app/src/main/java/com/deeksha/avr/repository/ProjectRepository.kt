@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,10 +106,32 @@ class ProjectRepository @Inject constructor(
     fun getUserProjects(userId: String): Flow<List<Project>> = callbackFlow {
         Log.d("ProjectRepository", "🔥 Starting to fetch projects for user: $userId (from customers/{customerId}/Projects)")
         
-        // Get customer ID first
-        val customerId = kotlinx.coroutines.runBlocking { getCurrentUserCustomerId() }
+        // Get customer ID first with retry mechanism
+        var customerId: String? = null
+        var retryCount = 0
+        val maxRetries = 3
+        
+        while (customerId == null && retryCount < maxRetries) {
+            try {
+                customerId = getCurrentUserCustomerId()
+                if (customerId == null) {
+                    retryCount++
+                    if (retryCount < maxRetries) {
+                        Log.w("ProjectRepository", "⚠️ No customer ID found, retrying... ($retryCount/$maxRetries)")
+                        delay(1000L * retryCount) // Exponential backoff
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("ProjectRepository", "❌ Error getting customer ID: ${e.message}")
+                retryCount++
+                if (retryCount < maxRetries) {
+                    delay(1000L * retryCount)
+                }
+            }
+        }
+        
         if (customerId == null) {
-            Log.e("ProjectRepository", "❌ No customer ID found for user")
+            Log.e("ProjectRepository", "❌ No customer ID found for user after $maxRetries retries")
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -116,34 +139,48 @@ class ProjectRepository @Inject constructor(
         
         Log.d("ProjectRepository", "📧 Using customer ID: $customerId for user: $userId")
         
-        val listener = firestore.collection("customers")
-            .document(customerId)
-            .collection("Projects")
-            .whereArrayContains("teamMembers", userId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e("ProjectRepository", "❌ Error fetching user projects: ${error.message}")
-                    close(error)
-                    return@addSnapshotListener
+        var listener: com.google.firebase.firestore.ListenerRegistration? = null
+        
+        try {
+            listener = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .whereArrayContains("teamMembers", userId)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.e("ProjectRepository", "❌ Error fetching user projects: ${error.message}")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    
+                    Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for user $userId from customers/$customerId/Projects")
+                    
+                    val projects = snapshot?.documents?.mapNotNull { doc ->
+                        try {
+                            parseProjectFromDocument(doc)
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error parsing project ${doc.id}: ${e.message}")
+                            null
+                        }
+                    } ?: emptyList()
+                    
+                    Log.d("ProjectRepository", "🎯 Sending ${projects.size} projects for user $userId to UI")
+                    projects.forEach { project ->
+                        Log.d("ProjectRepository", "  📋 User Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
+                    }
+                    
+                    trySend(projects)
                 }
-                
-                Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for user $userId from customers/$customerId/Projects")
-                
-                val projects = snapshot?.documents?.mapNotNull { doc ->
-                    parseProjectFromDocument(doc)
-                } ?: emptyList()
-                
-                Log.d("ProjectRepository", "🎯 Sending ${projects.size} projects for user $userId to UI")
-                projects.forEach { project ->
-                    Log.d("ProjectRepository", "  📋 User Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
-                }
-                
-                trySend(projects)
-            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error setting up listener: ${e.message}", e)
+            trySend(emptyList())
+            close(e)
+            return@callbackFlow
+        }
         
         awaitClose { 
             Log.d("ProjectRepository", "🔚 Closing user projects listener for user: $userId")
-            listener.remove() 
+            listener?.remove()
         }
     }
 
@@ -648,6 +685,39 @@ class ProjectRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error fetching phase override requests: ${e.message}", e)
             emptyList()
+        }
+    }
+    
+    /**
+     * Check if a phase has an approved override request
+     * Returns true if the phase has at least one approved request
+     */
+    suspend fun hasApprovedPhaseRequest(projectId: String, phaseId: String): Boolean {
+        return try {
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return false
+            }
+            
+            val requestsSnapshot = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("requests")
+                .whereEqualTo("status", "APPROVED")
+                .limit(1)
+                .get()
+                .await()
+            
+            val hasApproved = !requestsSnapshot.isEmpty
+            Log.d("ProjectRepository", "🔍 Phase $phaseId has approved request: $hasApproved")
+            hasApproved
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error checking approved phase request: ${e.message}", e)
+            false
         }
     }
     

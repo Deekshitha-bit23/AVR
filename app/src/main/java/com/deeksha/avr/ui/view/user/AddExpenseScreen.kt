@@ -8,10 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -71,6 +74,7 @@ fun AddExpenseScreen(
 ) {
     val formData by expenseViewModel.formData.collectAsState()
     val error by expenseViewModel.error.collectAsState()
+    val fieldError by expenseViewModel.fieldError.collectAsState()
     val isSubmitting by expenseViewModel.isSubmitting.collectAsState()
     val successMessage by expenseViewModel.successMessage.collectAsState()
     val budgetValidationResult by expenseViewModel.budgetValidationResult.collectAsState()
@@ -104,6 +108,9 @@ fun AddExpenseScreen(
     
     // LazyListState for auto-scrolling to error fields
     val listState = rememberLazyListState()
+    
+    // Track positions of form fields for auto-scroll (Y position relative to parent)
+    val fieldPositions = remember { mutableStateMapOf<String, Float>() }
     
     // Get phases from viewmodel
     val phases by expenseViewModel.phases.collectAsState()
@@ -212,29 +219,70 @@ fun AddExpenseScreen(
         }
     }
     
-    // Auto-scroll to error field when error occurs
-    LaunchedEffect(error) {
-        error?.let { errorMessage ->
+    // Auto-scroll to error field when field error occurs
+    // Use both fieldError and error to ensure it triggers on each validation failure
+    LaunchedEffect(fieldError, error) {
+        fieldError?.let { fieldName ->
             // Small delay to ensure the error message and LazyColumn have rendered
             kotlinx.coroutines.delay(300)
             
             try {
-                // All form fields are in one item (the EXPENSE DETAILS Card)
-                // Item structure: 0=Project Details, 1=Success/Error (conditional), 2=Budget Warning, 3=EXPENSE DETAILS Card
-                // We need to scroll to the EXPENSE DETAILS Card item which contains all the form fields
-                val expenseDetailsItemIndex = 3 // Index of the EXPENSE DETAILS Card item
+                // Calculate the item index for EXPENSE DETAILS Card
+                // Item structure: 0=Project Details, 1=Success (conditional), 2=Budget Warning, 3=EXPENSE DETAILS Card
+                val expenseDetailsItemIndex = when {
+                    successMessage != null -> 3 // Success message is shown
+                    else -> 2 // No success message
+                }
                 
-                // Scroll to the EXPENSE DETAILS section which contains all form fields
+                // Scroll to the EXPENSE DETAILS section first
                 listState.animateScrollToItem(
                     index = expenseDetailsItemIndex,
                     scrollOffset = 0
                 )
+                
+                // Additional delay to ensure scroll completes, then scroll to specific field
+                kotlinx.coroutines.delay(200)
+                
+                // Get the actual position of the field if available
+                val fieldPosition = fieldPositions[fieldName]
+                val datePosition = fieldPositions["date"] ?: 0f
+                
+                if (fieldPosition != null && fieldPosition > datePosition) {
+                    // Calculate relative offset from the date field (first field)
+                    // positionInParent() gives us pixels relative to the Column
+                    val relativeOffset = fieldPosition - datePosition
+                    
+                    // Scroll by the relative offset to bring the field into view
+                    // Add some padding (70 pixels ≈ 20dp) to show the field label clearly
+                    val scrollOffset = (relativeOffset - 70f).coerceAtLeast(0f)
+                    if (scrollOffset > 0) {
+                        listState.animateScrollBy(scrollOffset)
+                    }
+                } else {
+                    // Fallback to approximate offsets if positions not yet tracked
+                    // These are approximate pixel values (assuming ~3.5 pixels per dp)
+                    val fieldOffsets = mapOf(
+                        "date" to 0f,
+                        "amount" to 280f, // ~80dp for Amount field
+                        "phase" to 630f, // ~180dp for Phase field
+                        "department" to 980f, // ~280dp for Department field
+                        "category" to 1330f, // ~380dp for Category field
+                        "description" to 1680f // ~480dp for Description field
+                    )
+                    
+                    val offset = fieldOffsets[fieldName] ?: 0f
+                    if (offset > 0) {
+                        listState.animateScrollBy(offset)
+                    }
+                }
             } catch (e: Exception) {
-                // If scrolling fails, try to scroll to show error message
+                // If scrolling fails, try to scroll to EXPENSE DETAILS section
                 try {
-                    // Error message is at index 1 (if success message not shown) or 2 (if success message shown)
-                    val errorIndex = if (successMessage != null) 2 else 1
-                    listState.animateScrollToItem(errorIndex)
+                    val expenseDetailsItemIndex = when {
+                        successMessage != null -> 3
+                        else -> 2
+                    }
+                    listState.animateScrollToItem(expenseDetailsItemIndex)
                 } catch (ex: Exception) {
                     // Ignore scroll errors
                 }
@@ -429,7 +477,11 @@ fun AddExpenseScreen(
                         }
                         
                         // Date Field - Pill-shaped button
-                        Column {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["date"] = coordinates.positionInParent().y
+                            }
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -486,7 +538,11 @@ fun AddExpenseScreen(
                         }
                         
                         // Amount Field
-                        Column {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["amount"] = coordinates.positionInParent().y
+                            }
+                        ) {
                             Text(
                                 text = "Amount",
                                 fontSize = 16.sp,
@@ -515,7 +571,11 @@ fun AddExpenseScreen(
                         }
                         
                         // Phase Field
-                        Column {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["phase"] = coordinates.positionInParent().y
+                            }
+                        ) {
                             Text(
                                 text = "Phase",
                                 fontSize = 16.sp,
@@ -687,7 +747,11 @@ fun AddExpenseScreen(
                         }
                         
                         // Department Field
-                        Column {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["department"] = coordinates.positionInParent().y
+                            }
+                        ) {
                             Text(
                                 text = "Department",
                                 fontSize = 16.sp,
@@ -768,7 +832,11 @@ fun AddExpenseScreen(
                         }
                         
                         // Category Field
-                        Column {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["category"] = coordinates.positionInParent().y
+                            }
+                        ) {
                             Text(
                                 text = "Category",
                                 fontSize = 16.sp,
@@ -1072,10 +1140,13 @@ fun AddExpenseScreen(
             item {
                 Button(
                     onClick = {
+                        // Always allow clicking - validation will handle missing fields
                         // Check if budget validation failed
                         if (budgetValidationResult?.isValid == false) {
                             showBudgetExceededDialog = true
                         } else {
+                            // Submit expense - validation will scroll to missing fields if any
+                            // The validation will set fieldError which triggers auto-scroll
                             expenseViewModel.submitExpense(
                                 projectId = project.id ?: "",
                                 userId = userId,
@@ -1084,25 +1155,13 @@ fun AddExpenseScreen(
                             )
                         }
                     },
-                    enabled = !isSubmitting && 
-                        !isProjectDisabled &&
-                        formData.amount.isNotEmpty() && 
-                        formData.phaseId.isNotEmpty() && 
-                        formData.department.isNotEmpty() && 
-                        formData.category.isNotEmpty() &&
-                        phases.find { it.id == formData.phaseId }?.let { !isPhaseDisabled(it) } == true,
+                    enabled = !isSubmitting && !isProjectDisabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
                         .padding(bottom = 16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSubmitting || 
-                            isProjectDisabled ||
-                            !formData.amount.isNotEmpty() || 
-                            !formData.phaseId.isNotEmpty() || 
-                            !formData.department.isNotEmpty() || 
-                            !formData.category.isNotEmpty() ||
-                            phases.find { it.id == formData.phaseId }?.let { isPhaseDisabled(it) } == true) Color(0xFFCCCCCC) else Color(0xFF4285F4),
+                        containerColor = if (isSubmitting || isProjectDisabled) Color(0xFFCCCCCC) else Color(0xFF4285F4),
                         disabledContainerColor = Color(0xFFCCCCCC)
                     ),
                     shape = RoundedCornerShape(12.dp)

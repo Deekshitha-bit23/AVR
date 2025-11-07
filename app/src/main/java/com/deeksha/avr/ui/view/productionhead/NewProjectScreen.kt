@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
@@ -160,6 +163,16 @@ fun NewProjectScreen(
     var activePhaseIndexForStart by remember { mutableStateOf<Int?>(null) }
     var activePhaseIndexForEnd by remember { mutableStateOf<Int?>(null) }
     
+    // Field error tracking for auto-scroll
+    var fieldError by remember { mutableStateOf<String?>(null) }
+    var fieldErrorPhaseIndex by remember { mutableStateOf<Int?>(null) }
+    
+    // LazyListState for auto-scrolling to error fields
+    val listState = rememberLazyListState()
+    
+    // Track positions of form fields for auto-scroll
+    val fieldPositions = remember { mutableStateMapOf<String, Float>() }
+    
     // Track which reviewData we've loaded to prevent re-loading the same data
     var loadedReviewDataKey by remember { mutableStateOf<String?>(null) }
     
@@ -244,10 +257,73 @@ fun NewProjectScreen(
     val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
     
     
+    // Auto-scroll to error field when field error occurs
+    LaunchedEffect(fieldError, fieldErrorPhaseIndex) {
+        fieldError?.let { fieldName ->
+            // Small delay to ensure the error message and LazyColumn have rendered
+            kotlinx.coroutines.delay(300)
+            
+            try {
+                // Calculate the item index based on field type
+                // LazyColumn structure: 0=TopBar, 1=PROJECT DETAILS, then phases (2, 3, ...), then TEAM ASSIGNMENT
+                val itemIndex = when {
+                    fieldName == "projectName" || 
+                    fieldName == "description" || 
+                    fieldName == "client" || 
+                    fieldName == "location" || 
+                    fieldName == "currency" -> 1 // PROJECT DETAILS section
+                    fieldName == "approver" || fieldName == "teamMembers" -> {
+                        // TEAM ASSIGNMENT section comes after all phases
+                        // Index = 1 (PROJECT DETAILS) + phases.size + 1 (TEAM ASSIGNMENT)
+                        1 + phases.size + 1
+                    }
+                    fieldName.startsWith("phaseName_") || 
+                    fieldName.startsWith("startDate_") || 
+                    fieldName.startsWith("endDate_") || 
+                    fieldName.startsWith("departments_") -> {
+                        // Phase field - find the phase index
+                        val phaseIndex = fieldErrorPhaseIndex ?: 0
+                        // Index = 1 (PROJECT DETAILS) + phaseIndex + 1 (the phase itself)
+                        1 + phaseIndex + 1
+                    }
+                    else -> {
+                        // Default to first phase or PROJECT DETAILS
+                        val phaseIndex = fieldErrorPhaseIndex ?: 0
+                        1 + phaseIndex + 1
+                    }
+                }
+                
+                // Scroll to the section containing the error field
+                // Calculate scroll offset based on field position if available
+                val fieldPosition = fieldPositions[fieldName]
+                val scrollOffset = if (fieldPosition != null && fieldPosition > 0) {
+                    // Convert pixel position to dp offset (approximately 3.5 pixels per dp)
+                    // Add some padding (28dp ≈ 100 pixels) to show the field label clearly
+                    ((fieldPosition - 100f) / 3.5f).coerceAtLeast(0f).toInt()
+                } else {
+                    0
+                }
+                
+                listState.animateScrollToItem(
+                    index = itemIndex.coerceAtMost(listState.layoutInfo.totalItemsCount - 1),
+                    scrollOffset = scrollOffset
+                )
+            } catch (e: Exception) {
+                // If scrolling fails, try to scroll to the first item
+                try {
+                    listState.animateScrollToItem(0)
+                } catch (ex: Exception) {
+                    // Ignore scroll errors
+                }
+            }
+        }
+    }
+    
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F5F5))
+            .background(Color(0xFFF5F5F5)),
+        state = listState
     ) {
         item {
             // Top App Bar
@@ -339,52 +415,112 @@ fun NewProjectScreen(
                 
                 OutlinedTextField(
                     value = projectName,
-                    onValueChange = { projectName = it },
-                            label = { Text("Project Name") },
-                            modifier = Modifier.fillMaxWidth(),
+                    onValueChange = { 
+                        projectName = it
+                        // Clear error when user starts typing
+                        if (fieldError == "projectName") {
+                            fieldError = null
+                        }
+                    },
+                            label = { Text("Project Name *") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["projectName"] = coordinates.positionInParent().y
+                                },
                             shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "projectName",
+                            supportingText = if (fieldError == "projectName") {
+                                { Text("Project name is required", color = Color(0xFFD32F2F)) }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                                focusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
                             )
                 )
                 
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description") },
-                            modifier = Modifier.fillMaxWidth(),
+                    onValueChange = { 
+                        description = it
+                        // Clear error when user starts typing
+                        if (fieldError == "description") {
+                            fieldError = null
+                        }
+                    },
+                    label = { Text("Description *") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coordinates ->
+                            fieldPositions["description"] = coordinates.positionInParent().y
+                        },
                     shape = RoundedCornerShape(8.dp),
-                            minLines = 3,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
-                            )
-                        )
+                    minLines = 3,
+                    isError = fieldError == "description",
+                    supportingText = if (fieldError == "description") {
+                        { Text("Description is required", color = Color(0xFFD32F2F)) }
+                    } else null,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                        unfocusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                        errorBorderColor = Color(0xFFD32F2F)
+                    )
+                )
 
                         // Client
                         OutlinedTextField(
                             value = client,
-                            onValueChange = { client = it },
-                            label = { Text("Client") },
-                            modifier = Modifier.fillMaxWidth(),
+                            onValueChange = { 
+                                client = it
+                                // Clear error when user starts typing
+                                if (fieldError == "client") {
+                                    fieldError = null
+                                }
+                            },
+                            label = { Text("Client *") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["client"] = coordinates.positionInParent().y
+                                },
                             shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "client",
+                            supportingText = if (fieldError == "client") {
+                                { Text("Client is required", color = Color(0xFFD32F2F)) }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                                focusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
                             )
                         )
 
                         // Location
                         OutlinedTextField(
                             value = location,
-                            onValueChange = { location = it },
-                            label = { Text("Location") },
-                            modifier = Modifier.fillMaxWidth(),
+                            onValueChange = { 
+                                location = it
+                                // Clear error when user starts typing
+                                if (fieldError == "location") {
+                                    fieldError = null
+                                }
+                            },
+                            label = { Text("Location *") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["location"] = coordinates.positionInParent().y
+                                },
                             shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "location",
+                            supportingText = if (fieldError == "location") {
+                                { Text("Location is required", color = Color(0xFFD32F2F)) }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                                focusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
                             )
                         )
 
@@ -398,21 +534,36 @@ fun NewProjectScreen(
                                 value = currency,
                                 onValueChange = { },
                                 readOnly = true,
-                                label = { Text("Currency") },
+                                label = { Text("Currency *") },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Default.KeyboardArrowDown,
                                         contentDescription = "Select Currency",
-                                        tint = Color(0xFF007AFF)
+                                        tint = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF)
                                     )
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(),
+                                    .onGloballyPositioned { coordinates ->
+                                        fieldPositions["currency"] = coordinates.positionInParent().y
+                                    }
+                                    .menuAnchor()
+                                    .clickable { 
+                                        currencyExpanded = true
+                                        // Clear error when user selects currency
+                                        if (fieldError == "currency") {
+                                            fieldError = null
+                                        }
+                                    },
                                 shape = RoundedCornerShape(8.dp),
+                                isError = fieldError == "currency",
+                                supportingText = if (fieldError == "currency") {
+                                    { Text("Currency is required", color = Color(0xFFD32F2F)) }
+                                } else null,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF007AFF),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                    focusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                    unfocusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                    errorBorderColor = Color(0xFFD32F2F)
                                 )
                             )
                             ExposedDropdownMenu(
@@ -424,6 +575,10 @@ fun NewProjectScreen(
                                     onClick = {
                                         currency = "INR"
                                         currencyExpanded = false
+                                        // Clear error when currency is selected
+                                        if (fieldError == "currency") {
+                                            fieldError = null
+                                        }
                                     }
                                 )
                             }
@@ -493,13 +648,26 @@ fun NewProjectScreen(
                             value = phaseDraft.phaseName,
                             onValueChange = { newText ->
                                 phases[index] = phases[index].copy(phaseName = newText)
+                                // Clear error when user starts typing
+                                if (fieldError == "phaseName_$index") {
+                                    fieldError = null
+                                }
                             },
-                            label = { Text("Phase Name") },
-                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Phase Name *") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["phaseName_$index"] = coordinates.positionInParent().y
+                                },
                             shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "phaseName_$index",
+                            supportingText = if (fieldError == "phaseName_$index") {
+                                { Text("Phase name is required", color = Color(0xFFD32F2F)) }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                                focusedBorderColor = if (fieldError == "phaseName_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "phaseName_$index") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
                             )
                         )
 
@@ -513,17 +681,39 @@ fun NewProjectScreen(
                                 Icon(
                                     Icons.Default.DateRange,
                                     contentDescription = "Select Date",
-                                    tint = Color(0xFF007AFF),
-                                    modifier = Modifier.clickable { activePhaseIndexForStart = index; showStartDatePicker = true }
+                                    tint = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                    modifier = Modifier.clickable { 
+                                        activePhaseIndexForStart = index
+                                        showStartDatePicker = true
+                                        // Clear error when user selects date
+                                        if (fieldError == "startDate_$index") {
+                                            fieldError = null
+                                        }
+                                    }
                                 )
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { activePhaseIndexForStart = index; showStartDatePicker = true },
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["startDate_$index"] = coordinates.positionInParent().y
+                                }
+                                .clickable { 
+                                    activePhaseIndexForStart = index
+                                    showStartDatePicker = true
+                                    // Clear error when user selects date
+                                    if (fieldError == "startDate_$index") {
+                                        fieldError = null
+                                    }
+                                },
                             shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "startDate_$index",
+                            supportingText = if (fieldError == "startDate_$index") {
+                                { Text("Start date is required", color = Color(0xFFD32F2F)) }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                                focusedBorderColor = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
                             )
                         )
 
@@ -537,28 +727,45 @@ fun NewProjectScreen(
                                 Icon(
                                     Icons.Default.DateRange,
                                     contentDescription = "Select Date",
-                                    tint = Color(0xFF007AFF),
-                                    modifier = Modifier.clickable { activePhaseIndexForEnd = index; showEndDatePicker = true }
+                                    tint = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                    modifier = Modifier.clickable { 
+                                        activePhaseIndexForEnd = index
+                                        showEndDatePicker = true
+                                        // Clear error when user selects date
+                                        if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") {
+                                            fieldError = null
+                                        }
+                                    }
                                 )
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { activePhaseIndexForEnd = index; showEndDatePicker = true },
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["endDate_$index"] = coordinates.positionInParent().y
+                                }
+                                .clickable { 
+                                    activePhaseIndexForEnd = index
+                                    showEndDatePicker = true
+                                    // Clear error when user selects date
+                                    if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") {
+                                        fieldError = null
+                                    }
+                                },
                             shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index",
+                            supportingText = if (fieldError == "endDate_$index") {
+                                { Text("End date is required", color = Color(0xFFD32F2F)) }
+                            } else if (fieldError == "endDateBeforeStart_$index") {
+                                { Text("End date must be on or after start date", color = Color(0xFFD32F2F)) }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF007AFF),
-                                unfocusedBorderColor = Color(0xFFE0E0E0)
+                                focusedBorderColor = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
                             )
                         )
 
-                        // Inline error if end date is before start date
-                        if (phaseDraft.end != null && phaseDraft.start != null && phaseDraft.end!!.time < phaseDraft.start!!.time) {
-                            Text(
-                                text = "End Planned date must be on or after Start Planned date",
-                                color = Color(0xFFD32F2F),
-                                fontSize = 12.sp
-                            )
-                        }
+                        // Inline error if end date is before start date (handled by field error above)
 
                         // Departments for this phase
                         var deptName by remember(index) { mutableStateOf("") }
@@ -679,13 +886,28 @@ fun NewProjectScreen(
                         }
                         
                         // Project Manager (Approver)
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["approver"] = coordinates.positionInParent().y
+                                }
+                        ) {
                 Text(
                                 text = "Project Manager (Approver)",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                                color = Color.Black
+                                color = if (fieldError == "approver") Color(0xFFD32F2F) else Color.Black
                 )
+                            // Error message for approver
+                            if (fieldError == "approver") {
+                                Text(
+                                    text = "Please select a project manager (approver)",
+                                    color = Color(0xFFD32F2F),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.height(8.dp))
                 
                             // Show selected approver if exists
@@ -855,6 +1077,10 @@ fun NewProjectScreen(
                                                             selectedApprover = item
                                                             showApproverSearch = false
                                                             approverSearchQuery = "" // Clear only on selection
+                                                            // Clear error when approver is selected
+                                                            if (fieldError == "approver") {
+                                                                fieldError = null
+                                                            }
                                                             android.util.Log.d("ApproverSearch", "Approver selected and dropdown closed")
                                                     } catch (e: Exception) {
                                                         android.util.Log.e("ApproverSearch", "Error selecting approver: ${e.message}", e)
@@ -877,13 +1103,28 @@ fun NewProjectScreen(
                 }
                 
                 // Team Members
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["teamMembers"] = coordinates.positionInParent().y
+                                }
+                        ) {
                 Text(
                                 text = "Team Members (Users)",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                                color = Color.Black
+                                color = if (fieldError == "teamMembers") Color(0xFFD32F2F) else Color.Black
                             )
+                            // Error message for team members
+                            if (fieldError == "teamMembers") {
+                                Text(
+                                    text = "Please select at least one team member",
+                                    color = Color(0xFFD32F2F),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.height(8.dp))
                             
                             // Show selected team members if any
@@ -1067,6 +1308,10 @@ fun NewProjectScreen(
                                                     android.util.Log.d("TeamMemberSearch", "Adding user to team members")
                                                     addTeamMember(item)
                                                     android.util.Log.d("TeamMemberSearch", "Updated team members count: ${selectedTeamMembers.size}")
+                                                    // Clear error when team member is added
+                                                    if (fieldError == "teamMembers") {
+                                                        fieldError = null
+                                                    }
                                                 } else {
                                                     android.util.Log.d("TeamMemberSearch", "User already selected, skipping")
                                                     Toast.makeText(context, "${item.name} is already selected", Toast.LENGTH_SHORT).show()
@@ -1099,8 +1344,25 @@ fun NewProjectScreen(
                 // Review Button - iOS Style
                 Button(
                     onClick = {
-                        // Navigate to Review screen instead of creating directly
-                        if (isFormValidForPhases(projectName, selectedApprover, selectedTeamMembers, phases)) {
+                        // Always allow clicking - validation will handle missing fields
+                        // Clear previous field errors
+                        fieldError = null
+                        fieldErrorPhaseIndex = null
+                        
+                        // Validate and set field errors
+                        val validationResult = validateFormAndSetErrors(
+                            projectName = projectName,
+                            description = description,
+                            client = client,
+                            location = location,
+                            currency = currency,
+                            selectedApprover = selectedApprover,
+                            selectedTeamMembers = selectedTeamMembers,
+                            phases = phases
+                        )
+                        
+                        if (validationResult.isValid) {
+                            // All fields are valid, navigate to Review screen
                             onNavigateToReview(
                                 projectName,
                                 description,
@@ -1112,16 +1374,17 @@ fun NewProjectScreen(
                                 selectedTeamMembers
                             )
                         } else {
-                            val validationError = getPhaseFormValidationError(projectName, selectedApprover, selectedTeamMembers, phases)
-                            Toast.makeText(context, validationError, Toast.LENGTH_LONG).show()
+                            // Set field error to trigger auto-scroll
+                            fieldError = validationResult.fieldError
+                            fieldErrorPhaseIndex = validationResult.phaseIndex
                         }
                     },
-                    enabled = !isLoading && isFormValidForPhases(projectName, selectedApprover, selectedTeamMembers, phases),
+                    enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF007AFF),
+                        containerColor = if (isLoading) Color(0xFF8E8E93) else Color(0xFF007AFF),
                         disabledContainerColor = Color(0xFF8E8E93)
                     ),
                     shape = RoundedCornerShape(12.dp)
@@ -1777,4 +2040,94 @@ fun getPhaseFormValidationError(
         }
     }
     return ""
+}
+
+// Validation result data class
+data class ValidationResult(
+    val isValid: Boolean,
+    val fieldError: String? = null,
+    val phaseIndex: Int? = null
+)
+
+// Validate form and set field errors for auto-scroll
+fun validateFormAndSetErrors(
+    projectName: String,
+    description: String,
+    client: String,
+    location: String,
+    currency: String,
+    selectedApprover: User?,
+    selectedTeamMembers: List<User>,
+    phases: List<PhaseDraft>
+): ValidationResult {
+    // Check project name
+    if (projectName.isEmpty()) {
+        return ValidationResult(false, "projectName", null)
+    }
+    
+    // Check description
+    if (description.isEmpty()) {
+        return ValidationResult(false, "description", null)
+    }
+    
+    // Check client
+    if (client.isEmpty()) {
+        return ValidationResult(false, "client", null)
+    }
+    
+    // Check location
+    if (location.isEmpty()) {
+        return ValidationResult(false, "location", null)
+    }
+    
+    // Check currency
+    if (currency.isEmpty()) {
+        return ValidationResult(false, "currency", null)
+    }
+    
+    // Check approver
+    if (selectedApprover == null) {
+        return ValidationResult(false, "approver", null)
+    }
+    
+    // Check team members
+    if (selectedTeamMembers.isEmpty()) {
+        return ValidationResult(false, "teamMembers", null)
+    }
+    
+    // Check phases
+    if (phases.isEmpty()) {
+        return ValidationResult(false, "phases", null)
+    }
+    
+    // Validate each phase
+    phases.forEachIndexed { idx, phase ->
+        // Check phase name
+        if (phase.phaseName.isEmpty()) {
+            return ValidationResult(false, "phaseName_$idx", idx)
+        }
+        
+        // Check start date
+        if (phase.start == null) {
+            return ValidationResult(false, "startDate_$idx", idx)
+        }
+        
+        // Check end date
+        if (phase.end == null) {
+            return ValidationResult(false, "endDate_$idx", idx)
+        }
+        
+        // Check end date is after start date
+        if (phase.end!!.time < phase.start!!.time) {
+            return ValidationResult(false, "endDateBeforeStart_$idx", idx)
+        }
+        
+        // Check departments
+        if (phase.departments.isEmpty()) {
+            return ValidationResult(false, "departments_$idx", idx)
+        }
+    }
+    
+    // All validations passed
+    return ValidationResult(true)
 }

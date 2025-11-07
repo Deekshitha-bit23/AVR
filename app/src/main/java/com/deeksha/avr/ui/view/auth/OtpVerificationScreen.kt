@@ -2,11 +2,12 @@ package com.deeksha.avr.ui.view.auth
 
 import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
@@ -28,6 +29,7 @@ import com.google.firebase.auth.PhoneAuthCredential
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.deeksha.avr.ui.view.auth.LoginType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +40,7 @@ fun OtpVerificationScreen(
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
     var otpCode by remember { mutableStateOf("") }
+    var selectedLoginType by remember { mutableStateOf(LoginType.PHONE_LOGIN) }
     val authState by authViewModel.authState.collectAsState()
     val verificationId by authViewModel.verificationId.collectAsState()
     val otpSent by authViewModel.otpSent.collectAsState()
@@ -138,252 +141,256 @@ fun OtpVerificationScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF5F5F5))
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top App Bar
-        TopAppBar(
-            title = { Text("Verify OTP2") },
-            navigationIcon = {
-                IconButton(onClick = {
-                    authViewModel.clearPhoneAuthState()
-                    onNavigateBack()
-                }) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                }
-            }
+        Spacer(modifier = Modifier.height(60.dp))
+        
+        // Welcome Back Title
+        Text(
+            text = "Welcome Back",
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Black
         )
         
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Spacer(modifier = Modifier.height(32.dp))
+        
+        // Login Type Selection Tabs
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Spacer(modifier = Modifier.height(60.dp))
-            
-            Text(
-                text = "Enter OTP",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF4285F4)
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = "We've sent a verification code to\n$phoneNumber",
-                fontSize = 14.sp,
-                color = Color.Gray,
-                textAlign = TextAlign.Center
-            )
-            
-            Spacer(modifier = Modifier.height(40.dp))
-            
-            // OTP Input
-            OutlinedTextField(
-                value = otpCode,
-                onValueChange = { 
-                    if (it.length <= 6) {
-                        otpCode = it
-                        showError = false // Clear error when user types
-                        authViewModel.clearError()
-                    }
-                },
-                placeholder = { Text("Enter 6-digit OTP") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                isError = showError || authState.error != null,
-                enabled = !isVerifying && !authState.isLoading,
-                trailingIcon = {
-                    if (isOTPAutoFilled && detectedOTP != null) {
-                        Text(
-                            text = "✓",
-                            color = Color(0xFF4CAF50),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            )
-            
-            // Auto-fill indicator
-            if (isOTPAutoFilled && detectedOTP != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E8)),
-                    shape = RoundedCornerShape(8.dp)
+            // Admin Login Tab
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .background(
+                        color = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.Black else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { selectedLoginType = LoginType.ADMIN_LOGIN },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Admin Login",
+                        tint = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.White else Color.Black,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "✓ OTP auto-filled from SMS",
-                        color = Color(0xFF2E7D32),
+                        text = "Admin Login",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(12.dp)
+                        color = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.White else Color.Black
                     )
                 }
             }
             
-            // Detection status indicator
-            Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = when {
-                        PermissionUtils.hasSMSPermissions(context) -> Color(0xFFE8F5E8)
-                        else -> Color(0xFFFFF3E0)
-                    }
-                ),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = when {
-                        PermissionUtils.hasSMSPermissions(context) -> 
-                            "✅ SMS permissions granted - Auto-fill enabled"
-                        else -> 
-                            "⚠️ SMS permissions not granted - Using Google SMS Retriever or manual entry"
-                    },
-                    color = when {
-                        PermissionUtils.hasSMSPermissions(context) -> Color(0xFF2E7D32)
-                        else -> Color(0xFFE65100)
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(32.dp))
-            
-            // Verify Button
-            Button(
-                onClick = {
-                    if (otpCode.length == 6) {
-                        isVerifying = true
-                        showError = false
-                        android.util.Log.d("OTPScreen", "🔄 Verifying OTP: $otpCode")
-                        
-                        // Use the real Firebase OTP verification
-                        authViewModel.verifyOTP(otpCode)
-                    }
-                },
+            // Phone Login Tab
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                enabled = otpCode.length == 6 && !isVerifying && !authState.isLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF4285F4)
-                ),
-                shape = RoundedCornerShape(25.dp)
+                    .weight(1f)
+                    .height(50.dp)
+                    .background(
+                        color = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.Black else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { selectedLoginType = LoginType.PHONE_LOGIN },
+                contentAlignment = Alignment.Center
             ) {
-                if (isVerifying || authState.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = Color.White
-                    )
-                } else {
-                    Text(
-                        text = "Verify OTP1",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // Resend OTP Button
-            TextButton(
-                onClick = {
-                    if (resendCountdown == 0) {
-                        android.util.Log.d("OTPScreen", "🔄 Resending OTP to: $phoneNumber")
-                        authViewModel.resendOTP(phoneNumber, context as Activity)
-                    }
-                },
-                enabled = resendCountdown == 0 && !authState.isLoading
-            ) {
-                Text(
-                    text = if (resendCountdown > 0) 
-                        "Resend OTP in ${resendCountdown}s" 
-                    else 
-                        "Resend OTP",
-                    color = if (resendCountdown > 0) Color.Gray else Color(0xFF4285F4)
-                )
-            }
-            
-            // Error message
-            if (showError || authState.error != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
-                    shape = RoundedCornerShape(8.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
+                    Icon(
+                        Icons.Default.Phone,
+                        contentDescription = "Phone Login",
+                        tint = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.White else Color.Black,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = errorMessage.ifEmpty { authState.error ?: "An error occurred" },
-                        color = Color(0xFFD32F2F),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(16.dp)
+                        text = "Phone Login",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.White else Color.Black
                     )
                 }
             }
-            
-            Spacer(modifier = Modifier.height(32.dp))
-            
-            // Status indicator
-            if (verificationId != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E8)),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "✅ OTP Sent Successfully",
-                            color = Color(0xFF2E7D32),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = "Check your SMS for the verification code",
-                            color = Color(0xFF2E7D32),
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-            
-            Spacer(modifier = Modifier.weight(1f))
-            
-            // Footer with enhanced instructions
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        // Enter Code Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE0E0E0)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.padding(24.dp)
             ) {
                 Text(
-                    text = "Didn't receive the code? Check your network connection\nor try resending after ${resendCountdown}s",
-                    fontSize = 12.sp,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
+                    text = "Enter Code",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
+                
+                Text(
+                    text = "Code sent to",
+                    fontSize = 14.sp,
+                    color = Color(0xFF757575),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                
+                Text(
+                    text = phoneNumber,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier.padding(bottom = 24.dp)
+                )
+                
+                // Verification Code Label with Counter
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Verification Code",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    Text(
+                        text = "${otpCode.length}/6",
+                        fontSize = 12.sp,
+                        color = Color(0xFF757575)
+                    )
+                }
                 
                 Spacer(modifier = Modifier.height(8.dp))
                 
-                Text(
-                    text = when {
-                        PermissionUtils.hasSMSPermissions(context) -> 
-                            "💡 OTP will be auto-filled when SMS arrives"
-                        else -> 
-                            "💡 Copy OTP from SMS and paste it manually"
+                // OTP Input
+                OutlinedTextField(
+                    value = otpCode,
+                    onValueChange = { 
+                        if (it.length <= 6) {
+                            otpCode = it
+                            showError = false
+                            authViewModel.clearError()
+                        }
                     },
-                    fontSize = 11.sp,
-                    color = Color(0xFF666666),
-                    textAlign = TextAlign.Center
+                    leadingIcon = {
+                        Text(
+                            text = "#",
+                            fontSize = 16.sp,
+                            color = Color(0xFF757575)
+                        )
+                    },
+                    placeholder = { Text("Enter 6-digit code", color = Color(0xFF757575)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp),
+                    isError = showError || authState.error != null,
+                    enabled = !isVerifying && !authState.isLoading,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White,
+                        focusedBorderColor = Color(0xFFE0E0E0),
+                        unfocusedBorderColor = Color(0xFFE0E0E0)
+                    )
                 )
+            
+                // Error message
+                if (showError || authState.error != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorMessage.ifEmpty { authState.error ?: "An error occurred" },
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                
+                // Verify Button
+                Button(
+                    onClick = {
+                        if (otpCode.length == 6) {
+                            isVerifying = true
+                            showError = false
+                            android.util.Log.d("OTPScreen", "🔄 Verifying OTP: $otpCode")
+                            authViewModel.verifyOTP(otpCode)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    enabled = otpCode.length == 6 && !isVerifying && !authState.isLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF9E9E9E)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    if (isVerifying || authState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Verify",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Change Phone Number Link
+                TextButton(
+                    onClick = {
+                        authViewModel.clearPhoneAuthState()
+                        onNavigateBack()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Change Phone Number",
+                        fontSize = 14.sp,
+                        color = Color.Black
+                    )
+                }
             }
         }
+        
+        Spacer(modifier = Modifier.weight(1f))
     }
 } 

@@ -82,22 +82,61 @@ fun DepartmentDetailScreen(
         }
     }
     
+    // Get phase breakdowns from view model
+    val phaseBreakdowns by approverProjectViewModel.phaseBreakdowns.collectAsState()
+    
     // Calculate budget summary for this specific department
+    // First try to get budget from phases (sum across all phases)
+    // If no phases, fall back to project departmentBudgets
+    val departmentBudget = remember(departmentName, phaseBreakdowns, currentProject) {
+        var totalBudget = 0.0
+        
+        // Calculate total budget from all phases for this department
+        // Use case-insensitive matching to handle any name variations
+        phaseBreakdowns.forEach { phaseBreakdown ->
+            phaseBreakdown.departments.forEach { dept ->
+                if (dept.department.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                    totalBudget += dept.budgetAllocated
+                    Log.d("DepartmentDetailScreen", "📊 Found budget in phase: ${phaseBreakdown.phaseTitle} - ${dept.department}: ₹${dept.budgetAllocated}")
+                }
+            }
+        }
+        
+        // If no budget found in phases, try project departmentBudgets (also case-insensitive)
+        if (totalBudget == 0.0 && currentProject?.departmentBudgets != null) {
+            currentProject.departmentBudgets.forEach { (deptName, budget) ->
+                if (deptName.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                    totalBudget += budget
+                    Log.d("DepartmentDetailScreen", "📊 Found budget in project departmentBudgets: $deptName: ₹$budget")
+                }
+            }
+        }
+        
+        totalBudget
+    }
+    
     // Only count APPROVED expenses for total spent
-    val departmentBudget = currentProject?.departmentBudgets?.get(departmentName) ?: 0.0
     val totalSpent = departmentExpenses
         .filter { it.status == ExpenseStatus.APPROVED }
         .sumOf { it.amount }
     val remaining = departmentBudget - totalSpent
-    val budgetUtilization = if (departmentBudget > 0) (totalSpent / departmentBudget * 100).toInt() else 0
+    
+    // Calculate budget utilization with proper precision (use Double, not Int)
+    // This ensures accurate percentage even for small amounts like ₹1
+    val budgetUtilization = if (departmentBudget > 0) {
+        (totalSpent / departmentBudget) * 100.0
+    } else {
+        0.0
+    }
     
     // Debug logging
-    LaunchedEffect(departmentName, currentProject) {
+    LaunchedEffect(departmentName, currentProject, phaseBreakdowns) {
         Log.d("DepartmentDetailScreen", "🏢 Department: $departmentName")
         Log.d("DepartmentDetailScreen", "💰 Department Budget: ₹$departmentBudget")
         Log.d("DepartmentDetailScreen", "💸 Total Spent: ₹$totalSpent")
-        Log.d("DepartmentDetailScreen", "📊 Budget Utilization: $budgetUtilization%")
+        Log.d("DepartmentDetailScreen", "📊 Budget Utilization: ${String.format("%.2f", budgetUtilization)}%")
         Log.d("DepartmentDetailScreen", "📋 Available Department Budgets: ${currentProject?.departmentBudgets}")
+        Log.d("DepartmentDetailScreen", "📋 Phase Breakdowns: ${phaseBreakdowns.size} phases")
     }
     
     // Filter state
@@ -637,7 +676,7 @@ fun DepartmentDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 LinearProgressIndicator(
-                                    progress = minOf(budgetUtilization / 100f, 1f),
+                                    progress = minOf((budgetUtilization / 100.0).toFloat(), 1f),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(8.dp),
@@ -646,7 +685,13 @@ fun DepartmentDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    text = "$budgetUtilization%",
+                                    text = if (budgetUtilization >= 0.01 || budgetUtilization == 0.0) {
+                                        // Show at least 1 decimal place for small amounts, or 0 if exactly 0
+                                        if (budgetUtilization == 0.0) "0%" else String.format("%.1f%%", budgetUtilization)
+                                    } else {
+                                        // For very small amounts (< 0.01%), show with more precision
+                                        String.format("%.2f%%", budgetUtilization)
+                                    },
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color.Black

@@ -909,6 +909,115 @@ class ChatRepository @Inject constructor(
                 Log.d("ChatRepository", "💬 Is Expense Chat: ${chatId.startsWith("expense_approval_")}")
                 Log.d("ChatRepository", "💬 ========== ========== ==========")
                 
+                // Special handling: Notify approvers when user sends message in pending expense chat
+                if (chatId.startsWith("expense_approval_")) {
+                    try {
+                        Log.d("ChatRepository", "🔔 ========== CHECKING PENDING EXPENSE CHAT NOTIFICATION ==========")
+                        
+                        // Get expense details
+                        val expense = getExpenseFromChatId(projectId, chatId)
+                        if (expense != null) {
+                            Log.d("ChatRepository", "🔔 Expense found: ${expense.id}, Status: ${expense.status}")
+                            
+                            // Check if expense is PENDING and sender is a USER (not approver)
+                            val isPending = expense.status == com.deeksha.avr.model.ExpenseStatus.PENDING
+                            val isUserSender = senderRole.uppercase() != "APPROVER" && 
+                                              senderRole.uppercase() != "PRODUCTION_HEAD" &&
+                                              senderRole.uppercase() != "PRODUCTION HEAD"
+                            
+                            Log.d("ChatRepository", "🔔 Expense is PENDING: $isPending")
+                            Log.d("ChatRepository", "🔔 Sender is USER: $isUserSender (senderRole: $senderRole)")
+                            
+                            if (isPending && isUserSender) {
+                                Log.d("ChatRepository", "🔔 ✅ Conditions met: Notifying approvers for pending expense chat")
+                                
+                                // Get specific approvers for this expense chat
+                                // Smart detection: Returns only approvers who have participated in the chat,
+                                // or all project approvers if none have participated yet (first message)
+                                val approvers = getApproversForExpenseChat(projectId, chatId)
+                                Log.d("ChatRepository", "🔔 Found ${approvers.size} specific approver(s) to notify")
+                                Log.d("ChatRepository", "🔔 Approvers: $approvers")
+                                
+                                // Get project name
+                                val projectDoc = projectRepository.getProjectDocument(projectId)
+                                val projectName = if (projectDoc != null && projectDoc.exists()) {
+                                    projectDoc.get("name") as? String ?: "Unknown Project"
+                                } else {
+                                    "Unknown Project"
+                                }
+                                
+                                // Send notification only to specific approver(s) who have participated,
+                                // or all project approvers if this is the first message
+                                for (approverId in approvers) {
+                                    try {
+                                        // Skip if approver is the sender
+                                        if (approverId == senderId) {
+                                            Log.d("ChatRepository", "🔔 Skipping approver (is sender): $approverId")
+                                            continue
+                                        }
+                                        
+                                        // Get normalized approver ID
+                                        val normalizedApproverId = getChatUserId(approverId)
+                                        
+                                        // Check if this approver already received a notification (is in otherMembers)
+                                        val alreadyNotified = otherMembers.any { getChatUserId(it) == normalizedApproverId }
+                                        if (alreadyNotified) {
+                                            Log.d("ChatRepository", "🔔 Approver already notified in chat members: $normalizedApproverId")
+                                            // Still send the specific notification for pending expense
+                                            // This ensures approvers get a clear notification about pending expenses
+                                        }
+                                        
+                                        Log.d("ChatRepository", "🔔 Notifying approver: $approverId -> $normalizedApproverId")
+                                        
+                                        // Get approver's role
+                                        val approverDoc = usersCollection.document(normalizedApproverId).get().await()
+                                        val approverRole = approverDoc.get("role") as? String ?: "APPROVER"
+                                        
+                                        // Create specific notification for approver
+                                        val approverNotification = Notification(
+                                            recipientId = normalizedApproverId,
+                                            recipientRole = approverRole,
+                                            title = "New message about pending expense from $senderName",
+                                            message = "Message: $message\n\nExpense: ${expense.category} - ₹${String.format("%.2f", expense.amount)}",
+                                            type = NotificationType.CHAT_MESSAGE,
+                                            projectId = projectId,
+                                            projectName = projectName,
+                                            relatedId = expense.id, // Use expense ID as relatedId
+                                            isRead = false,
+                                            actionRequired = true, // Action required for pending expense
+                                            navigationTarget = "expense_chat/${projectId}/${expense.id}",
+                                            createdAt = Timestamp.now()
+                                        )
+                                        
+                                        val notificationResult = notificationRepository.createNotification(approverNotification)
+                                        
+                                        if (notificationResult.isSuccess) {
+                                            Log.d("ChatRepository", "🔔 ✅ Successfully notified approver: $normalizedApproverId")
+                                        } else {
+                                            Log.e("ChatRepository", "🔔 ❌ Failed to notify approver: $normalizedApproverId - ${notificationResult.exceptionOrNull()?.message}")
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e("ChatRepository", "🔔 ❌ Error notifying approver $approverId: ${e.message}")
+                                        e.printStackTrace()
+                                    }
+                                }
+                                
+                                Log.d("ChatRepository", "🔔 ========== APPROVER NOTIFICATIONS COMPLETE ==========")
+                            } else {
+                                Log.d("ChatRepository", "🔔 ⚠️ Conditions not met - Expense not pending or sender is not a user")
+                                Log.d("ChatRepository", "🔔   - isPending: $isPending")
+                                Log.d("ChatRepository", "🔔   - isUserSender: $isUserSender")
+                            }
+                        } else {
+                            Log.w("ChatRepository", "🔔 ⚠️ Expense not found for chat: $chatId")
+                        }
+                    } catch (e: Exception) {
+                        Log.e("ChatRepository", "🔔 ❌ Error checking pending expense chat notification: ${e.message}")
+                        e.printStackTrace()
+                        // Don't fail the entire message send if this fails
+                    }
+                }
+                
                 // Send FCM push notifications if context is available
                 if (context != null) {
                     try {

@@ -39,7 +39,7 @@ fun LoginScreen(
     onNavigateToSignUp: () -> Unit = {},
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
-    var selectedLoginType by remember { mutableStateOf(LoginType.ADMIN_LOGIN) }
+    var selectedLoginType by remember { mutableStateOf(LoginType.PHONE_LOGIN) }
     var phoneNumber by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -284,7 +284,7 @@ fun LoginScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+            colors = CardDefaults.cardColors(containerColor = if (selectedLoginType == LoginType.PHONE_LOGIN) Color(0xFFE0E0E0) else Color(0xFFF5F5F5)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -465,44 +465,99 @@ fun LoginScreen(
                 } else {
                     // Phone Login Section
                     Text(
-                        text = "Enter Phone Number",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF4285F4),
-                        modifier = Modifier.padding(bottom = 20.dp)
+                        text = "Phone Verification",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                     
-                    // Phone Number Input
+                    Text(
+                        text = "We'll send a verification code to your phone",
+                        fontSize = 14.sp,
+                        color = Color(0xFF757575),
+                        modifier = Modifier.padding(bottom = 24.dp)
+                    )
+                    
+                    // Phone Number Label
+                    Text(
+                        text = "Phone Number",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    
+                    // Phone Number Input with Counter
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "+91",
-                            fontSize = 16.sp,
-                            color = Color.Gray,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
-                        
-                        OutlinedTextField(
-                            value = phoneNumber,
-                            onValueChange = { 
-                                if (it.length <= 10) {
-                                    phoneNumber = it
-                                    authViewModel.clearError()
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Country Code Selector
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFFE0E0E0), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 16.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "🇮🇳",
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        text = "+91",
+                                        fontSize = 16.sp,
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 }
-                            },
-                            placeholder = { Text("Phone Number") },
-                            modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
-                            enabled = !authState.isLoading,
-                            isError = authState.error != null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White
+                            }
+                            
+                            // Phone Number Input
+                            OutlinedTextField(
+                                value = phoneNumber,
+                                onValueChange = { 
+                                    if (it.length <= 10) {
+                                        phoneNumber = it
+                                        authViewModel.clearError()
+                                    }
+                                },
+                                placeholder = { Text("10-digit number", color = Color(0xFF757575)) },
+                                modifier = Modifier.weight(1f),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                singleLine = true,
+                                shape = RoundedCornerShape(8.dp),
+                                enabled = !authState.isLoading,
+                                isError = authState.error != null,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White,
+                                    focusedBorderColor = Color(0xFFE0E0E0),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                )
                             )
+                        }
+                    }
+                    
+                    // Character Counter
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "${phoneNumber.length}/10",
+                            fontSize = 12.sp,
+                            color = Color(0xFF757575),
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                     
@@ -516,9 +571,9 @@ fun LoginScreen(
                         )
                     }
                     
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     
-                    // Send OTP Button
+                    // Send Code Button
                     Button(
                         onClick = {
                             if (phoneNumber.length == 10) {
@@ -531,9 +586,9 @@ fun LoginScreen(
                             .height(50.dp),
                         enabled = phoneNumber.length == 10 && !authState.isLoading,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (phoneNumber.length == 10 && !authState.isLoading) Color(0xFF4285F4) else Color.Gray
+                            containerColor = Color(0xFF9E9E9E)
                         ),
-                        shape = RoundedCornerShape(25.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         if (authState.isLoading) {
                             CircularProgressIndicator(
@@ -541,51 +596,25 @@ fun LoginScreen(
                                 color = Color.White
                             )
                         } else {
-                            Text(
-                                text = "Send OTP",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    // Footer Note
-                    Text(
-                        text = "By continuing, you agree to receive SMS messages\nfrom our service for verification purposes",
-                        fontSize = 12.sp,
-                        color = Color.Gray,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    // Development Skip Button (for testing purposes only)
-                    TextButton(
-                        onClick = {
-                            android.util.Log.d("LoginScreen", "🔄 Development skip button clicked")
-                            android.util.Log.d("LoginScreen", "📱 Phone number: $phoneNumber")
-                            
-                            if (phoneNumber.isNotEmpty()) {
-                                authViewModel.skipOTPForDevelopment(phoneNumber) { role ->
-                                    android.util.Log.d("LoginScreen", "🎯 Navigating to role: $role")
-                                    onNavigateToRole(role)
-                                }
-                            } else {
-                                android.util.Log.w("LoginScreen", "⚠️ No phone number entered")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowForward,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Send Code",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White
+                                )
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !authState.isLoading && phoneNumber.isNotEmpty()
-                    ) {
-                        Text(
-                            text = if (phoneNumber.isEmpty()) "Enter phone number first" else "Development Login (Skip OTP)",
-                            fontSize = 12.sp,
-                            color = if (phoneNumber.isEmpty()) Color.Gray else Color(0xFF4285F4),
-                            textAlign = TextAlign.Center
-                        )
+                        }
                     }
                 }
             }

@@ -571,22 +571,48 @@ fun AppNavHost(
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
-            val projectViewModel: ProjectViewModel = hiltViewModel()
             val authViewModel: AuthViewModel = hiltViewModel()
             val authState by authViewModel.authState.collectAsState()
             
-            // Ensure projects are loaded
-            LaunchedEffect(Unit) {
-                projectViewModel.loadProjects()
+            // Load project directly using ProjectRepository (works for all user roles)
+            var selectedProject by remember { mutableStateOf<Project?>(null) }
+            var isLoadingProject by remember { mutableStateOf(true) }
+            var projectError by remember { mutableStateOf<String?>(null) }
+            
+            LaunchedEffect(projectId) {
+                if (projectId.isNotEmpty()) {
+                    isLoadingProject = true
+                    projectError = null
+                    try {
+                        val firestore = FirebaseFirestore.getInstance()
+                        val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
+                        val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
+                        val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
+                        
+                        Log.d("AddExpenseNav", "🔄 Loading project directly: $projectId")
+                        val project = projectRepo.getProjectById(projectId)
+                        
+                        if (project != null) {
+                            selectedProject = project
+                            Log.d("AddExpenseNav", "✅ Project loaded successfully: ${project.name}")
+                        } else {
+                            projectError = "Project not found"
+                            Log.e("AddExpenseNav", "❌ Project not found: $projectId")
+                        }
+                    } catch (e: Exception) {
+                        projectError = "Failed to load project: ${e.message}"
+                        Log.e("AddExpenseNav", "❌ Error loading project: ${e.message}", e)
+                    } finally {
+                        isLoadingProject = false
+                    }
+                } else {
+                    projectError = "Project ID is empty"
+                    isLoadingProject = false
+                }
             }
             
-            // Get the project from the viewmodel
-            val projects by projectViewModel.projects.collectAsState()
-            val isLoading by projectViewModel.isLoading.collectAsState()
-            val selectedProject = projects.find { it.id == projectId }
-            
             when {
-                isLoading -> {
+                isLoadingProject -> {
                     // Show loading screen
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -604,58 +630,58 @@ fun AppNavHost(
                         }
                     }
                 }
-
-
-                selectedProject != null -> {
-                    val currentUser = FirebaseAuth.getInstance().currentUser
-
-                    if (currentUser != null && currentUser.phoneNumber != null) {
-                        val phoneNumber = currentUser.phoneNumber!!.removePrefix("+91")
-                        val firestore = FirebaseFirestore.getInstance()
-
-                        // Compose states to store user data
-                        var userName by remember { mutableStateOf<String?>(null) }
-                        var userPhone by remember { mutableStateOf<String?>(null) }
-
-                        // One-time effect to fetch user data
-                        LaunchedEffect(phoneNumber) {
-                            firestore.collection("users")
-                                .document(phoneNumber)
-                                .get()
-                                .addOnSuccessListener { documentSnapshot ->
-                                    if (documentSnapshot.exists()) {
-                                        userName = documentSnapshot.getString("name") ?: ""
-                                        userPhone = documentSnapshot.getString("phoneNumber") ?: ""
-                                        Log.d("Firestore", "✅ Name: $userName, Phone: $userPhone")
-                                    } else {
-                                        Log.d("Firestore", "❌ No user found with phone number: $phoneNumber")
-                                    }
-                                }
-                                .addOnFailureListener { exception ->
-                                    Log.e("Firestore", "Error fetching user document", exception)
-                                }
-                        }
-
-                        // Only show AddExpenseScreen when userName is loaded
-                        if (userName != null && userPhone != null) {
-                            AddExpenseScreen(
-                                project = selectedProject,
-                                userId = userPhone!!,   // Phone number as userId
-                                userName = userName!!,
-                                onNavigateBack = { navController.popBackStack() },
-                                onExpenseAdded = { navController.popBackStack() },
-                                onNavigateToExpenseChat = { projectId ->
-                                    navController.navigate(Screen.ExpenseChat.createRoute(projectId))
-                                }
-                            )
-                        }
+                selectedProject != null && authState.user != null -> {
+                    // Use user data from AuthViewModel (works for all user roles)
+                    val currentUser = authState.user
+                    val userName = currentUser?.name ?: ""
+                    val userPhone = currentUser?.phone ?: ""
+                    
+                    if (userName.isNotEmpty() && userPhone.isNotEmpty()) {
+                        AddExpenseScreen(
+                            project = selectedProject!!,
+                            userId = userPhone,   // Phone number as userId
+                            userName = userName,
+                            onNavigateBack = { navController.popBackStack() },
+                            onExpenseAdded = { navController.popBackStack() },
+                            onNavigateToExpenseChat = { projectId ->
+                                navController.navigate(Screen.ExpenseChat.createRoute(projectId))
+                            }
+                        )
                     } else {
-                        Log.e("Auth", "Current user is null or phone number is not available")
+                        // User data not available
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "❌ User Data Not Available",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Red
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Unable to load user information. Please try again.",
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = { navController.popBackStack() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF4285F4)
+                                )
+                            ) {
+                                Text("Go Back")
+                            }
+                        }
                     }
-
                 }
                 else -> {
-                    // Project not found - show error and back button
+                    // Project not found or error - show error and back button
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -664,14 +690,14 @@ fun AppNavHost(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "❌ Project Not Found",
+                            text = if (projectError != null) "❌ Error Loading Project" else "❌ Project Not Found",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Red
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "The selected project could not be loaded.",
+                            text = projectError ?: "The selected project could not be loaded.",
                             color = Color.Gray,
                             textAlign = TextAlign.Center
                         )

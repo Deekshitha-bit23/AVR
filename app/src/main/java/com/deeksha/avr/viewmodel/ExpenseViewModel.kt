@@ -86,6 +86,10 @@ class ExpenseViewModel @Inject constructor(
     private val _budgetWarning = MutableStateFlow<String?>(null)
     val budgetWarning: StateFlow<String?> = _budgetWarning.asStateFlow()
 
+    // Field error tracking for auto-scroll
+    private val _fieldError = MutableStateFlow<String?>(null)
+    val fieldError: StateFlow<String?> = _fieldError.asStateFlow()
+
     // Get categories dynamically from selected project only
     val categories: List<String>
         get() {
@@ -254,20 +258,23 @@ class ExpenseViewModel @Inject constructor(
         viewModelScope.launch {
             _isSubmitting.value = true
             _error.value = null
+            _fieldError.value = null // Clear previous field error to ensure fresh validation
             _budgetWarning.value = null
             
             try {
                 val formData = _formData.value
                 
-                // Basic validation
+                // Basic validation - track which field is missing for auto-scroll
                 if (formData.date.isEmpty()) {
                     _error.value = "Please select a date"
+                    _fieldError.value = "date"
                     _isSubmitting.value = false
                     return@launch
                 }
                 
                 if (formData.amount.isEmpty() || formData.amount.toDoubleOrNull() == null) {
                     _error.value = "Please enter a valid amount"
+                    _fieldError.value = "amount"
                     _isSubmitting.value = false
                     return@launch
                 }
@@ -275,6 +282,7 @@ class ExpenseViewModel @Inject constructor(
                 // Validate phase selection
                 if (formData.phaseId.isEmpty()) {
                     _error.value = "Please select a phase"
+                    _fieldError.value = "phase"
                     _isSubmitting.value = false
                     return@launch
                 }
@@ -360,6 +368,7 @@ class ExpenseViewModel @Inject constructor(
                 
                 if (formData.department.isEmpty()) {
                     _error.value = "Please select a department"
+                    _fieldError.value = "department"
                     _isSubmitting.value = false
                     return@launch
                 }
@@ -370,6 +379,7 @@ class ExpenseViewModel @Inject constructor(
                     } else {
                         _error.value = "Please select a category"
                     }
+                    _fieldError.value = "category"
                     _isSubmitting.value = false
                     return@launch
                 }
@@ -438,6 +448,7 @@ class ExpenseViewModel @Inject constructor(
                     // Clear form and error
                     _formData.value = ExpenseFormData()
                     _error.value = null
+                    _fieldError.value = null
                     _budgetWarning.value = null
                     _budgetValidationResult.value = null
                     _successMessage.value = "Expense submitted successfully! ✅"
@@ -465,11 +476,13 @@ class ExpenseViewModel @Inject constructor(
     
     fun clearExpenseError() {
         _error.value = null
+        _fieldError.value = null
     }
 
     fun resetForm() {
         _formData.value = ExpenseFormData()
         _error.value = null
+        _fieldError.value = null
         _successMessage.value = null
         _budgetWarning.value = null
         _budgetValidationResult.value = null
@@ -1253,6 +1266,18 @@ class ExpenseViewModel @Inject constructor(
             } finally {
                 _isLoading.value = false
             }
+        }
+    }
+    
+    /**
+     * Check if a phase has an approved override request
+     */
+    suspend fun hasApprovedPhaseRequest(projectId: String, phaseId: String): Boolean {
+        return try {
+            projectRepository.hasApprovedPhaseRequest(projectId, phaseId)
+        } catch (e: Exception) {
+            Log.e("ExpenseViewModel", "Error checking approved phase request: ${e.message}", e)
+            false
         }
     }
 } 

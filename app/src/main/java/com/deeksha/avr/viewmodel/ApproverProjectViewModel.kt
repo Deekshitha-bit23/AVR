@@ -755,4 +755,16 @@ class ApproverProjectViewModel @Inject constructor(
             }
         }
     }
+    
+    /**
+     * Check if a phase has an approved override request
+     */
+    suspend fun hasApprovedPhaseRequest(projectId: String, phaseId: String): Boolean {
+        return try {
+            projectRepository.hasApprovedPhaseRequest(projectId, phaseId)
+        } catch (e: Exception) {
+            Log.e("ApproverProjectVM", "Error checking approved phase request: ${e.message}", e)
+            false
+        }
+    }
 } 

@@ -82,10 +82,13 @@ fun NewProjectSelectionScreen(
             android.util.Log.d("ProjectSelectionScreen", "✅ User authenticated, loading data for: $effectiveUserId")
             android.util.Log.d("ProjectSelectionScreen", "✅ User: ${currentUser.name}, Role: ${currentUser.role}")
             
+            // Add a small delay to ensure state is synchronized
+            delay(300)
+            
             // Load notifications
             notificationViewModel.forceLoadNotifications(effectiveUserId)
             
-            // Load projects
+            // Load projects with retry mechanism
             projectViewModel.loadProjects(effectiveUserId)
         } else {
             android.util.Log.d("ProjectSelectionScreen", "⚠️ User not authenticated or missing data - isAuthenticated: ${authState.isAuthenticated}, user: ${currentUser?.name}")
@@ -233,25 +236,37 @@ fun NewProjectSelectionScreen(
         hasAttemptedAuthRefresh = false
     }
     
-    LaunchedEffect(Unit) {
-        println("🎬 ProjectSelectionScreen: Loading projects...")
-        println("🎬 ProjectSelectionScreen: Current user ID: $effectiveUserId")
-        println("🎬 ProjectSelectionScreen: Current user: ${currentUser?.name ?: "null"}")
-        
-        // Load projects for the current user
-        if (effectiveUserId.isNotEmpty()) {
+    // Retry mechanism for loading projects
+    var retryCount by remember { mutableStateOf(0) }
+    val maxRetries = 3
+    
+    LaunchedEffect(currentUser, authState.isAuthenticated, retryCount) {
+        if (authState.isAuthenticated && currentUser != null && effectiveUserId.isNotEmpty()) {
+            android.util.Log.d("ProjectSelectionScreen", "🎬 Loading projects...")
+            android.util.Log.d("ProjectSelectionScreen", "🎬 Current user ID: $effectiveUserId")
+            android.util.Log.d("ProjectSelectionScreen", "🎬 Current user: ${currentUser.name}")
+            android.util.Log.d("ProjectSelectionScreen", "🎬 Retry count: $retryCount")
+            
+            // Add a small delay to ensure everything is ready
+            delay(500)
+            
+            // Load projects for the current user
             projectViewModel.loadProjects(effectiveUserId)
-        } else {
-            println("⚠️ No valid user ID available for loading projects")
-            projectViewModel.loadProjects() // Fallback to load all projects
-        }
-        
-        // Force load notifications immediately if we have a valid user ID
-        if (effectiveUserId.isNotEmpty()) {
-            println("🔄 Force loading notifications for user: $effectiveUserId")
+            
+            // Force load notifications immediately if we have a valid user ID
             notificationViewModel.forceLoadNotifications(effectiveUserId)
-        } else {
-            println("⚠️ No valid user ID available for loading notifications")
+        }
+    }
+    
+    // Auto-retry if projects are empty after a delay
+    LaunchedEffect(projects.isEmpty(), isLoading, authState.isAuthenticated) {
+        if (authState.isAuthenticated && currentUser != null && effectiveUserId.isNotEmpty() && 
+            !isLoading && projects.isEmpty() && retryCount < maxRetries) {
+            delay(2000) // Wait 2 seconds before retrying
+            if (projects.isEmpty() && !isLoading) {
+                android.util.Log.d("ProjectSelectionScreen", "🔄 Projects still empty, retrying... (${retryCount + 1}/$maxRetries)")
+                retryCount++
+            }
         }
     }
     
