@@ -440,35 +440,86 @@ fun ApproverProjectDashboardScreen(
                                     val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
                                     com.deeksha.avr.repository.ExpenseRepository(firestore, projectRepo)
                                 }
-                                ongoing.forEachIndexed { idx, pb ->
-                                    PhaseBudgetsSection(
-                                        title = pb.phaseTitle.ifEmpty { "Phase ${idx + 1}" },
-                                        departments = pb.departments,
-                                        onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
-                                        onAddDepartment = { deptName, amount ->
-                                            // Delegate to ViewModel to update Firestore
-                                            approverProjectViewModel.addDepartmentToPhase(
-                                                projectId = projectId,
-                                                phaseId = pb.phaseId,
-                                                departmentName = deptName,
-                                                budget = amount
+                                
+                                if (ongoing.isNotEmpty()) {
+                                    ongoing.forEachIndexed { idx, pb ->
+                                        PhaseBudgetsSection(
+                                            title = pb.phaseTitle.ifEmpty { "Phase ${idx + 1}" },
+                                            departments = pb.departments,
+                                            onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
+                                            onAddDepartment = { deptName, amount ->
+                                                // Delegate to ViewModel to update Firestore
+                                                approverProjectViewModel.addDepartmentToPhase(
+                                                    projectId = projectId,
+                                                    phaseId = pb.phaseId,
+                                                    departmentName = deptName,
+                                                    budget = amount
+                                                )
+                                            },
+                                            startDate = pb.startDate,
+                                            endDate = pb.endDate,
+                                            isOngoing = true,
+                                            phaseId = pb.phaseId,
+                                            isActive = pb.isActive,
+                                            onToggleActive = { active ->
+                                                approverProjectViewModel.updatePhaseEnabled(projectId, pb.phaseId, active)
+                                            },
+                                            userRole = authState.user?.role,
+                                            projectId = projectId,
+                                            expenseRepository = expenseRepository,
+                                            approverProjectViewModel = approverProjectViewModel
+                                        )
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                    }
+                                } else if (allPhases.isNotEmpty()) {
+                                    // Show message when all phases are disabled
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(32.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "NO ACTIVE PROJECTS TO SHOW",
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                color = Color(0xFF8E8E93),
+                                                textAlign = TextAlign.Center
                                             )
-                                        },
-                                        startDate = pb.startDate,
-                                        endDate = pb.endDate,
-                                        isOngoing = true,
-                                        phaseId = pb.phaseId,
-                                        isActive = pb.isActive,
-                                        onToggleActive = { active ->
-                                            approverProjectViewModel.updatePhaseEnabled(projectId, pb.phaseId, active)
-                                        },
-                                        userRole = authState.user?.role,
-                                        projectId = projectId,
-                                        expenseRepository = expenseRepository,
-                                        approverProjectViewModel = approverProjectViewModel
-                                    )
+                                        }
+                                    }
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
+                            } else if (allPhases.isNotEmpty()) {
+                                // Show message when all phases are disabled
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(32.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "NO ACTIVE PROJECTS TO SHOW",
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = Color(0xFF8E8E93),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
                             }
                             
                             // View All Phases button - ALWAYS visible if there are any phases (enabled or disabled)
@@ -3176,6 +3227,36 @@ private fun AddPhaseBottomSheet(
                                     )
                                 }
                             }
+                        }
+                    }
+                    
+                    // Total Budget Display
+                    val totalBudget = departments.sumOf { it.second }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+                        shape = RoundedCornerShape(8.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Total Phase Budget",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                            Text(
+                                text = FormatUtils.formatCurrencyWithoutDecimals(totalBudget),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1976D2)
+                            )
                         }
                     }
                 }

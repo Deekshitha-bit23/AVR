@@ -41,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.DepartmentBudget
 import com.deeksha.avr.model.User
 import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.utils.FormatUtils
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -847,6 +848,36 @@ fun NewProjectScreen(
                                         }
                                     }
                                 )
+                            }
+                            
+                            // Total Budget Display
+                            val totalBudget = phaseDraft.departments.sumOf { it.allocatedBudget }
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+                                shape = RoundedCornerShape(8.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Total Phase Budget",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                    Text(
+                                        text = FormatUtils.formatCurrencyWithoutDecimals(totalBudget),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1976D2)
+                                    )
+                                }
                             }
                         }
                     }
