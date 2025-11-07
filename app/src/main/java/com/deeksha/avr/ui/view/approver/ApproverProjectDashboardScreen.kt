@@ -93,7 +93,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.ui.platform.LocalContext
 import java.util.Date
 import androidx.compose.foundation.rememberScrollState
-
+import com.deeksha.avr.model.ExpenseStatus
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1642,13 +1642,16 @@ private fun DepartmentBudgetsSection(
     
     Spacer(modifier = Modifier.height(16.dp))
     
-    // Department Budget Cards - Show all departments with allocated budgets
-    val departmentsWithBudgets = departmentBreakdown.filter { it.budgetAllocated > 0 }
+    // Filter out "Others" from regular departments - "Others" should only appear in PhaseBudgetsSection
+    val departmentsWithBudgets = departmentBreakdown.filter { 
+        it.budgetAllocated > 0 && it.department != "Others" 
+    }
     
     if (departmentsWithBudgets.isNotEmpty()) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Show regular departments only
             items(departmentsWithBudgets) { department ->
                 DepartmentBudgetCard(
                     department = department,
@@ -2255,9 +2258,59 @@ private fun PhaseBudgetsSection(
             }
         }
         
-        if (departments.isNotEmpty()) {
+        // Get phase data to find anonymous departments for this specific phase
+        val allPhases = if (approverProjectViewModel != null) {
+            approverProjectViewModel.allPhases.collectAsState().value
+        } else {
+            emptyList()
+        }
+        
+        // Get the current phase to find its anonymous departments
+        val currentPhase = allPhases.firstOrNull { it.id == phaseId }
+        val phaseAnonymousDepartments = remember(currentPhase) {
+            currentPhase?.isanonymous?.filter { it.value == true }?.keys?.toList() ?: emptyList()
+        }
+        
+        // Get expenses for this phase to calculate "Others" spent
+        val phaseExpenses = if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+            approverProjectViewModel.projectExpenses.collectAsState().value
+        } else {
+            emptyList()
+        }
+        
+        // Calculate expenses from anonymous departments for this phase only
+        // Include all expenses: Pending, Approved, and Rejected
+        val othersExpenses = remember(phaseExpenses, phaseAnonymousDepartments, phaseId) {
+            phaseExpenses.filter { expense ->
+                expense.phaseId == phaseId &&
+                phaseAnonymousDepartments.any { anonymousDept ->
+                    expense.department.trim().equals(anonymousDept.trim(), ignoreCase = true)
+                }
+            }
+        }
+        // Calculate total spent from all expenses (Pending, Approved, Rejected)
+        val othersSpent = othersExpenses.sumOf { it.amount }
+        
+        // Create "Others" department breakdown for this phase
+        // Show "Others" card only if there are deleted departments (regardless of expenses)
+        val othersDepartment = remember(othersSpent, phaseAnonymousDepartments) {
+            if (phaseAnonymousDepartments.isNotEmpty()) {
+                DepartmentBudgetBreakdown(
+                    department = "Others",
+                    budgetAllocated = 0.0,
+                    spent = othersSpent,
+                    remaining = 0.0,
+                    percentage = 0.0
+                )
+            } else null
+        }
+        
+        // Filter out "Others" from regular departments to avoid duplicates
+        val regularDepartments = departments.filter { it.department != "Others" }
+        
+        if (regularDepartments.isNotEmpty() || othersDepartment != null) {
             // Deduplicate departments by department name to avoid showing duplicates
-            val uniqueDepartments = departments
+            val uniqueDepartments = regularDepartments
                 .groupBy { it.department }
                 .map { (_, deptList) ->
                     // If there are duplicates, merge them by summing budgets and expenses
@@ -2280,11 +2333,25 @@ private fun PhaseBudgetsSection(
             
             // Always show departments horizontally (side-by-side)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Show regular departments first
                 items(uniqueDepartments) { department ->
                     DepartmentBudgetCard(
                         department = department,
                         onClick = { onNavigateToDepartmentDetail(department.department) }
                     )
+                }
+                
+                // Show "Others" card at the end if there are deleted departments
+                if (othersDepartment != null) {
+                    item {
+                        DepartmentBudgetCard(
+                            department = othersDepartment,
+                            onClick = { 
+                                // Navigate to "Others" with phaseId to show only this phase's deleted departments
+                                onNavigateToDepartmentDetail("Others_${phaseId}")
+                            }
+                        )
+                    }
                 }
             }
         } else {

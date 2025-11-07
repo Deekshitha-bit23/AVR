@@ -12,6 +12,7 @@ data class Phase(
 	@PropertyName("departments") val departments: Map<String, Double> = emptyMap(),
 	@PropertyName("categories") val categories: List<String> = emptyList(),
 	@PropertyName("isEnabled") val isEnabled: Boolean = true,
+	@PropertyName("isanonymous") val isanonymous: Map<String, Boolean> = emptyMap(), // Track deleted departments: departmentName -> true
 	@PropertyName("createdAt") val createdAt: Timestamp = Timestamp.now(),
 	@PropertyName("updatedAt") val updatedAt: Timestamp = Timestamp.now()
 )

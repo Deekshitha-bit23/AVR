@@ -1058,6 +1058,7 @@ class ProjectRepository @Inject constructor(
                         departments = (doc.get("departments") as? Map<String, Any>)?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 } ?: emptyMap(),
                         categories = (doc.get("categories") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                         isEnabled = isEnabled,
+                        isanonymous = (doc.get("isanonymous") as? Map<String, Any>)?.mapValues { (it.value as? Boolean) ?: false } ?: emptyMap(),
                         createdAt = doc.getTimestamp("createdAt") ?: com.google.firebase.Timestamp.now(),
                         updatedAt = doc.getTimestamp("updatedAt") ?: com.google.firebase.Timestamp.now()
                     )
@@ -1381,7 +1382,21 @@ class ProjectRepository @Inject constructor(
         newBudget: Double
     ): Result<Unit> {
         return try {
-            val phaseRef = firestore.collection("Project1")
+            Log.d("ProjectRepository", "🔄 Updating department budget: $departmentName to ₹$newBudget in phase: $phaseId")
+            
+            // Find customerId for this project
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customerId for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            Log.d("ProjectRepository", "✅ Found customerId: $customerId for project: $projectId")
+            
+            // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
+            val phaseRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1395,12 +1410,22 @@ class ProjectRepository @Inject constructor(
                 ?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 }
                 ?: emptyMap()
 
-            if (!currentDepartments.containsKey(departmentName)) {
+            Log.d("ProjectRepository", "📋 Current departments: $currentDepartments")
+
+            // Use case-insensitive matching to find the department
+            val matchingDeptName = currentDepartments.keys.firstOrNull { 
+                it.trim().equals(departmentName.trim(), ignoreCase = true) 
+            }
+            
+            if (matchingDeptName == null) {
+                Log.e("ProjectRepository", "❌ Department '$departmentName' not found in phase $phaseId")
                 return Result.failure(Exception("Department not found in this phase"))
             }
 
             val updated = currentDepartments.toMutableMap()
-            updated[departmentName] = newBudget
+            updated[matchingDeptName] = newBudget
+
+            Log.d("ProjectRepository", "📋 Updated departments: $updated")
 
             phaseRef.update(
                 mapOf(
@@ -1409,8 +1434,14 @@ class ProjectRepository @Inject constructor(
                 )
             ).await()
 
+            Log.d("ProjectRepository", "✅ Successfully updated phase with new department budget")
+
             // Update project total budget - sum of all department budgets across all active phases
-            val projectRef = firestore.collection("Project1").document(projectId)
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                
             val allPhases = getPhasesForProject(projectId)
             val newTotalBudget = allPhases
                 .filter { it.isEnabled }
@@ -1418,13 +1449,17 @@ class ProjectRepository @Inject constructor(
                     phase.departments.values.sum()
                 }
             
+            Log.d("ProjectRepository", "💰 Updating project budget to: $newTotalBudget")
+            
             projectRef.update(
                 mapOf(
                     "totalBudget" to newTotalBudget,
-                    "budget" to newTotalBudget
+                    "budget" to newTotalBudget,
+                    "updatedAt" to com.google.firebase.Timestamp.now()
                 )
             ).await()
 
+            Log.d("ProjectRepository", "✅ Successfully updated project budget")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error updating department budget: ${e.message}", e)
@@ -1490,38 +1525,95 @@ class ProjectRepository @Inject constructor(
     
     /**
      * Delete department from all phases in a project
+     * Instead of removing the department, sets isanonymous=true to mark it as deleted
+     * This allows existing expenses to be shown under "Others" category
      */
     suspend fun deleteDepartmentFromAllPhases(
         projectId: String,
         departmentName: String
     ): Result<Unit> {
         return try {
+            Log.d("ProjectRepository", "🗑️ Marking department '$departmentName' as anonymous in all phases")
+            
+            // Find customerId for this project
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customerId for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            Log.d("ProjectRepository", "✅ Found customerId: $customerId for project: $projectId")
+            
             val phases = getPhasesForProject(projectId)
             val batch = firestore.batch()
             
             phases.forEach { phase ->
-                val phaseRef = firestore.collection("Project1")
+                // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
+                val phaseRef = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
                     .document(projectId)
                     .collection("phases")
                     .document(phase.id)
                 
-                val currentDepartments = phase.departments.toMutableMap()
-                if (currentDepartments.containsKey(departmentName)) {
-                    currentDepartments.remove(departmentName)
+                // Check if department exists in this phase
+                val matchingDeptName = phase.departments.keys.firstOrNull { 
+                    it.trim().equals(departmentName.trim(), ignoreCase = true) 
+                }
+                
+                if (matchingDeptName != null) {
+                    // Get current isanonymous map
+                    val currentIsAnonymous = (phase.isanonymous ?: emptyMap()).toMutableMap()
+                    
+                    // Mark this department as anonymous (deleted)
+                    currentIsAnonymous[matchingDeptName] = true
+                    
+                    // Update phase with isanonymous field
+                    // Keep the department in the map but mark it as anonymous
                     batch.update(
                         phaseRef,
                         mapOf(
-                            "departments" to currentDepartments,
+                            "isanonymous" to currentIsAnonymous,
                             "updatedAt" to com.google.firebase.Timestamp.now()
                         )
                     )
+                    
+                    Log.d("ProjectRepository", "✅ Marked department '$matchingDeptName' as anonymous in phase ${phase.id}")
                 }
             }
             
             batch.commit().await()
+            
+            // Update project total budget - sum of all non-anonymous department budgets across all active phases
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                
+            val allPhases = getPhasesForProject(projectId)
+            val newTotalBudget = allPhases
+                .filter { it.isEnabled }
+                .sumOf { phase ->
+                    // Only count non-anonymous departments
+                    phase.departments.filter { (deptName, _) ->
+                        phase.isanonymous[deptName] != true
+                    }.values.sum()
+                }
+            
+            Log.d("ProjectRepository", "💰 Updating project budget to: $newTotalBudget (excluding anonymous departments)")
+            
+            projectRef.update(
+                mapOf(
+                    "totalBudget" to newTotalBudget,
+                    "budget" to newTotalBudget,
+                    "updatedAt" to com.google.firebase.Timestamp.now()
+                )
+            ).await()
+            
+            Log.d("ProjectRepository", "✅ Successfully marked department as anonymous in all phases")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("ProjectRepository", "❌ Error deleting department from all phases: ${e.message}", e)
+            Log.e("ProjectRepository", "❌ Error marking department as anonymous: ${e.message}", e)
             Result.failure(e)
         }
     }

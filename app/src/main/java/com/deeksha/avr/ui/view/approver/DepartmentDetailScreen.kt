@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +59,7 @@ fun DepartmentDetailScreen(
     projectViewModel: ProjectViewModel = hiltViewModel(),
     approverProjectViewModel: ApproverProjectViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var showMenu by remember { mutableStateOf(false) }
     var showEditBudgetSheet by remember { mutableStateOf(false) }
@@ -65,6 +67,8 @@ fun DepartmentDetailScreen(
     var showCannotDeleteDialog by remember { mutableStateOf(false) }
     var newBudget by remember { mutableStateOf("") }
     var isLoadingDelete by remember { mutableStateOf(false) }
+    var isSavingBudget by remember { mutableStateOf(false) }
+    val savingBudgetRef = remember { mutableStateOf(false) }
     val reportData by reportsViewModel.reportData.collectAsState()
     val isLoading by reportsViewModel.isLoading.collectAsState()
     val projects by projectViewModel.projects.collectAsState()
@@ -75,68 +79,214 @@ fun DepartmentDetailScreen(
         approverProjectViewModel.loadProjectBudgetSummary(projectId)
     }
     
-    // Filter expenses for this specific department
-    val departmentExpenses = remember(reportData.detailedExpenses, departmentName) {
-        reportData.detailedExpenses.filter { expense ->
-            expense.department.equals(departmentName, ignoreCase = true)
-        }
-    }
-    
     // Get phase breakdowns from view model
     val phaseBreakdowns by approverProjectViewModel.phaseBreakdowns.collectAsState()
+    val allPhases by approverProjectViewModel.allPhases.collectAsState()
     
-    // Calculate budget summary for this specific department
-    // First try to get budget from phases (sum across all phases)
-    // If no phases, fall back to project departmentBudgets
-    val departmentBudget = remember(departmentName, phaseBreakdowns, currentProject) {
-        var totalBudget = 0.0
-        
-        // Calculate total budget from all phases for this department
-        // Use case-insensitive matching to handle any name variations
-        phaseBreakdowns.forEach { phaseBreakdown ->
-            phaseBreakdown.departments.forEach { dept ->
-                if (dept.department.trim().equals(departmentName.trim(), ignoreCase = true)) {
-                    totalBudget += dept.budgetAllocated
-                    Log.d("DepartmentDetailScreen", "📊 Found budget in phase: ${phaseBreakdown.phaseTitle} - ${dept.department}: ₹${dept.budgetAllocated}")
-                }
-            }
-        }
-        
-        // If no budget found in phases, try project departmentBudgets (also case-insensitive)
-        if (totalBudget == 0.0 && currentProject?.departmentBudgets != null) {
-            currentProject.departmentBudgets.forEach { (deptName, budget) ->
-                if (deptName.trim().equals(departmentName.trim(), ignoreCase = true)) {
-                    totalBudget += budget
-                    Log.d("DepartmentDetailScreen", "📊 Found budget in project departmentBudgets: $deptName: ₹$budget")
-                }
-            }
-        }
-        
-        totalBudget
+    // Get all anonymous (deleted) departments from all phases
+    val anonymousDepartments = remember(allPhases) {
+        allPhases.flatMap { phase ->
+            phase.isanonymous.filter { it.value == true }.keys
+        }.distinct()
     }
     
-    // Only count APPROVED expenses for total spent
+    // Check if this is phase-specific "Others" (format: "Others_phaseId")
+    val isPhaseSpecificOthers = departmentName.startsWith("Others_")
+    val specificPhaseId = if (isPhaseSpecificOthers) {
+        departmentName.substringAfter("Others_")
+    } else null
+    
+    // Get the specific phase's anonymous departments if this is phase-specific
+    val phaseSpecificAnonymousDepartments = remember(allPhases, specificPhaseId) {
+        if (specificPhaseId != null) {
+            val phase = allPhases.firstOrNull { it.id == specificPhaseId }
+            phase?.isanonymous?.filter { it.value == true }?.keys?.toList() ?: emptyList()
+        } else {
+            emptyList()
+        }
+    }
+    
+    // Filter expenses for this specific department
+    // If departmentName is "Others" or "Others_phaseId", show expenses from anonymous departments
+    val departmentExpenses = remember(reportData.detailedExpenses, departmentName, anonymousDepartments, phaseSpecificAnonymousDepartments, specificPhaseId) {
+        val filtered = when {
+            isPhaseSpecificOthers && specificPhaseId != null -> {
+                // Show expenses from anonymous departments of this specific phase only
+                Log.d("DepartmentDetailScreen", "🔍 Filtering phase-specific Others: phaseId='$specificPhaseId'")
+                Log.d("DepartmentDetailScreen", "📋 Anonymous departments for this phase: $phaseSpecificAnonymousDepartments")
+                Log.d("DepartmentDetailScreen", "📊 Total expenses: ${reportData.detailedExpenses.size}")
+                
+                // If no anonymous departments, return empty list
+                if (phaseSpecificAnonymousDepartments.isEmpty()) {
+                    Log.d("DepartmentDetailScreen", "⚠️ No anonymous departments found for this phase")
+                    return@remember emptyList()
+                }
+                
+                val result = reportData.detailedExpenses.filter { expense ->
+                    // Match by department name first (more reliable)
+                    val deptMatch = phaseSpecificAnonymousDepartments.any { anonymousDept ->
+                        val expenseDept = expense.department.trim()
+                        val anonymousDeptTrimmed = anonymousDept.trim()
+                        val matches = expenseDept.equals(anonymousDeptTrimmed, ignoreCase = true)
+                        
+                        if (matches) {
+                            Log.d("DepartmentDetailScreen", "✅ Department match: '$expenseDept' == '$anonymousDeptTrimmed'")
+                        }
+                        
+                        matches
+                    }
+                    
+                    // If department matches, check phaseId (if phaseId is empty, still include it)
+                    val phaseMatch = if (expense.phaseId.isBlank()) {
+                        Log.d("DepartmentDetailScreen", "⚠️ Expense ${expense.id} has empty phaseId, including anyway")
+                        true // Include expenses with empty phaseId if department matches
+                    } else {
+                        val matches = expense.phaseId.trim().equals(specificPhaseId.trim(), ignoreCase = true)
+                        if (matches) {
+                            Log.d("DepartmentDetailScreen", "✅ Phase match: '${expense.phaseId}' == '$specificPhaseId'")
+                        } else {
+                            Log.d("DepartmentDetailScreen", "❌ Phase mismatch: '${expense.phaseId}' != '$specificPhaseId'")
+                        }
+                        matches
+                    }
+                    
+                    val shouldInclude = deptMatch && (phaseMatch || expense.phaseId.isBlank())
+                    
+                    if (shouldInclude) {
+                        Log.d("DepartmentDetailScreen", "✅ Including expense: ${expense.id} - Phase: '${expense.phaseId}', Dept: '${expense.department}', Status: ${expense.status}, Amount: ₹${expense.amount}")
+                    }
+                    
+                    shouldInclude
+                }
+                
+                Log.d("DepartmentDetailScreen", "✅ Filtered ${result.size} expenses for phase-specific Others")
+                result
+            }
+            departmentName == "Others" -> {
+                // Show expenses from all anonymous (deleted) departments across all phases
+                Log.d("DepartmentDetailScreen", "🔍 Filtering global Others")
+                Log.d("DepartmentDetailScreen", "📋 Anonymous departments: $anonymousDepartments")
+                Log.d("DepartmentDetailScreen", "📊 Total expenses: ${reportData.detailedExpenses.size}")
+                
+                // If no anonymous departments, return empty list
+                if (anonymousDepartments.isEmpty()) {
+                    Log.d("DepartmentDetailScreen", "⚠️ No anonymous departments found")
+                    return@remember emptyList()
+                }
+                
+                val result = reportData.detailedExpenses.filter { expense ->
+                    val deptMatch = anonymousDepartments.any { anonymousDept ->
+                        val expenseDept = expense.department.trim()
+                        val anonymousDeptTrimmed = anonymousDept.trim()
+                        val matches = expenseDept.equals(anonymousDeptTrimmed, ignoreCase = true)
+                        
+                        if (matches) {
+                            Log.d("DepartmentDetailScreen", "✅ Department match: '$expenseDept' == '$anonymousDeptTrimmed'")
+                        }
+                        
+                        matches
+                    }
+                    
+                    if (deptMatch) {
+                        Log.d("DepartmentDetailScreen", "✅ Including expense: ${expense.id} - Phase: '${expense.phaseId}', Dept: '${expense.department}', Status: ${expense.status}, Amount: ₹${expense.amount}")
+                    }
+                    
+                    deptMatch
+                }
+                
+                Log.d("DepartmentDetailScreen", "✅ Filtered ${result.size} expenses for global Others")
+                result
+            }
+            else -> {
+                // Show expenses for the specific department
+                reportData.detailedExpenses.filter { expense ->
+                    expense.department.equals(departmentName, ignoreCase = true)
+                }
+            }
+        }
+        
+        // Log all filtered expenses
+        Log.d("DepartmentDetailScreen", "📋 Final filtered expenses (${filtered.size}):")
+        filtered.forEach { expense ->
+            Log.d("DepartmentDetailScreen", "  - ${expense.id}: ${expense.department} (${expense.status}) - ₹${expense.amount}")
+        }
+        
+        filtered
+    }
+    
+    // Calculate budget summary for this specific department
+    // For "Others", show 0 budget allocated (deleted departments have no budget)
+    // For regular departments, calculate from phases or project
+    val departmentBudget = remember(departmentName, phaseBreakdowns, currentProject, isPhaseSpecificOthers) {
+        if (departmentName == "Others" || isPhaseSpecificOthers) {
+            // "Others" has no budget allocated (deleted departments)
+            0.0
+        } else {
+            var totalBudget = 0.0
+            
+            // Calculate total budget from all phases for this department
+            // Use case-insensitive matching to handle any name variations
+            phaseBreakdowns.forEach { phaseBreakdown ->
+                phaseBreakdown.departments.forEach { dept ->
+                    if (dept.department.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                        totalBudget += dept.budgetAllocated
+                        Log.d("DepartmentDetailScreen", "📊 Found budget in phase: ${phaseBreakdown.phaseTitle} - ${dept.department}: ₹${dept.budgetAllocated}")
+                    }
+                }
+            }
+            
+            // If no budget found in phases, try project departmentBudgets (also case-insensitive)
+            if (totalBudget == 0.0 && currentProject?.departmentBudgets != null) {
+                currentProject.departmentBudgets.forEach { (deptName, budget) ->
+                    if (deptName.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                        totalBudget += budget
+                        Log.d("DepartmentDetailScreen", "📊 Found budget in project departmentBudgets: $deptName: ₹$budget")
+                    }
+                }
+            }
+            
+            totalBudget
+        }
+    }
+    
+    // Always count only APPROVED expenses for "Spent" (for both "Others" and regular departments)
+    // This ensures consistency - "Spent" represents actual approved spending
     val totalSpent = departmentExpenses
         .filter { it.status == ExpenseStatus.APPROVED }
         .sumOf { it.amount }
     val remaining = departmentBudget - totalSpent
     
     // Calculate budget utilization with proper precision (use Double, not Int)
-    // This ensures accurate percentage even for small amounts like ₹1
+    // Show percentage even for very small amounts (e.g., ₹1)
+    // If budget is 0, show 0% (can't calculate utilization without a budget)
     val budgetUtilization = if (departmentBudget > 0) {
-        (totalSpent / departmentBudget) * 100.0
+        val utilization = (totalSpent / departmentBudget) * 100.0
+        // Ensure we show at least 2 decimal places for small amounts
+        utilization
     } else {
         0.0
     }
     
     // Debug logging
-    LaunchedEffect(departmentName, currentProject, phaseBreakdowns) {
+    LaunchedEffect(departmentName, currentProject, phaseBreakdowns, allPhases, isPhaseSpecificOthers, specificPhaseId, departmentExpenses) {
         Log.d("DepartmentDetailScreen", "🏢 Department: $departmentName")
+        Log.d("DepartmentDetailScreen", "🔍 Is Phase-Specific Others: $isPhaseSpecificOthers")
+        Log.d("DepartmentDetailScreen", "🔍 Specific Phase ID: $specificPhaseId")
+        Log.d("DepartmentDetailScreen", "📋 All Phases: ${allPhases.size}")
+        Log.d("DepartmentDetailScreen", "📋 Anonymous Departments (all): $anonymousDepartments")
+        Log.d("DepartmentDetailScreen", "📋 Phase-Specific Anonymous Departments: $phaseSpecificAnonymousDepartments")
         Log.d("DepartmentDetailScreen", "💰 Department Budget: ₹$departmentBudget")
         Log.d("DepartmentDetailScreen", "💸 Total Spent: ₹$totalSpent")
         Log.d("DepartmentDetailScreen", "📊 Budget Utilization: ${String.format("%.2f", budgetUtilization)}%")
         Log.d("DepartmentDetailScreen", "📋 Available Department Budgets: ${currentProject?.departmentBudgets}")
         Log.d("DepartmentDetailScreen", "📋 Phase Breakdowns: ${phaseBreakdowns.size} phases")
+        Log.d("DepartmentDetailScreen", "📊 Total Expenses in ReportData: ${reportData.detailedExpenses.size}")
+        Log.d("DepartmentDetailScreen", "📊 Filtered Department Expenses: ${departmentExpenses.size}")
+        
+        // Log all expenses with their phaseId and department
+        reportData.detailedExpenses.take(10).forEach { expense ->
+            Log.d("DepartmentDetailScreen", "  📋 Expense: ${expense.id} - Phase: '${expense.phaseId}', Dept: '${expense.department}', Status: ${expense.status}")
+        }
     }
     
     // Filter state
@@ -193,7 +343,7 @@ fun DepartmentDetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = departmentName,
+                        text = if (isPhaseSpecificOthers) "Others" else departmentName,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -215,116 +365,119 @@ fun DepartmentDetailScreen(
                 }
             },
             actions = {
-                Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(
-                                color = Color(0xFFE3F2FD),
-                                shape = CircleShape
+                // Hide menu for "Others" since it's not a real department
+                if (departmentName != "Others" && !isPhaseSpecificOthers) {
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(
+                                    color = Color(0xFFE3F2FD),
+                                    shape = CircleShape
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "More options",
+                                tint = Color(0xFF1976D2),
+                                modifier = Modifier.size(20.dp)
                             )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More options",
-                            tint = Color(0xFF1976D2),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.background(
-                            color = Color.White,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    ) {
-                        // Edit Budget Item
-                        DropdownMenuItem(
-                            text = { 
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "Edit Budget", 
-                                        color = Color.Black,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = Color.Black,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            onClick = {
-                                showMenu = false
-                                coroutineScope.launch {
-                                    // Calculate total budget across all phases for this department
-                                    val phases = approverProjectViewModel.getPhasesForProject(projectId)
-                                    val totalBudget = phases.sumOf { phase ->
-                                        phase.departments[departmentName] ?: 0.0
+                        }
+                        
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                            offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.background(
+                                color = Color.White,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        ) {
+                            // Edit Budget Item
+                            DropdownMenuItem(
+                                text = { 
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "Edit Budget", 
+                                            color = Color.Black,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Normal
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = null,
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                     }
-                                    newBudget = if (totalBudget > 0) totalBudget.toString() else departmentBudget.toString()
-                                    showEditBudgetSheet = true
-                                }
-                            }
-                        )
-                        
-                        HorizontalDivider(
-                            color = Color(0xFFE5E5E5),
-                            thickness = 1.dp,
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                        
-                        // Delete Department Item
-                        DropdownMenuItem(
-                            text = { 
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "Delete Department", 
-                                        color = Color(0xFFD32F2F),
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = null,
-                                        tint = Color(0xFFD32F2F),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            onClick = {
-                                showMenu = false
-                                coroutineScope.launch {
-                                    val canDelete = approverProjectViewModel.canDeleteDepartment(projectId, departmentName)
-                                    if (canDelete) {
-                                        showDeleteDialog = true
-                                    } else {
-                                        showCannotDeleteDialog = true
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    coroutineScope.launch {
+                                        // Calculate total budget across all phases for this department
+                                        val phases = approverProjectViewModel.getPhasesForProject(projectId)
+                                        val totalBudget = phases.sumOf { phase ->
+                                            phase.departments[departmentName] ?: 0.0
+                                        }
+                                        newBudget = if (totalBudget > 0) totalBudget.toString() else departmentBudget.toString()
+                                        showEditBudgetSheet = true
                                     }
                                 }
-                            }
-                        )
+                            )
+                            
+                            HorizontalDivider(
+                                color = Color(0xFFE5E5E5),
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                            
+                            // Delete Department Item
+                            DropdownMenuItem(
+                                text = { 
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "Delete Department", 
+                                            color = Color(0xFFD32F2F),
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Normal
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = Color(0xFFD32F2F),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    coroutineScope.launch {
+                                        val canDelete = approverProjectViewModel.canDeleteDepartment(projectId, departmentName)
+                                        if (canDelete) {
+                                            showDeleteDialog = true
+                                        } else {
+                                            showCannotDeleteDialog = true
+                                        }
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             },
@@ -339,13 +492,28 @@ fun DepartmentDetailScreen(
             var currentBudget by remember { mutableStateOf(departmentBudget) }
             
             // Calculate current budget when sheet opens
-            LaunchedEffect(showEditBudgetSheet) {
+            LaunchedEffect(showEditBudgetSheet, departmentName) {
                 if (showEditBudgetSheet) {
-                    val phases = approverProjectViewModel.getPhasesForProject(projectId)
-                    val totalBudget = phases.sumOf { phase ->
-                        phase.departments[departmentName] ?: 0.0
+                    try {
+                        val phases = approverProjectViewModel.getPhasesForProject(projectId)
+                        val totalBudget = phases.sumOf { phase ->
+                            // Use case-insensitive matching
+                            phase.departments.entries.firstOrNull { 
+                                it.key.trim().equals(departmentName.trim(), ignoreCase = true) 
+                            }?.value ?: 0.0
+                        }
+                        currentBudget = if (totalBudget > 0) totalBudget else departmentBudget
+                        // Initialize newBudget with current budget
+                        if (newBudget.isEmpty()) {
+                            newBudget = currentBudget.toString()
+                        }
+                    } catch (e: Exception) {
+                        Log.e("DepartmentDetailScreen", "Error loading current budget: ${e.message}")
+                        currentBudget = departmentBudget
+                        if (newBudget.isEmpty()) {
+                            newBudget = departmentBudget.toString()
+                        }
                     }
-                    currentBudget = if (totalBudget > 0) totalBudget else departmentBudget
                 }
             }
             
@@ -382,21 +550,63 @@ fun DepartmentDetailScreen(
                         )
                         TextButton(
                             onClick = {
+                                // Prevent multiple clicks - check immediately using ref
+                                if (savingBudgetRef.value || isSavingBudget) return@TextButton
+                                
                                 val budgetValue = newBudget.toDoubleOrNull() ?: 0.0
-                                if (budgetValue >= 0) {
-                                    coroutineScope.launch {
+                                if (budgetValue < 0) return@TextButton
+                                
+                                // Set both states immediately (synchronously) before launching coroutine
+                                savingBudgetRef.value = true
+                                isSavingBudget = true
+                                
+                                coroutineScope.launch {
+                                    try {
+                                        // Update budget - this will refresh data synchronously
                                         val result = approverProjectViewModel.updateDepartmentBudgetInAllPhases(
                                             projectId = projectId,
                                             departmentName = departmentName,
                                             newBudget = budgetValue
                                         )
+                                        
                                         if (result.isSuccess) {
+                                            // Refresh reports data (non-blocking, doesn't wait)
+                                            reportsViewModel.loadReportsForProject(projectId)
+                                            
+                                            // Close sheet and show success message
                                             showEditBudgetSheet = false
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Budget updated successfully",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            // Show error message
+                                            val errorMsg = result.exceptionOrNull()?.message ?: "Failed to update budget"
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Error: $errorMsg",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                            Log.e("DepartmentDetailScreen", "Failed to update budget: $errorMsg")
                                         }
+                                    } catch (e: Exception) {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Error: ${e.message}",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                        Log.e("DepartmentDetailScreen", "Exception updating budget: ${e.message}", e)
+                                    } finally {
+                                        savingBudgetRef.value = false
+                                        isSavingBudget = false
                                     }
                                 }
                             },
-                            enabled = newBudget.isNotBlank() && newBudget.toDoubleOrNull() != null
+                            enabled = !isSavingBudget && !savingBudgetRef.value && newBudget.isNotBlank() && run {
+                                val value = newBudget.toDoubleOrNull()
+                                value != null && value >= 0
+                            }
                         ) {
                             Text(
                                 "Save",
@@ -685,12 +895,17 @@ fun DepartmentDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    text = if (budgetUtilization >= 0.01 || budgetUtilization == 0.0) {
-                                        // Show at least 1 decimal place for small amounts, or 0 if exactly 0
-                                        if (budgetUtilization == 0.0) "0%" else String.format("%.1f%%", budgetUtilization)
-                                    } else {
-                                        // For very small amounts (< 0.01%), show with more precision
+                                    text = if (budgetUtilization == 0.0) {
+                                        "0%"
+                                    } else if (budgetUtilization < 0.01) {
+                                        // For very small amounts (< 0.01%), show with 3 decimal places
+                                        String.format("%.3f%%", budgetUtilization)
+                                    } else if (budgetUtilization < 1.0) {
+                                        // For small amounts (< 1%), show with 2 decimal places
                                         String.format("%.2f%%", budgetUtilization)
+                                    } else {
+                                        // For larger amounts (>= 1%), show with 1 decimal place
+                                        String.format("%.1f%%", budgetUtilization)
                                     },
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,

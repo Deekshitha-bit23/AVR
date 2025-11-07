@@ -116,7 +116,8 @@ class ReportsViewModel @Inject constructor(
                         category = expense.category,
                         description = expense.description,
                         modeOfPayment = expense.modeOfPayment,
-                        status = expense.status
+                        status = expense.status,
+                        phaseId = expense.phaseId
                     )
                 }.sortedByDescending { it.date?.toDate()?.time ?: 0L }
                 

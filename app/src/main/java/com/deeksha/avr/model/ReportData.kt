@@ -23,7 +23,8 @@ data class DetailedExpense(
     val category: String = "",
     val description: String = "",
     val modeOfPayment: String = "",
-    val status: ExpenseStatus = ExpenseStatus.PENDING
+    val status: ExpenseStatus = ExpenseStatus.PENDING,
+    val phaseId: String = ""
 )
 
 data class CategoryData(
