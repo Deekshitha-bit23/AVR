@@ -85,13 +85,16 @@ fun PendingApprovalsScreen(
     }
     
     // Filter expenses based on selected filters
-    val filteredExpenses = pendingExpenses.filter { expense ->
-        val dateMatch = selectedDate.isEmpty() || expense.date?.let {
-            FormatUtils.formatDateShort(it)
-        } == selectedDate
-        val deptMatch = selectedDept.isEmpty() || expense.department == selectedDept
-        dateMatch && deptMatch
-    }
+    // Exclude budget-exceeded expenses from Approver's view (they go to Production Head only)
+    val filteredExpenses = pendingExpenses
+        .filter { !it.budgetExceeded } // Exclude budget-exceeded expenses
+        .filter { expense ->
+            val dateMatch = selectedDate.isEmpty() || expense.date?.let {
+                FormatUtils.formatDateShort(it)
+            } == selectedDate
+            val deptMatch = selectedDept.isEmpty() || expense.department == selectedDept
+            dateMatch && deptMatch
+        }
     
     // Dynamic filters
     val departments = pendingExpenses.map { it.department }.distinct().filter { it.isNotEmpty() }.sorted()

@@ -132,7 +132,7 @@ composable(Screen.ProjectSelection.route) {
 ## Visual Layout
 
 ### Top Bar (Left to Right)
-1. **App Title**: "AVR ENTERTAINMENT" / "Select Project"
+1. **App Title**: "TRACURA" / "Select Project"
 2. **Refresh Icon**: Reload projects and notifications
 3. **Chat Icon**: Navigate to first project's team chat
 4. **Notifications Icon**: View notifications (with badge)

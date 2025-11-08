@@ -56,7 +56,8 @@ class ExpenseRepository @Inject constructor(
                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                 reviewComments = expenseData["reviewComments"] as? String ?: "",
                 receiptNumber = expenseData["receiptNumber"] as? String ?: "",
-                phaseId = expenseData["phaseId"] as? String ?: ""
+                phaseId = expenseData["phaseId"] as? String ?: "",
+                budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
             )
         } catch (e: Exception) {
             Log.e("ExpenseRepository", "Error mapping expense: ${e.message}")
@@ -187,7 +188,8 @@ class ExpenseRepository @Inject constructor(
                 "reviewedBy" to expense.reviewedBy,
                 "reviewComments" to expense.reviewComments,
                 "receiptNumber" to expense.receiptNumber,
-                "phaseId" to expense.phaseId
+                "phaseId" to expense.phaseId,
+                "budgetExceeded" to expense.budgetExceeded
             )
             
             // Find customer ID for this project
@@ -420,7 +422,9 @@ class ExpenseRepository @Inject constructor(
                                     reviewedAt = expenseData["reviewedAt"] as? Timestamp,
                                     reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                     reviewComments = expenseData["reviewComments"] as? String ?: "",
-                                    receiptNumber = expenseData["receiptNumber"] as? String ?: ""
+                                    receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                                    phaseId = expenseData["phaseId"] as? String ?: "",
+                                    budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
                                 )
                                 
                                 Log.d("ExpenseRepository", "✅ Successfully mapped expense ${doc.id}: ${expense.department}/${expense.category} by ${expense.userName}")
@@ -518,7 +522,8 @@ class ExpenseRepository @Inject constructor(
                                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                 reviewComments = expenseData["reviewComments"] as? String ?: "",
                                 receiptNumber = expenseData["receiptNumber"] as? String ?: "",
-                                phaseId = expenseData["phaseId"] as? String ?: ""
+                                phaseId = expenseData["phaseId"] as? String ?: "",
+                                budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
                             )
                         } catch (e: Exception) {
                             Log.w("ExpenseRepository", "⚠️ Error mapping expense document ${doc.id}: ${e.message}")
@@ -561,7 +566,8 @@ class ExpenseRepository @Inject constructor(
                 "reviewedBy" to expense.reviewedBy,
                 "reviewComments" to expense.reviewComments,
                 "receiptNumber" to expense.receiptNumber,
-                "phaseId" to expense.phaseId
+                "phaseId" to expense.phaseId,
+                "budgetExceeded" to expense.budgetExceeded
             )
             
             firestore.collection("projects")
@@ -1102,7 +1108,8 @@ class ExpenseRepository @Inject constructor(
                                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                 reviewComments = expenseData["reviewComments"] as? String ?: "",
                                 receiptNumber = expenseData["receiptNumber"] as? String ?: "",
-                                phaseId = expenseData["phaseId"] as? String ?: ""
+                                phaseId = expenseData["phaseId"] as? String ?: "",
+                                budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
                             )
                             
                             Log.d("ExpenseRepository", "✅ Found expense $expenseId in project $projectId under customer $customerId")
@@ -1456,7 +1463,8 @@ class ExpenseRepository @Inject constructor(
                                         reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                         reviewComments = expenseData["reviewComments"] as? String ?: "",
                                         receiptNumber = expenseData["receiptNumber"] as? String ?: "",
-                                        phaseId = expenseData["phaseId"] as? String ?: ""
+                                        phaseId = expenseData["phaseId"] as? String ?: "",
+                                        budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
                                     )
                                 } catch (e: Exception) {
                                     Log.e("ExpenseRepository", "❌ Error parsing expense ${doc.id}: ${e.message}")
@@ -1531,7 +1539,8 @@ class ExpenseRepository @Inject constructor(
                                 reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                                 reviewComments = expenseData["reviewComments"] as? String ?: "",
                                 receiptNumber = expenseData["receiptNumber"] as? String ?: "",
-                                phaseId = expenseData["phaseId"] as? String ?: ""
+                                phaseId = expenseData["phaseId"] as? String ?: "",
+                                budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
                             )
                         } catch (e: Exception) {
                             Log.w("ExpenseRepository", "⚠️ Error mapping expense ${doc.id} in direct query: ${e.message}")

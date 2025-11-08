@@ -1,4 +1,4 @@
-# 🛠️ AVR Entertainment - Refactoring Guide
+# 🛠️ Tracura - Refactoring Guide
 
 ## Summary
 This guide outlines the refactoring steps to eliminate duplicates and improve code organization while maintaining functionality.

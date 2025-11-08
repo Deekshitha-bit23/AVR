@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.DpOffset
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.deeksha.avr.model.Project
@@ -50,6 +53,7 @@ import java.text.NumberFormat
 import java.util.*
 import com.deeksha.avr.utils.FormatUtils
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -323,7 +327,7 @@ fun ProjectHeaderCard(project: Project) {
             Spacer(modifier = Modifier.height(8.dp))
             
             Text(
-                text = "AVR Entertainment",
+                text = "Tracura",
                 fontSize = 15.sp,
                 color = Color.Gray
             )
@@ -611,7 +615,7 @@ fun DepartmentBudgetCard(
                     .sumOf { it.amount }
                 
                 val remaining = budget - spent
-                val utilization = if (budget > 0) (spent / budget * 100).toInt() else 0
+                val utilization = if (budget > 0) (spent / budget * 100) else 0.0
                 
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -678,7 +682,7 @@ fun DepartmentBudgetCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     Text(
-                        text = "$utilization% utilized",
+                        text = "${String.format("%.2f", utilization)}% utilized",
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
@@ -692,7 +696,7 @@ fun DepartmentBudgetCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth((utilization.coerceIn(0, 100)) / 100f)
+                                .fillMaxWidth(((utilization.coerceIn(0.0, 100.0)) / 100.0).toFloat())
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(Color(0xFF2196F3))
@@ -711,7 +715,7 @@ fun DepartmentBudgetCard(
                     .filter { it.status == ExpenseStatus.APPROVED }
                     .sumOf { it.amount }
                 val remaining = budget - spent
-                val utilization = if (budget > 0) (spent / budget * 100).toInt() else 0
+                val utilization = if (budget > 0) (spent / budget * 100) else 0.0
                 
                 Text(
                     text = "General",
@@ -777,7 +781,7 @@ fun DepartmentBudgetCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 Text(
-                    text = "$utilization% utilized",
+                    text = "${String.format("%.2f", utilization)}% utilized",
                     fontSize = 13.sp,
                     color = Color.Gray
                 )
@@ -791,7 +795,7 @@ fun DepartmentBudgetCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth((utilization.coerceIn(0, 100)) / 100f)
+                            .fillMaxWidth(((utilization.coerceIn(0.0, 100.0)) / 100.0).toFloat())
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF2196F3))
@@ -1108,18 +1112,27 @@ private fun PhaseBudgetItem(
     navController: NavController
 ) {
     var isExpanded by remember { mutableStateOf(false) }
+    var showDepartments by remember { mutableStateOf(false) } // Departments closed by default
     var showMenu by remember { mutableStateOf(false) }
     var showRequestOverrideSheet by remember { mutableStateOf(false) }
     var showRequestStatusSheet by remember { mutableStateOf(false) }
     
-    // Calculate phase budget and spending
-    val phaseBudget = phase.departments.values.sum()
+    // Filter out deleted departments (marked as anonymous)
+    val validDepartments = remember(phase.departments, phase.isanonymous) {
+        phase.departments.filter { (deptName, _) ->
+            // Only include departments that are NOT marked as anonymous (deleted)
+            phase.isanonymous[deptName] != true
+        }
+    }
+    
+    // Calculate phase budget and spending (only from valid departments)
+    val phaseBudget = validDepartments.values.sum()
     val phaseExpenses = expenses.filter { 
         it.phaseId == phase.id && it.status == ExpenseStatus.APPROVED 
     }
     val phaseSpent = phaseExpenses.sumOf { it.amount }
     val phaseRemaining = phaseBudget - phaseSpent
-    val phaseUtilization = if (phaseBudget > 0) (phaseSpent / phaseBudget * 100).toInt() else 0
+    val phaseUtilization = if (phaseBudget > 0) (phaseSpent / phaseBudget * 100) else 0.0
     
     // Check if phase is current
     val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -1145,6 +1158,46 @@ private fun PhaseBudgetItem(
         }
     } catch (_: Exception) { true }
     
+    // Format dates
+    val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    val formattedStartDate = phase.startDate?.let {
+        try {
+            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+            val date = sdf.parse(it)
+            date?.let { dateFormatter.format(it) } ?: it
+        } catch (e: Exception) { it }
+    } ?: "N/A"
+    
+    val formattedEndDate = phase.endDate?.let {
+        try {
+            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+            val date = sdf.parse(it)
+            date?.let { dateFormatter.format(it) } ?: it
+        } catch (e: Exception) { it }
+    } ?: "N/A"
+    
+    // Check if over budget
+    val isOverBudget = phaseRemaining < 0
+    val displayUtilization = if (phaseBudget > 0) {
+        if (isOverBudget) {
+            (phaseSpent / phaseBudget) * 100
+        } else {
+            phaseUtilization
+        }
+    } else 0.0
+    
+    // Check for Extended status
+    var hasApprovedRequest by remember { mutableStateOf(false) }
+    LaunchedEffect(phase.id, project.id) {
+        if (project.id != null && phase.id.isNotEmpty()) {
+            try {
+                hasApprovedRequest = expenseViewModel.hasApprovedPhaseRequest(project.id!!, phase.id)
+            } catch (e: Exception) {
+                hasApprovedRequest = false
+            }
+        }
+    }
+    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -1156,79 +1209,53 @@ private fun PhaseBudgetItem(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-        // Phase Header with Expand/Collapse and Three Dots Menu
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            // Phase Name and Status
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { isExpanded = !isExpanded },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = phase.phaseName.ifEmpty { "Phase ${phase.phaseNumber}" },
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                // Active and Extended chips for current phases
-                if (isCurrent && phase.isEnabled) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
-                        // Active chip
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = phase.phaseName.ifEmpty { "Phase ${phase.phaseNumber}" },
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    
+                    // Extended chip if phase has approved request
+                    if (hasApprovedRequest) {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
                             shape = RoundedCornerShape(16.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
-                            Text(
-                                text = "Active",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.Black,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        // Extended chip - show below Active if phase has approved request
-                        var hasApprovedRequest by remember { mutableStateOf(false) }
-                        LaunchedEffect(phase.id, project.id) {
-                            if (project.id != null && phase.id.isNotEmpty()) {
-                                try {
-                                    hasApprovedRequest = expenseViewModel.hasApprovedPhaseRequest(project.id!!, phase.id)
-                                } catch (e: Exception) {
-                                    hasApprovedRequest = false
-                                }
-                            }
-                        }
-                        if (hasApprovedRequest) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFF9800),
+                                    modifier = Modifier.size(12.dp)
+                                )
                                 Text(
                                     text = "Extended",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Normal,
-                                    color = Color.Black,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    color = Color(0xFFFF9800)
                                 )
                             }
                         }
                     }
                 }
-            }
-            
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                
                 // Three dots menu
                 Box {
                     IconButton(
@@ -1246,10 +1273,10 @@ private fun PhaseBudgetItem(
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
+                        offset = DpOffset(x = (-120).dp, y = 8.dp),
                         modifier = Modifier.background(Color.White),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        // See Request Status option
                         DropdownMenuItem(
                             text = {
                                 Row(
@@ -1275,7 +1302,6 @@ private fun PhaseBudgetItem(
                             }
                         )
                         
-                        // Request Override option in red
                         DropdownMenuItem(
                             text = {
                                 Row(
@@ -1285,13 +1311,13 @@ private fun PhaseBudgetItem(
                                     Icon(
                                         imageVector = Icons.Default.Info,
                                         contentDescription = null,
-                                        tint = Color(0xFFD32F2F), // Red color
+                                        tint = Color(0xFFD32F2F),
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
                                         text = "Request Override",
                                         fontSize = 16.sp,
-                                        color = Color(0xFFD32F2F) // Red color
+                                        color = Color(0xFFD32F2F)
                                     )
                                 }
                             },
@@ -1302,32 +1328,26 @@ private fun PhaseBudgetItem(
                         )
                     }
                 }
-                
-                // Expand/Collapse icon
-                IconButton(
-                    onClick = { isExpanded = !isExpanded },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (isExpanded) "Collapse" else "Expand",
-                        tint = Color(0xFF007AFF),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
-        }
-        
-        Spacer(modifier = Modifier.height(12.dp))
-        
-        // Phase Budget Summary
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Dates
+            Text(
+                text = "Start: $formattedStartDate • End: $formattedEndDate",
+                fontSize = 13.sp,
+                color = Color.Gray
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // TOTAL BUDGET (Centered)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
-                    text = "ALLOCATED",
+                    text = "TOTAL BUDGET",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.Gray
@@ -1335,178 +1355,236 @@ private fun PhaseBudgetItem(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = FormatUtils.formatCurrency(phaseBudget),
-                    fontSize = 15.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
             }
             
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "APPROVED",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.Gray
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = FormatUtils.formatCurrency(phaseSpent),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF007AFF)
-                )
-            }
-            
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "REMAINING",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.Gray
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = FormatUtils.formatCurrency(phaseRemaining),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF34C759)
-                )
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        Text(
-            text = "$phaseUtilization% utilized",
-            fontSize = 13.sp,
-            color = Color.Gray
-        )
-        
-        // Utilization bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xFFE0E0E0))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth((phaseUtilization.coerceIn(0, 100)) / 100f)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF2196F3))
-            )
-        }
-        
-        // Expandable Department Details
-        if (isExpanded && phase.departments.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
             Spacer(modifier = Modifier.height(16.dp))
             
-            phase.departments.forEach { (deptName, budget) ->
-                val deptExpenses = expenses.filter { 
-                    it.department == deptName && 
-                    it.phaseId == phase.id && 
-                    it.status == ExpenseStatus.APPROVED 
-                }
-                val deptSpent = deptExpenses.sumOf { it.amount }
-                val deptRemaining = budget - deptSpent
-                val deptUtilization = if (budget > 0) (deptSpent / budget * 100).toInt() else 0
-                
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp)
-                ) {
+            // APPROVED and REMAINING (Side by side)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // APPROVED
+                Column {
                     Text(
-                        text = deptName,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "ALLOCATED",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.Gray
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = FormatUtils.formatCurrency(budget),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
-                            )
-                        }
-                        
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "APPROVED",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.Gray
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = FormatUtils.formatCurrency(deptSpent),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF007AFF)
-                            )
-                        }
-                        
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "REMAINING",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.Gray
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = FormatUtils.formatCurrency(deptRemaining),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF34C759)
-                            )
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(6.dp))
-                    
-                    Text(
-                        text = "$deptUtilization% utilized",
-                        fontSize = 12.sp,
+                        text = "APPROVED",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
                         color = Color.Gray
                     )
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFFE0E0E0))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth((deptUtilization.coerceIn(0, 100)) / 100f)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(Color(0xFF2196F3))
-                        )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = FormatUtils.formatCurrency(phaseSpent),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF007AFF)
+                    )
+                }
+                
+                // REMAINING
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "REMAINING",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = FormatUtils.formatCurrency(phaseRemaining),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isOverBudget) Color(0xFFFF3B30) else Color(0xFF34C759)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            // Budget Utilization Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (isOverBudget) Color(0xFFFF3B30) else Color(0xFFE0E0E0))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(((displayUtilization.coerceIn(0.0, 200.0) / 200.0).coerceAtMost(1.0)).toFloat())
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (isOverBudget) Color(0xFFFF3B30) else Color(0xFF2196F3))
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Utilization text and Over budget warning
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${String.format("%.2f", displayUtilization)}% utilized",
+                    fontSize = 13.sp,
+                    color = Color.Gray
+                )
+                
+                if (isOverBudget) {
+                    Text(
+                        text = "Over budget!",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFFF3B30)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(20.dp))
+            
+            // Departments Section Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Departments (${validDepartments.size})",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                
+                IconButton(
+                    onClick = { showDepartments = !showDepartments },
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = if (showDepartments) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (showDepartments) "Collapse departments" else "Expand departments",
+                        tint = Color.Gray,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            
+            // Departments - Horizontal Scrolling (only show if expanded)
+            if (showDepartments && validDepartments.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) {
+                    items(validDepartments.toList()) { (deptName, budget) ->
+                    val deptExpenses = expenses.filter { 
+                        it.department == deptName && 
+                        it.phaseId == phase.id && 
+                        it.status == ExpenseStatus.APPROVED 
                     }
+                    val deptSpent = deptExpenses.sumOf { it.amount }
+                    val deptRemaining = budget - deptSpent
+                    val deptUtilization = if (budget > 0) (deptSpent / budget * 100) else 0.0
                     
-                    if (deptName != phase.departments.keys.last()) {
-                        Spacer(modifier = Modifier.height(16.dp))
+                    Card(
+                        modifier = Modifier
+                            .width(140.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8)),
+                        shape = RoundedCornerShape(8.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp)
+                        ) {
+                            // Department name with blue dot
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = deptName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF007AFF))
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            // Values only, right-aligned (no labels)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                // ALLOCATED value
+                                Text(
+                                    text = FormatUtils.formatCurrency(budget),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black
+                                )
+                                
+                                Spacer(modifier = Modifier.height(6.dp))
+                                
+                                // APPROVED value
+                                Text(
+                                    text = FormatUtils.formatCurrency(deptSpent),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF007AFF)
+                                )
+                                
+                                Spacer(modifier = Modifier.height(6.dp))
+                                
+                                // REMAINING value
+                                Text(
+                                    text = FormatUtils.formatCurrency(deptRemaining),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF34C759)
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            Text(
+                                text = "${String.format("%.2f", deptUtilization)}% utilized",
+                                fontSize = 10.sp,
+                                color = Color.Gray
+                            )
+                            
+                            Spacer(modifier = Modifier.height(3.dp))
+                            
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color(0xFFE0E0E0))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(((deptUtilization.coerceIn(0.0, 100.0)) / 100.0).toFloat())
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(Color(0xFF34C759))
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1560,14 +1638,22 @@ private fun PhaseBudgetItemForModal(
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     
-    // Calculate phase budget and spending
-    val phaseBudget = phase.departments.values.sum()
+    // Filter out deleted departments (marked as anonymous)
+    val validDepartments = remember(phase.departments, phase.isanonymous) {
+        phase.departments.filter { (deptName, _) ->
+            // Only include departments that are NOT marked as anonymous (deleted)
+            phase.isanonymous[deptName] != true
+        }
+    }
+    
+    // Calculate phase budget and spending (only from valid departments)
+    val phaseBudget = validDepartments.values.sum()
     val phaseExpenses = expenses.filter { 
         it.phaseId == phase.id && it.status == ExpenseStatus.APPROVED 
     }
     val phaseSpent = phaseExpenses.sumOf { it.amount }
     val phaseRemaining = phaseBudget - phaseSpent
-    val phaseUtilization = if (phaseBudget > 0) (phaseSpent / phaseBudget * 100).toInt() else 0
+    val phaseUtilization = if (phaseBudget > 0) (phaseSpent / phaseBudget * 100) else 0.0
     
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1686,7 +1772,7 @@ private fun PhaseBudgetItemForModal(
             Spacer(modifier = Modifier.height(12.dp))
             
             Text(
-                text = "$phaseUtilization% utilized",
+                text = "${String.format("%.2f", phaseUtilization)}% utilized",
                 fontSize = 13.sp,
                 color = Color.Gray
             )
@@ -1703,7 +1789,7 @@ private fun PhaseBudgetItemForModal(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth((phaseUtilization.coerceIn(0, 100)) / 100f)
+                        .fillMaxWidth((phaseUtilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(Color(0xFF2196F3))
@@ -1711,7 +1797,7 @@ private fun PhaseBudgetItemForModal(
             }
             
             // Departments Section
-            if (phase.departments.isNotEmpty()) {
+            if (validDepartments.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 Row(
@@ -1722,7 +1808,7 @@ private fun PhaseBudgetItemForModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Departments (${phase.departments.size})",
+                        text = "Departments (${validDepartments.size})",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color.Black
@@ -1740,108 +1826,114 @@ private fun PhaseBudgetItemForModal(
                 if (isExpanded) {
                     Spacer(modifier = Modifier.height(16.dp))
                     
-                    phase.departments.forEach { (deptName, budget) ->
-                        val deptExpenses = expenses.filter { 
-                            it.department == deptName && 
-                            it.phaseId == phase.id && 
-                            it.status == ExpenseStatus.APPROVED 
-                        }
-                        val deptSpent = deptExpenses.sumOf { it.amount }
-                        val deptRemaining = budget - deptSpent
-                        val deptUtilization = if (budget > 0) (deptSpent / budget * 100).toInt() else 0
-                        
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 8.dp)
-                        ) {
-                            Text(
-                                text = deptName,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                            
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "ALLOCATED",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.Gray
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = FormatUtils.formatCurrency(budget),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Black
-                                    )
-                                }
-                                
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "APPROVED",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.Gray
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = FormatUtils.formatCurrency(deptSpent),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF007AFF)
-                                    )
-                                }
-                                
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "REMAINING",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.Gray
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = FormatUtils.formatCurrency(deptRemaining),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF34C759)
-                                    )
-                                }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        items(validDepartments.toList()) { (deptName, budget) ->
+                            val deptExpenses = expenses.filter { 
+                                it.department == deptName && 
+                                it.phaseId == phase.id && 
+                                it.status == ExpenseStatus.APPROVED 
                             }
+                            val deptSpent = deptExpenses.sumOf { it.amount }
+                            val deptRemaining = budget - deptSpent
+                            val deptUtilization = if (budget > 0) (deptSpent / budget * 100) else 0.0
                             
-                            Spacer(modifier = Modifier.height(6.dp))
-                            
-                            Text(
-                                text = "$deptUtilization% utilized",
-                                fontSize = 12.sp,
-                                color = Color.Gray
-                            )
-                            
-                            Box(
+                            Card(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(Color(0xFFE0E0E0))
+                                    .width(140.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8)),
+                                shape = RoundedCornerShape(8.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
-                                Box(
+                                Column(
                                     modifier = Modifier
-                                        .fillMaxWidth((deptUtilization.coerceIn(0, 100)) / 100f)
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(Color(0xFF2196F3))
-                                )
-                            }
-                            
-                            if (deptName != phase.departments.keys.last()) {
-                                Spacer(modifier = Modifier.height(16.dp))
+                                        .fillMaxWidth()
+                                        .padding(8.dp)
+                                ) {
+                                    // Department name with blue dot
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = deptName,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF007AFF))
+                                        )
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    // Values only, right-aligned (no labels)
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.End
+                                    ) {
+                                        // ALLOCATED value
+                                        Text(
+                                            text = FormatUtils.formatCurrency(budget),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black
+                                        )
+                                        
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        
+                                        // APPROVED value
+                                        Text(
+                                            text = FormatUtils.formatCurrency(deptSpent),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF007AFF)
+                                        )
+                                        
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        
+                                        // REMAINING value
+                                        Text(
+                                            text = FormatUtils.formatCurrency(deptRemaining),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF34C759)
+                                        )
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    Text(
+                                        text = "${String.format("%.2f", deptUtilization)}% utilized",
+                                        fontSize = 10.sp,
+                                        color = Color.Gray
+                                    )
+                                    
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(Color(0xFFE0E0E0))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(((deptUtilization.coerceIn(0.0, 100.0)) / 100.0).toFloat())
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(Color(0xFF34C759))
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -2025,9 +2117,43 @@ private fun RequestOverrideBottomSheet(
     var description by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var selectedDate by remember { mutableStateOf<Date?>(null) }
-    val datePickerState = rememberDatePickerState()
     
     val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    val phaseDateFormatter = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+    
+    // Calculate minimum date (day after phase end date)
+    val minimumDateMillis = remember(phase.endDate) {
+        if (!phase.endDate.isNullOrEmpty()) {
+            try {
+                val endDate = phaseDateFormatter.parse(phase.endDate)
+                if (endDate != null) {
+                    val calendar = Calendar.getInstance()
+                    calendar.time = endDate
+                    calendar.set(Calendar.HOUR_OF_DAY, 0)
+                    calendar.set(Calendar.MINUTE, 0)
+                    calendar.set(Calendar.SECOND, 0)
+                    calendar.set(Calendar.MILLISECOND, 0)
+                    // Add one day to get the day after end date
+                    calendar.add(Calendar.DAY_OF_MONTH, 1)
+                    calendar.timeInMillis
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+    
+    // Error state for invalid date selection
+    var dateError by remember { mutableStateOf<String?>(null) }
+    
+    // Initialize date picker state with minimum date if available
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = minimumDateMillis
+    )
     
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2171,6 +2297,16 @@ private fun RequestOverrideBottomSheet(
             
             Spacer(modifier = Modifier.height(8.dp))
             
+            // Date error message
+            if (dateError != null) {
+                Text(
+                    text = dateError ?: "",
+                    fontSize = 12.sp,
+                    color = Color(0xFFFF3B30), // Red color
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+                )
+            }
+            
             // Info message
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2184,7 +2320,7 @@ private fun RequestOverrideBottomSheet(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "The phase will be extended to this date if approved",
+                    text = "The phase will be extended to this date if approved. Please select a date after ${phase.endDate ?: "the phase end date"}.",
                     fontSize = 12.sp,
                     color = Color.Gray // Changed to gray for better contrast
                 )
@@ -2253,12 +2389,23 @@ private fun RequestOverrideBottomSheet(
     if (showDatePicker) {
         RequestOverrideDatePickerDialog(
             onDateSelected = { date ->
-                selectedDate = date
-                showDatePicker = false
+                // Validate that the selected date is after the end date
+                if (minimumDateMillis != null && date.time < minimumDateMillis) {
+                    dateError = "Please select a date after the phase end date"
+                    showDatePicker = false
+                } else {
+                    selectedDate = date
+                    dateError = null
+                    showDatePicker = false
+                }
             },
-            onDismiss = { showDatePicker = false },
+            onDismiss = { 
+                showDatePicker = false
+                dateError = null
+            },
             datePickerState = datePickerState,
-            title = "Select Extension Date"
+            title = "Select Extension Date",
+            minimumDateMillis = minimumDateMillis
         )
     }
 }
@@ -2269,7 +2416,8 @@ private fun RequestOverrideDatePickerDialog(
     onDateSelected: (Date) -> Unit,
     onDismiss: () -> Unit,
     datePickerState: DatePickerState,
-    title: String
+    title: String,
+    minimumDateMillis: Long?
 ) {
     androidx.compose.material3.DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -2290,16 +2438,30 @@ private fun RequestOverrideDatePickerDialog(
             }
         }
     ) {
-        DatePicker(
-            state = datePickerState,
-            modifier = Modifier.padding(16.dp),
-            title = {
+        Column {
+            // Show warning if minimum date is set
+            if (minimumDateMillis != null) {
+                val minimumDate = Date(minimumDateMillis)
+                val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                 Text(
-                    text = title,
-                    modifier = Modifier.padding(16.dp)
+                    text = "Please select a date after ${dateFormatter.format(minimumDate)}",
+                    fontSize = 12.sp,
+                    color = Color(0xFF007AFF),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
-            },
-            showModeToggle = false
-        )
+            }
+            
+            DatePicker(
+                state = datePickerState,
+                modifier = Modifier.padding(16.dp),
+                title = {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                },
+                showModeToggle = false
+            )
+        }
     }
 } 

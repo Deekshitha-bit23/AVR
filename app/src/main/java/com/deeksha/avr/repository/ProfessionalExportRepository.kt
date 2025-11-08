@@ -32,7 +32,7 @@ class ProfessionalExportRepository @Inject constructor(
             val result = professionalReportGenerator.generateProfessionalReport(
                 exportData = exportData,
                 projectName = exportData.department,
-                companyName = "AVR Entertainment"
+                companyName = "Tracura"
             )
             
             result.fold(
@@ -66,11 +66,11 @@ class ProfessionalExportRepository @Inject constructor(
             val writer = BufferedWriter(FileWriter(file))
             
             // Header information
-            writer.write("AVR Entertainment - Project Financial Report\n")
+            writer.write("Tracura - Project Financial Report\n")
             writer.write("Generated on: ${SimpleDateFormat("dd MMM yyyy 'at' hh:mm a", Locale.getDefault()).format(Date())}\n")
             writer.write("Report Period: ${exportData.timeRange}\n")
             writer.write("Department Filter: ${exportData.department}\n")
-            writer.write("System Version: AVR Entertainment v1.0.2\n")
+            writer.write("System Version: Tracura v1.0.2\n")
             writer.write("\n")
             
             // Executive Summary
@@ -132,7 +132,7 @@ class ProfessionalExportRepository @Inject constructor(
             
             writer.write("\n")
             writer.write("Generated on ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())} - For authorized personnel only\n")
-            writer.write("This report was generated automatically by AVR Entertainment Expense Management System\n")
+            writer.write("This report was generated automatically by Tracura Expense Management System\n")
             
             writer.close()
             

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import android.content.Intent
 import kotlinx.coroutines.delay
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.Project
@@ -116,6 +117,35 @@ fun AddExpenseScreen(
     val phases by expenseViewModel.phases.collectAsState()
     
     val context = LocalContext.current
+    
+    // Helper function to format number with commas
+    fun formatNumberWithCommas(value: String): String {
+        if (value.isEmpty()) return ""
+        // Remove all non-digit characters except decimal point
+        val cleaned = value.replace(Regex("[^0-9.]"), "")
+        if (cleaned.isEmpty()) return ""
+        
+        // Split by decimal point if exists
+        val parts = cleaned.split(".")
+        val integerPart = parts[0]
+        val decimalPart = if (parts.size > 1) ".${parts[1]}" else ""
+        
+        // Format integer part with commas
+        val formattedInteger = try {
+            if (integerPart.isEmpty()) "" else {
+                integerPart.reversed().chunked(3).joinToString(",").reversed()
+            }
+        } catch (e: Exception) {
+            integerPart
+        }
+        
+        return formattedInteger + decimalPart
+    }
+    
+    // Helper function to remove commas from number string
+    fun removeCommas(value: String): String {
+        return value.replace(",", "")
+    }
     
     // Helper function to check if phase is disabled
     fun isPhaseDisabled(phase: com.deeksha.avr.model.Phase): Boolean {
@@ -553,8 +583,12 @@ fun AddExpenseScreen(
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                             OutlinedTextField(
-                                value = formData.amount,
-                                onValueChange = { expenseViewModel.updateFormField("amount", it) },
+                                value = formatNumberWithCommas(formData.amount),
+                                onValueChange = { newValue ->
+                                    // Remove commas and update the raw value
+                                    val cleanedValue = removeCommas(newValue)
+                                    expenseViewModel.updateFormField("amount", cleanedValue)
+                                },
                                 placeholder = { Text("0", color = Color(0xFF999999)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1138,7 +1172,23 @@ fun AddExpenseScreen(
                 selectedAttachmentName?.let { name ->
                     Spacer(modifier = Modifier.height(8.dp))
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                // View attachment when clicked
+                                selectedAttachmentUri?.let { uri ->
+                                    try {
+                                        val mimeType = context.contentResolver.getType(uri) ?: "*/*"
+                                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(viewIntent)
+                                    } catch (e: Exception) {
+                                        android.util.Log.e("AddExpenseScreen", "Error viewing attachment: ${e.message}", e)
+                                    }
+                                }
+                            },
                         colors = CardDefaults.cardColors(
                             containerColor = Color(0xFFE8F5E8)
                         )
@@ -1287,7 +1337,8 @@ fun AddExpenseScreen(
                         projectId = it,
                         userId = userId,
                         userName = userName,
-                        onSuccess = onExpenseAdded
+                        onSuccess = onExpenseAdded,
+                        budgetExceeded = true // Mark that budget is exceeded
                     )
                 }
             }
@@ -1328,7 +1379,7 @@ fun ProjectDetailsCard(project: Project) {
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "AVR Entertainment",
+                    text = "Tracura",
                     fontSize = 14.sp,
                     color = Color(0xFF999999)
                 )

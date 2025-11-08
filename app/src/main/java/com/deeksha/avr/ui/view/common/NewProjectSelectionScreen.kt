@@ -95,26 +95,6 @@ fun NewProjectSelectionScreen(
         }
     }
     
-    // Show loading state while checking authentication
-    if (authState.isLoading) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                CircularProgressIndicator(color = Color(0xFF4285F4))
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Checking authentication...",
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-        return
-    }
     
     // Show error if authentication failed
     if (authState.error != null) {
@@ -451,24 +431,6 @@ fun NewProjectSelectionScreen(
             }
             
             when {
-                isLoading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF4285F4))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading projects...",
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
                 error != null -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),

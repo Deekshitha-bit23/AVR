@@ -82,7 +82,7 @@ fun ProductionHeadProjectSelectionScreen(
                 title = {
                     Column {
                         Text(
-                            text = "AVR ENTERTAINMENT",
+                            text = "TRACURA",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF4285F4)

@@ -340,6 +340,17 @@ fun BudgetExceededDialog(
                         )
                     }
                 }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Message about Production Head approval
+                Text(
+                    text = "This expense will be approved by Production head",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFD32F2F),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {

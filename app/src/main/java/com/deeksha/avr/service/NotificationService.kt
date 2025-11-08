@@ -31,7 +31,8 @@ class NotificationService @Inject constructor(
         expenseId: String,
         submittedBy: String,
         amount: Double,
-        category: String
+        category: String,
+        budgetExceeded: Boolean = false
     ): Result<Unit> {
         return try {
             Log.d("NotificationService", "🔄 Sending expense submission notification for project: $projectId, expense: $expenseId")
@@ -220,42 +221,52 @@ class NotificationService @Inject constructor(
                 Log.d("NotificationService", "📋 After fallback: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
             }
             
-            // Send notifications to approvers
-            approverIdsList.forEach { approverId ->
-                if (approverId.isNotEmpty()) {
+            // Send notifications to approvers only if budget is NOT exceeded
+            if (!budgetExceeded) {
+                approverIdsList.forEach { approverId ->
+                    if (approverId.isNotEmpty()) {
 
 
-                    val notification = Notification(
-                        recipientId = approverId,
-                        recipientRole = "APPROVER",
-                        title = "New Expense Submitted",
-                        message = "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category)",
-                        type = NotificationType.EXPENSE_SUBMITTED,
-                        projectId = projectId,
-                        projectName = projectName,
-                        relatedId = expenseId,
-                        actionRequired = true,
-                        navigationTarget = "pending_approvals/$projectId"
-                    )
+                        val notification = Notification(
+                            recipientId = approverId,
+                            recipientRole = "APPROVER",
+                            title = "New Expense Submitted",
+                            message = "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category)",
+                            type = NotificationType.EXPENSE_SUBMITTED,
+                            projectId = projectId,
+                            projectName = projectName,
+                            relatedId = expenseId,
+                            actionRequired = true,
+                            navigationTarget = "pending_approvals/$projectId"
+                        )
 
-                    notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                        Log.d("NotificationService", "✅ Sent notification to approver $approverId: $notificationId")
-                    }.onFailure { error ->
-                        Log.e("NotificationService", "❌ Failed to send notification to approver $approverId: ${error.message}")
+                        notificationRepository.createNotification(notification).onSuccess { notificationId ->
+                            Log.d("NotificationService", "✅ Sent notification to approver $approverId: $notificationId")
+                        }.onFailure { error ->
+                            Log.e("NotificationService", "❌ Failed to send notification to approver $approverId: ${error.message}")
+                        }
+                    } else {
+                        Log.w("NotificationService", "⚠️ Skipping notification for empty approver ID")
                     }
-                } else {
-                    Log.w("NotificationService", "⚠️ Skipping notification for empty approver ID")
                 }
+            } else {
+                Log.d("NotificationService", "⚠️ Budget exceeded - skipping notifications to approvers, sending only to Production Head")
             }
 
-            // Send notifications to production heads
+            // Send notifications to production heads (always, but with special message if budget exceeded)
             productionHeadIdsList.forEach { productionHeadId ->
                 if (productionHeadId.isNotEmpty()) {
+                    val message = if (budgetExceeded) {
+                        "Budget exceeded: New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category) - Requires your approval"
+                    } else {
+                        "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category)"
+                    }
+                    
                     val notification = Notification(
                         recipientId = productionHeadId,
                         recipientRole = "PRODUCTION_HEAD",
-                        title = "New Expense Submitted",
-                        message = "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category)",
+                        title = if (budgetExceeded) "Budget Exceeded - Expense Requires Approval" else "New Expense Submitted",
+                        message = message,
                         type = NotificationType.EXPENSE_SUBMITTED,
                         projectId = projectId,
                         projectName = projectName,

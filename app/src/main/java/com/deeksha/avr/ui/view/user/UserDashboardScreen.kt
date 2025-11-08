@@ -80,7 +80,7 @@ fun UserDashboardScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "AVR ENTERTAINMENT",
+                        text = "TRACURA",
                         fontSize = 30.sp, // Made bigger as requested
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -129,15 +129,7 @@ fun UserDashboardScreen(
                 .padding(paddingValues)
                 .background(Color(0xFFF5F5F5))
         ) {
-            if (isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = Color(0xFF4285F4))
-                }
-            } else {
-                LazyColumn(
+            LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -603,7 +595,6 @@ fun UserDashboardScreen(
                         }
                     }
                 }
-            }
         }
     }
 }

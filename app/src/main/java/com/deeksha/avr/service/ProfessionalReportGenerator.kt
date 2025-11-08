@@ -29,8 +29,8 @@ class ProfessionalReportGenerator @Inject constructor(
     
     suspend fun generateProfessionalReport(
         exportData: ExportData,
-        projectName: String = "AVR Entertainment",
-        companyName: String = "AVR Entertainment"
+        projectName: String = "Tracura",
+        companyName: String = "Tracura"
     ): Result<File> {
         return try {
             val fileName = "${projectName.replace(" ", "_")}_Report_${getCurrentTimestamp()}.pdf"
@@ -136,7 +136,7 @@ class ProfessionalReportGenerator @Inject constructor(
             .setFontColor(ColorConstants.WHITE)
             .setMargin(5f)
         
-        val version = Paragraph("AVR Entertainment v1.0.2")
+        val version = Paragraph("Tracura v1.0.2")
             .setFontSize(10f)
             .setFontColor(ColorConstants.WHITE)
             .setMargin(2f)
@@ -560,7 +560,7 @@ class ProfessionalReportGenerator @Inject constructor(
         document.add(Paragraph().setHeight(30f))
         
         // Footer text
-        val footerText = Paragraph("This report was generated automatically by AVR Entertainment Expense Management System")
+        val footerText = Paragraph("This report was generated automatically by Tracura Expense Management System")
             .setFontSize(8f)
             .setTextAlignment(TextAlignment.CENTER)
             .setFontColor(ColorConstants.GRAY)

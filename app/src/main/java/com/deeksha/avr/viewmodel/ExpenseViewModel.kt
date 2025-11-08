@@ -253,7 +253,8 @@ class ExpenseViewModel @Inject constructor(
         projectId: String,
         userId: String,
         userName: String,
-        onSuccess: () -> Unit
+        onSuccess: () -> Unit,
+        budgetExceeded: Boolean = false
     ) {
         viewModelScope.launch {
             _isSubmitting.value = true
@@ -422,7 +423,10 @@ class ExpenseViewModel @Inject constructor(
                 
                 _budgetValidationResult.value = budgetValidation
                 
-                if (!budgetValidation.isValid) {
+                // Check if budget is exceeded (either from validation or explicitly passed)
+                val isBudgetExceeded = budgetExceeded || !budgetValidation.isValid
+                
+                if (!budgetValidation.isValid && !budgetExceeded) {
                     _budgetWarning.value = budgetValidation.warningMessage
                     _error.value = budgetValidation.warningMessage
                     _isSubmitting.value = false
@@ -430,7 +434,11 @@ class ExpenseViewModel @Inject constructor(
                     return@launch
                 }
                 
-                Log.d("ExpenseViewModel", "✅ Budget validation passed - proceeding with expense submission")
+                if (isBudgetExceeded) {
+                    Log.d("ExpenseViewModel", "⚠️ Budget exceeded - expense will be sent to Production Head only")
+                } else {
+                    Log.d("ExpenseViewModel", "✅ Budget validation passed - proceeding with expense submission")
+                }
                 
                 // Create expense object
                 val expense = Expense(
@@ -446,7 +454,8 @@ class ExpenseViewModel @Inject constructor(
                     netAmount = amount, // For now, net amount = amount
                     attachmentUrl = formData.attachmentUri,
                     status = ExpenseStatus.PENDING,
-                    phaseId = formData.phaseId
+                    phaseId = formData.phaseId,
+                    budgetExceeded = isBudgetExceeded // Mark if budget is exceeded
                 )
                 
                 val result = expenseRepository.addExpense(expense)
@@ -459,7 +468,8 @@ class ExpenseViewModel @Inject constructor(
                     val expenseWithId = expense.copy(id = expenseId)
                     
                     // Send notifications using the expense with actual ID
-                    sendExpenseSubmissionNotifications(expenseWithId, projectId)
+                    // If budget exceeded, send only to Production Head
+                    sendExpenseSubmissionNotifications(expenseWithId, projectId, isBudgetExceeded)
                     
                     // Clear form and error
                     _formData.value = ExpenseFormData()
@@ -1179,10 +1189,10 @@ class ExpenseViewModel @Inject constructor(
         }
     }
     
-    private fun sendExpenseSubmissionNotifications(expense: Expense, projectId: String) {
+    private fun sendExpenseSubmissionNotifications(expense: Expense, projectId: String, budgetExceeded: Boolean = false) {
         viewModelScope.launch {
             try {
-                Log.d("ExpenseViewModel", "🔄 Sending expense submission notifications for expense: ${expense.id}")
+                Log.d("ExpenseViewModel", "🔄 Sending expense submission notifications for expense: ${expense.id}, budgetExceeded: $budgetExceeded")
                 
                 // Use the new NotificationService to send project-specific notifications
                 notificationService.sendExpenseSubmissionNotification(
@@ -1190,7 +1200,8 @@ class ExpenseViewModel @Inject constructor(
                         expenseId = expense.id,
                         submittedBy = expense.userName,
                         amount = expense.amount,
-                    category = expense.category
+                        category = expense.category,
+                        budgetExceeded = budgetExceeded
                 ).onSuccess {
                     Log.d("ExpenseViewModel", "✅ Successfully sent expense submission notifications")
                 }.onFailure { error ->

@@ -102,7 +102,7 @@ fun ReviewExpenseScreen(
         TopAppBar(
             title = {
                 Text(
-                    text = "AVR Entertainment",
+                    text = "Tracura",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White

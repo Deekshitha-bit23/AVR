@@ -396,28 +396,9 @@ fun AppNavHost(
             
             // Get the project from the viewmodel
             val projects by projectViewModel.projects.collectAsState()
-            val isLoading by projectViewModel.isLoading.collectAsState()
             val selectedProject = projects.find { it.id == projectId }
             
             when {
-                isLoading -> {
-                    // Show loading screen
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF4285F4))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading project...",
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
                 selectedProject != null -> {
                     ProjectNotificationScreen(
                         projectId = projectId,
@@ -490,28 +471,9 @@ fun AppNavHost(
             
             // Get the project from the viewmodel
             val projects by projectViewModel.projects.collectAsState()
-            val isLoading by projectViewModel.isLoading.collectAsState()
             val selectedProject = projects.find { it.id == projectId }
             
             when {
-                isLoading -> {
-                    // Show loading screen
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF4285F4))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading project...",
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
                 selectedProject != null -> {
                     ExpenseListScreen(
                         project = selectedProject,
@@ -576,12 +538,10 @@ fun AppNavHost(
             
             // Load project directly using ProjectRepository (works for all user roles)
             var selectedProject by remember { mutableStateOf<Project?>(null) }
-            var isLoadingProject by remember { mutableStateOf(true) }
             var projectError by remember { mutableStateOf<String?>(null) }
             
             LaunchedEffect(projectId) {
                 if (projectId.isNotEmpty()) {
-                    isLoadingProject = true
                     projectError = null
                     try {
                         val firestore = FirebaseFirestore.getInstance()
@@ -602,34 +562,13 @@ fun AppNavHost(
                     } catch (e: Exception) {
                         projectError = "Failed to load project: ${e.message}"
                         Log.e("AddExpenseNav", "❌ Error loading project: ${e.message}", e)
-                    } finally {
-                        isLoadingProject = false
                     }
                 } else {
                     projectError = "Project ID is empty"
-                    isLoadingProject = false
                 }
             }
             
             when {
-                isLoadingProject -> {
-                    // Show loading screen
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF4285F4))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading project...",
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
                 selectedProject != null && authState.user != null -> {
                     // Use user data from AuthViewModel (works for all user roles)
                     val currentUser = authState.user
@@ -732,29 +671,9 @@ fun AppNavHost(
             
             // Get the project from the viewmodel
             val projects by projectViewModel.projects.collectAsState()
-            val isLoading by projectViewModel.isLoading.collectAsState()
             val selectedProject = projects.find { it.id == projectId }
             
             when {
-                isLoading -> {
-                    // Show loading screen
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF4285F4))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading project...",
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
-
                 selectedProject != null -> {
                     ExpenseChatScreen(
                         project = selectedProject,
@@ -812,28 +731,9 @@ fun AppNavHost(
             
             // Get the project from the viewmodel
             val projects by projectViewModel.projects.collectAsState()
-            val isLoading by projectViewModel.isLoading.collectAsState()
             val selectedProject = projects.find { it.id == projectId }
             
             when {
-                isLoading -> {
-                    // Show loading screen
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF4285F4))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading project...",
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
                 selectedProject != null -> {
                     TrackSubmissionsScreen(
                         project = selectedProject,
