@@ -1,6 +1,7 @@
 package com.deeksha.avr.ui.view.approver
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,10 +11,13 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +30,10 @@ import com.deeksha.avr.viewmodel.ApprovalViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.utils.ImageUriHelper
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.launch
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -339,38 +347,143 @@ fun ReviewExpenseScreen(
                 }
 
                 // Attachment Card
+                val context = LocalContext.current
+                val hasAttachment = selectedExpense?.attachmentUrl?.isNotEmpty() == true || selectedExpense?.attachmentFileName?.isNotEmpty() == true
+                var isLoadingAttachment by remember { mutableStateOf(false) }
+                var attachmentError by remember { mutableStateOf<String?>(null) }
+                
+                // Show error toast
+                LaunchedEffect(attachmentError) {
+                    attachmentError?.let { error ->
+                        android.widget.Toast.makeText(
+                            context,
+                            "Error: $error",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        attachmentError = null
+                    }
+                }
+                
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (hasAttachment && !isLoadingAttachment) {
+                                Modifier.clickable {
+                                    selectedExpense?.attachmentUrl?.let { url ->
+                                        android.util.Log.d("ReviewExpenseScreen", "Opening attachment - URL: $url")
+                                        android.util.Log.d("ReviewExpenseScreen", "File name: ${selectedExpense?.attachmentFileName}")
+                                        
+                                        isLoadingAttachment = true
+                                        
+                                        selectedExpense?.attachmentFileName?.let { fileName ->
+                                            android.util.Log.d("ReviewExpenseScreen", "Opening with fileName: $fileName")
+                                            ImageUriHelper.openFirebaseStorageFile(
+                                                context = context,
+                                                storageUrl = url,
+                                                fileName = fileName,
+                                                onError = { error ->
+                                                    android.util.Log.e("ReviewExpenseScreen", "Error opening attachment: $error")
+                                                    isLoadingAttachment = false
+                                                    attachmentError = error
+                                                },
+                                                onSuccess = {
+                                                    android.util.Log.d("ReviewExpenseScreen", "Attachment opened successfully")
+                                                    isLoadingAttachment = false
+                                                }
+                                            )
+                                        } ?: run {
+                                            // If no fileName, try with URL only
+                                            android.util.Log.d("ReviewExpenseScreen", "Opening without fileName")
+                                            ImageUriHelper.openFirebaseStorageFile(
+                                                context = context,
+                                                storageUrl = url,
+                                                onError = { error ->
+                                                    android.util.Log.e("ReviewExpenseScreen", "Error opening attachment: $error")
+                                                    isLoadingAttachment = false
+                                                    attachmentError = error
+                                                },
+                                                onSuccess = {
+                                                    android.util.Log.d("ReviewExpenseScreen", "Attachment opened successfully")
+                                                    isLoadingAttachment = false
+                                                }
+                                            )
+                                        }
+                                        
+                                        // Reset loading state after a delay (in case onError isn't called)
+                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                            kotlinx.coroutines.delay(5000) // 5 seconds timeout
+                                            if (isLoadingAttachment) {
+                                                isLoadingAttachment = false
+                                            }
+                                        }
+                                    } ?: run {
+                                        android.util.Log.e("ReviewExpenseScreen", "No attachment URL found")
+                                        attachmentError = "No attachment URL found"
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            }
+                        ),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (hasAttachment) Color(0xFFE3F2FD) else Color.White
+                    )
                 ) {
                     Row(
-                        modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            Icons.Default.Email,
-                            contentDescription = "Attachment",
-                            tint = Color.Gray,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Attachment:",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.Black
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (selectedExpense?.attachmentUrl?.isNotEmpty() == true || selectedExpense?.attachmentFileName?.isNotEmpty() == true) {
-                                selectedExpense?.attachmentFileName?.ifEmpty { "File attached" } ?: "File attached"
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.AttachFile,
+                                contentDescription = "Attachment",
+                                tint = if (hasAttachment) Color(0xFF1976D2) else Color.Gray,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Attachment",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.Black
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (hasAttachment) {
+                                        selectedExpense?.attachmentFileName?.ifEmpty { "File attached" } ?: "File attached"
+                                    } else {
+                                        "No attachment"
+                                    },
+                                    fontSize = 14.sp,
+                                    color = if (hasAttachment) Color(0xFF1976D2) else Color.Gray
+                                )
+                            }
+                        }
+                        if (hasAttachment) {
+                            if (isLoadingAttachment) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color(0xFF1976D2)
+                                )
                             } else {
-                                "No attachment"
-                            },
-                            fontSize = 14.sp,
-                            color = Color.Gray
-                        )
+                                Icon(
+                                    Icons.Default.KeyboardArrowRight,
+                                    contentDescription = "Tap to view",
+                                    tint = Color(0xFF1976D2),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
 

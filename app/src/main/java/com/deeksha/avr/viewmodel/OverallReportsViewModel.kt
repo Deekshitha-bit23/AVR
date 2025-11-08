@@ -42,7 +42,10 @@ data class DetailedExpenseWithProject(
     val category: String = "",
     val description: String = "",
     val modeOfPayment: String = "",
-    val projectName: String = ""
+    val projectName: String = "",
+    val phaseId: String = "",
+    val attachmentUrl: String = "",
+    val attachmentFileName: String = ""
 )
 
 data class ProjectFilter(
@@ -337,7 +340,10 @@ class OverallReportsViewModel @Inject constructor(
                         category = expense.category,
                         description = expense.description,
                         modeOfPayment = expense.modeOfPayment,
-                        projectName = projectName
+                        projectName = projectName,
+                        phaseId = expense.phaseId,
+                        attachmentUrl = expense.attachmentUrl,
+                        attachmentFileName = expense.attachmentFileName
                     )
                 }.sortedByDescending { it.date?.toDate()?.time ?: 0L }
                 
@@ -521,7 +527,10 @@ class OverallReportsViewModel @Inject constructor(
                             category = detailedExpense.category,
                             description = detailedExpense.description,
                             modeOfPayment = detailedExpense.modeOfPayment,
-                            status = ExpenseStatus.APPROVED
+                            status = ExpenseStatus.APPROVED,
+                            phaseId = detailedExpense.phaseId,
+                            attachmentUrl = detailedExpense.attachmentUrl,
+                            attachmentFileName = detailedExpense.attachmentFileName
                         )
                     },
                     generatedAt = Timestamp.now()
@@ -577,7 +586,10 @@ class OverallReportsViewModel @Inject constructor(
                             category = detailedExpense.category,
                             description = detailedExpense.description,
                             modeOfPayment = detailedExpense.modeOfPayment,
-                            status = ExpenseStatus.APPROVED
+                            status = ExpenseStatus.APPROVED,
+                            phaseId = detailedExpense.phaseId,
+                            attachmentUrl = detailedExpense.attachmentUrl,
+                            attachmentFileName = detailedExpense.attachmentFileName
                         )
                     },
                     generatedAt = Timestamp.now()

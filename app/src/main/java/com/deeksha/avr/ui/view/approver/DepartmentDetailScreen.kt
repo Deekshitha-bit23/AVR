@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1155,6 +1156,16 @@ private fun ModernExpenseCard(
                                 Text(statusLabel, color = statusFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
+                        // Attachment indicator
+                        if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
+                            Icon(
+                                Icons.Default.AttachFile,
+                                contentDescription = "Has attachment",
+                                tint = Color(0xFF1976D2),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        
                         // Chat bubble
                         if (expense.status == ExpenseStatus.PENDING) {
                             Box(

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -475,6 +476,16 @@ fun ExpenseCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Attachment indicator
+                    if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.AttachFile,
+                            contentDescription = "Has attachment",
+                            tint = Color(0xFF1976D2),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    
                     Icon(
                         Icons.Default.ChatBubbleOutline,
                         contentDescription = "Comments",

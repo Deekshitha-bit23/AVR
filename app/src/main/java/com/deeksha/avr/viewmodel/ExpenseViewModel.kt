@@ -440,6 +440,51 @@ class ExpenseViewModel @Inject constructor(
                     Log.d("ExpenseViewModel", "✅ Budget validation passed - proceeding with expense submission")
                 }
                 
+                // Upload attachment to Firebase Storage if it's a local URI
+                var finalAttachmentUrl = formData.attachmentUri
+                var finalAttachmentFileName = formData.attachmentUri.substringAfterLast("/").substringBefore("?")
+                
+                // Check if attachment is a local URI (content:// or file://)
+                val isLocalUri = formData.attachmentUri.startsWith("content://") || formData.attachmentUri.startsWith("file://")
+                
+                if (isLocalUri) {
+                    Log.d("ExpenseViewModel", "📤 Uploading attachment to Firebase Storage...")
+                    try {
+                        // Extract file name from URI or use default
+                        val fileName = formData.attachmentUri.substringAfterLast("/").substringBefore("?")
+                            .takeIf { it.isNotEmpty() && it.contains(".") } 
+                            ?: "attachment_${System.currentTimeMillis()}.pdf"
+                        
+                        // Upload to Firebase Storage
+                        val uploadResult = expenseRepository.uploadAttachmentToStorage(
+                            attachmentUri = formData.attachmentUri,
+                            fileName = fileName,
+                            projectId = projectId,
+                            userId = userId
+                        )
+                        
+                        if (uploadResult.isSuccess) {
+                            val (downloadUrl, sanitizedFileName) = uploadResult.getOrNull()!!
+                            finalAttachmentUrl = downloadUrl
+                            finalAttachmentFileName = sanitizedFileName
+                            Log.d("ExpenseViewModel", "✅ Attachment uploaded successfully: $downloadUrl")
+                        } else {
+                            val error = uploadResult.exceptionOrNull()?.message ?: "Unknown error"
+                            Log.e("ExpenseViewModel", "❌ Failed to upload attachment: $error")
+                            _error.value = "Failed to upload attachment: $error"
+                            _isSubmitting.value = false
+                            return@launch
+                        }
+                    } catch (e: Exception) {
+                        Log.e("ExpenseViewModel", "❌ Error uploading attachment: ${e.message}", e)
+                        _error.value = "Failed to upload attachment: ${e.message}"
+                        _isSubmitting.value = false
+                        return@launch
+                    }
+                } else {
+                    Log.d("ExpenseViewModel", "📎 Attachment is already a remote URL, using as-is: $finalAttachmentUrl")
+                }
+                
                 // Create expense object
                 val expense = Expense(
                     projectId = projectId,
@@ -452,7 +497,8 @@ class ExpenseViewModel @Inject constructor(
                     description = formData.description,
                     modeOfPayment = formData.modeOfPayment,
                     netAmount = amount, // For now, net amount = amount
-                    attachmentUrl = formData.attachmentUri,
+                    attachmentUrl = finalAttachmentUrl,
+                    attachmentFileName = finalAttachmentFileName,
                     status = ExpenseStatus.PENDING,
                     phaseId = formData.phaseId,
                     budgetExceeded = isBudgetExceeded // Mark if budget is exceeded

@@ -1,10 +1,14 @@
 package com.deeksha.avr.repository
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.deeksha.avr.model.Expense
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.model.ExpenseSummary
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -162,6 +166,95 @@ class ExpenseRepository @Inject constructor(
             Log.e("ExpenseRepository", "❌ Error setting up user expense listeners: ${e.message}")
             trySend(emptyList())
             awaitClose { }
+        }
+    }
+    
+    /**
+     * Uploads an attachment file to Firebase Storage and returns the download URL
+     */
+    suspend fun uploadAttachmentToStorage(
+        attachmentUri: String,
+        fileName: String,
+        projectId: String,
+        userId: String
+    ): Result<Pair<String, String>> { // Returns (downloadUrl, fileName)
+        return try {
+            val context = FirebaseAuth.getInstance().app?.applicationContext
+                ?: return Result.failure(Exception("Application context not available"))
+            
+            val uri = Uri.parse(attachmentUri)
+            Log.d("ExpenseRepository", "Uploading attachment: $attachmentUri")
+            Log.d("ExpenseRepository", "File name: $fileName")
+            Log.d("ExpenseRepository", "URI scheme: ${uri.scheme}")
+            
+            // Get actual file name from content resolver if available
+            var actualFileName = fileName
+            if (uri.scheme == "content") {
+                try {
+                    val cursor = context.contentResolver.query(uri, null, null, null, null)
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            val nameIndex = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (nameIndex >= 0) {
+                                val displayName = it.getString(nameIndex)
+                                if (displayName != null && displayName.isNotEmpty()) {
+                                    actualFileName = displayName
+                                    Log.d("ExpenseRepository", "Got file name from content resolver: $actualFileName")
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("ExpenseRepository", "Could not get file name from content resolver: ${e.message}")
+                    // Use provided fileName as fallback
+                }
+            }
+            
+            // Check if URI is accessible
+            val inputStream = when (uri.scheme) {
+                "content" -> {
+                    context.contentResolver.openInputStream(uri)
+                }
+                "file" -> {
+                    java.io.File(uri.path ?: "").inputStream()
+                }
+                else -> {
+                    return Result.failure(Exception("Unsupported URI scheme: ${uri.scheme}"))
+                }
+            } ?: return Result.failure(Exception("Cannot access attachment file"))
+            
+            // Determine file extension
+            val fileExtension = actualFileName.substringAfterLast(".", "pdf")
+            val sanitizedFileName = actualFileName.replace(" ", "_").replace("[^a-zA-Z0-9._-]".toRegex(), "")
+            
+            // Create storage reference
+            val storage = FirebaseStorage.getInstance()
+            val storageRef = storage.reference
+            val attachmentRef = storageRef.child("expense_attachments/${projectId}/${userId}/${System.currentTimeMillis()}_$sanitizedFileName")
+            
+            Log.d("ExpenseRepository", "Uploading to: expense_attachments/${projectId}/${userId}/")
+            
+            // Upload file
+            val uploadTask = attachmentRef.putStream(inputStream)
+            uploadTask.addOnProgressListener { taskSnapshot ->
+                val progress = (100.0 * taskSnapshot.bytesTransferred / taskSnapshot.totalByteCount)
+                Log.d("ExpenseRepository", "Upload progress: ${progress.toInt()}%")
+            }
+            
+            // Wait for upload to complete
+            val uploadResult = uploadTask.await()
+            Log.d("ExpenseRepository", "Upload completed successfully")
+            
+            // Get download URL
+            val downloadUrl = attachmentRef.downloadUrl.await()
+            Log.d("ExpenseRepository", "Download URL obtained: $downloadUrl")
+            
+            inputStream.close()
+            
+            Result.success(Pair(downloadUrl.toString(), sanitizedFileName))
+        } catch (e: Exception) {
+            Log.e("ExpenseRepository", "Error uploading attachment: ${e.message}", e)
+            Result.failure(e)
         }
     }
     

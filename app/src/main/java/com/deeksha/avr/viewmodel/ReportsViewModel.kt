@@ -117,7 +117,9 @@ class ReportsViewModel @Inject constructor(
                         description = expense.description,
                         modeOfPayment = expense.modeOfPayment,
                         status = expense.status,
-                        phaseId = expense.phaseId
+                        phaseId = expense.phaseId,
+                        attachmentUrl = expense.attachmentUrl,
+                        attachmentFileName = expense.attachmentFileName
                     )
                 }.sortedByDescending { it.date?.toDate()?.time ?: 0L }
                 
