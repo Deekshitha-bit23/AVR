@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material3.*
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,6 +59,7 @@ import com.deeksha.avr.viewmodel.ApproverProjectViewModel
 import com.deeksha.avr.viewmodel.NotificationViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.TemporaryApproverViewModel
+import com.deeksha.avr.viewmodel.ExpenseViewModel
 import com.deeksha.avr.ui.common.NotificationBadgeComponent
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.model.CategoryBudget
@@ -94,6 +97,7 @@ import androidx.compose.ui.platform.LocalContext
 import java.util.Date
 import androidx.compose.foundation.rememberScrollState
 import com.deeksha.avr.model.ExpenseStatus
+import com.deeksha.avr.model.Expense
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1334,6 +1338,8 @@ private fun ProjectOverviewSection(
     ) {
         // Team Members Card - Dynamic count
         var showTeamMembersDialog by remember { mutableStateOf(false) }
+        var selectedUser by remember { mutableStateOf<User?>(null) }
+        var showUserExpensesSheet by remember { mutableStateOf(false) }
         val authViewModel: AuthViewModel = hiltViewModel()
         var activeTeamMembersCount by remember { mutableStateOf(0) }
         
@@ -1422,8 +1428,27 @@ modifier = Modifier.fillMaxSize(),
         if (showTeamMembersDialog) {
             TeamMembersDialog(
                 teamMemberIds = projectBudgetSummary.project?.teamMembers ?: emptyList(),
-                onDismiss = { showTeamMembersDialog = false }
+                onDismiss = { showTeamMembersDialog = false },
+                onUserClick = { user ->
+                    selectedUser = user
+                    showTeamMembersDialog = false
+                    showUserExpensesSheet = true
+                }
             )
+        }
+        
+        // User Expenses Bottom Sheet
+        selectedUser?.let { user ->
+            if (showUserExpensesSheet) {
+                UserExpensesBottomSheet(
+                    user = user,
+                    projectId = projectBudgetSummary.project?.id ?: "",
+                    onDismiss = {
+                        showUserExpensesSheet = false
+                        selectedUser = null
+                    }
+                )
+            }
         }
         
         // Phases Card - Dynamic count (showing number of phases)
@@ -2188,13 +2213,13 @@ private fun PhaseBudgetsSection(
         
         Spacer(modifier = Modifier.height(8.dp))
         
-        // Total Budget and Remaining Amount Card - Above horizontal scrolling
+        // Total Budget, Approved, and Remaining Amount Card - Above horizontal scrolling
         if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -2205,38 +2230,13 @@ private fun PhaseBudgetsSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Total Budget
-                    Column {
+                    // Total Budget - Left, Green
+                    Column(horizontalAlignment = Alignment.Start) {
                         Text(
                             text = "Total Budget",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color.Gray
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        if (isLoadingExpenses) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color(0xFF4285F4),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
-                            )
-                        }
-                    }
-                    
-                    // Remaining Amount
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Remaining",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.Gray
+                            color = Color(0xFF999999)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         if (isLoadingExpenses) {
@@ -2247,10 +2247,60 @@ private fun PhaseBudgetsSection(
                             )
                         } else {
                             Text(
+                                text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF4CAF50)
+                            )
+                        }
+                    }
+                    
+                    // Approved/Spent - Center, Blue
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Approved",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF999999)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (isLoadingExpenses) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color(0xFF4285F4),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = FormatUtils.formatCurrencyWithoutDecimals(phaseExpensesTotal),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF4285F4)
+                            )
+                        }
+                    }
+                    
+                    // Remaining - Right, Red
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Remaining",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF999999)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (isLoadingExpenses) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color(0xFFF44336),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
                                 text = FormatUtils.formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (remainingAmount >= 0) Color(0xFF4CAF50) else Color(0xFFFF5722)
+                                color = Color(0xFFF44336)
                             )
                         }
                     }
@@ -2279,7 +2329,7 @@ private fun PhaseBudgetsSection(
         }
         
         // Calculate expenses from anonymous departments for this phase only
-        // Include all expenses: Pending, Approved, and Rejected
+        // Include all expenses: Pending, Approved, and Rejected (for display in detail screen)
         val othersExpenses = remember(phaseExpenses, phaseAnonymousDepartments, phaseId) {
             phaseExpenses.filter { expense ->
                 expense.phaseId == phaseId &&
@@ -2288,8 +2338,10 @@ private fun PhaseBudgetsSection(
                 }
             }
         }
-        // Calculate total spent from all expenses (Pending, Approved, Rejected)
-        val othersSpent = othersExpenses.sumOf { it.amount }
+        // Calculate total spent from only APPROVED expenses (for "Spent" display)
+        val othersSpent = othersExpenses
+            .filter { it.status == ExpenseStatus.APPROVED }
+            .sumOf { it.amount }
         
         // Create "Others" department breakdown for this phase
         // Show "Others" card only if there are deleted departments (regardless of expenses)
@@ -2305,8 +2357,11 @@ private fun PhaseBudgetsSection(
             } else null
         }
         
-        // Filter out "Others" from regular departments to avoid duplicates
-        val regularDepartments = departments.filter { it.department != "Others" }
+        // Filter out "Others" and departments with same name as phase from regular departments
+        val regularDepartments = departments.filter { dept ->
+            dept.department != "Others" && 
+            !dept.department.trim().equals(title.trim(), ignoreCase = true) // Filter out departments with same name as phase
+        }
         
         if (regularDepartments.isNotEmpty() || othersDepartment != null) {
             // Deduplicate departments by department name to avoid showing duplicates
@@ -2840,14 +2895,17 @@ private fun LegendItem(
 }
 
 // Team Members Dialog
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TeamMembersDialog(
     teamMemberIds: List<String>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onUserClick: (User) -> Unit = {}
 ) {
     val authViewModel: AuthViewModel = hiltViewModel()
     var teamMembers by remember { mutableStateOf<List<User>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     
     LaunchedEffect(teamMemberIds) {
         isLoading = true
@@ -2869,29 +2927,76 @@ private fun TeamMembersDialog(
         isLoading = false
     }
     
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Team Members",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF8B5FBF)
+        sheetState = sheetState,
+        containerColor = Color(0xFFF5F5F7),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
             )
-        },
-        text = {
-            if (teamMemberIds.isEmpty()) {
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 500.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "No team members assigned to this project.",
-                    fontSize = 14.sp,
-                    color = Color.Gray,
-                    modifier = Modifier.padding(16.dp)
+                    text = "Team Members",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111111)
                 )
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Done",
+                        fontSize = 17.sp,
+                        color = Color(0xFF8B5FBF),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(20.dp))
+            
+            // Content
+            if (teamMemberIds.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 100.dp)
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No team members assigned to this project.",
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
+                }
             } else if (isLoading) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .heightIn(min = 100.dp)
+                        .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(
@@ -2901,36 +3006,34 @@ private fun TeamMembersDialog(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 400.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 350.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(teamMembers) { member ->
-                        TeamMemberItem(user = member)
+                        TeamMemberItem(
+                            user = member,
+                            onClick = { onUserClick(member) }
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = "Close",
-                    color = Color(0xFF8B5FBF),
-                    fontWeight = FontWeight.Medium
-                )
-            }
         }
-    )
+    }
 }
 
 // Team Member Item Component
 @Composable
 private fun TeamMemberItem(
-    user: User
+    user: User,
+    onClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .clickable { onClick() }
+            .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Avatar
@@ -3241,8 +3344,30 @@ private fun AddPhaseBottomSheet(
                         } else {
                             deptAmt.toDoubleOrNull() ?: 0.0
                         }
-                        if (deptName.isNotEmpty() && amt >= 0) {
-                            departments = departments + Pair(deptName.trim(), amt)
+                        val trimmedDeptName = deptName.trim()
+                        
+                        // Prevent department name from being the same as phase name
+                        if (trimmedDeptName.equals(phaseName.trim(), ignoreCase = true)) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Department name cannot be the same as phase name",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return@Button
+                        }
+                        
+                        // Check if department already exists
+                        if (departments.any { it.first.equals(trimmedDeptName, ignoreCase = true) }) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Department already exists",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return@Button
+                        }
+                        
+                        if (trimmedDeptName.isNotEmpty() && amt >= 0) {
+                            departments = departments + Pair(trimmedDeptName, amt)
                             deptName = ""
                             deptAmt = ""
                         }
@@ -3576,4 +3701,526 @@ private fun EditPhaseBottomSheet(
             title = "Select End Date"
         )
     }
+}
+
+// User Expenses Bottom Sheet
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UserExpensesBottomSheet(
+    user: User,
+    projectId: String,
+    onDismiss: () -> Unit
+) {
+    val expenseViewModel: ExpenseViewModel = hiltViewModel()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedStatus by remember { mutableStateOf<ExpenseStatus?>(null) }
+    
+    var expenses by remember { mutableStateOf<List<Expense>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    
+    // Collect expenses from viewmodel
+    val allExpenses by expenseViewModel.expenses.collectAsState()
+    
+    // Load user expenses for the project
+    LaunchedEffect(user.phone, projectId) {
+        isLoading = true
+        scope.launch {
+            try {
+                expenseViewModel.loadUserExpensesForProjectDirect(projectId, user.phone)
+                // Wait a bit for the state to update
+                kotlinx.coroutines.delay(500)
+            } catch (e: Exception) {
+                // Error handled
+            }
+        }
+    }
+    
+    // Update expenses when allExpenses changes
+    LaunchedEffect(allExpenses, user.phone) {
+        expenses = allExpenses.filter { it.userId == user.phone || it.userName == user.name }
+        isLoading = false
+    }
+    
+    // Calculate summary
+    val totalExpenses = expenses.size
+    val totalAmount = expenses.sumOf { it.amount }
+    val approvedAmount = expenses.filter { it.status == ExpenseStatus.APPROVED }.sumOf { it.amount }
+    val pendingAmount = expenses.filter { it.status == ExpenseStatus.PENDING }.sumOf { it.amount }
+    val rejectedAmount = expenses.filter { it.status == ExpenseStatus.REJECTED }.sumOf { it.amount }
+    
+    // Filter expenses
+    val filteredExpenses = remember(expenses, searchQuery, selectedStatus) {
+        expenses.filter { expense ->
+            val statusMatch = selectedStatus == null || expense.status == selectedStatus
+            val searchMatch = searchQuery.isEmpty() ||
+                expense.description.contains(searchQuery, ignoreCase = true) ||
+                expense.amount.toString().contains(searchQuery, ignoreCase = true) ||
+                expense.category.contains(searchQuery, ignoreCase = true)
+            statusMatch && searchMatch
+        }
+    }
+    
+    // Get user initial for avatar
+    val userInitial = user.name.take(1).uppercase().ifEmpty { "U" }
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFFF5F5F7),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header with Done button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Done",
+                        fontSize = 17.sp,
+                        color = Color(0xFF007AFF),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            // Search Bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search expenses by amount, description, de...", fontSize = 14.sp) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = Color(0xFF999999)
+                    )
+                },
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color(0xFF007AFF),
+                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                    focusedTextColor = Color.Black,
+                    unfocusedTextColor = Color.Black
+                ),
+                singleLine = true
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // User Avatar and Name
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Avatar - Light blue background with dark blue letter
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE3F2FD)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = userInitial,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1976D2)
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // User Name
+                Text(
+                    text = user.name.ifEmpty { "Unknown User" },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Summary Section
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Total Expenses Count
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = totalExpenses.toString(),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Total",
+                        fontSize = 14.sp,
+                        color = Color(0xFF999999)
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Total Amount
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = FormatUtils.formatCurrency(totalAmount),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF4CAF50)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Total Amount",
+                        fontSize = 14.sp,
+                        color = Color(0xFF999999)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Status Breakdown Chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Approved Chip
+                StatusChip(
+                    modifier = Modifier.weight(1f),
+                    status = "Approved",
+                    amount = approvedAmount,
+                    color = Color(0xFF4CAF50),
+                    backgroundColor = Color(0xFFE8F5E9),
+                    isSelected = selectedStatus == ExpenseStatus.APPROVED,
+                    onClick = {
+                        selectedStatus = if (selectedStatus == ExpenseStatus.APPROVED) null else ExpenseStatus.APPROVED
+                    }
+                )
+                
+                // Pending Chip
+                StatusChip(
+                    modifier = Modifier.weight(1f),
+                    status = "Pending",
+                    amount = pendingAmount,
+                    color = Color(0xFFFF9800),
+                    backgroundColor = Color(0xFFFFF3E0),
+                    isSelected = selectedStatus == ExpenseStatus.PENDING,
+                    onClick = {
+                        selectedStatus = if (selectedStatus == ExpenseStatus.PENDING) null else ExpenseStatus.PENDING
+                    }
+                )
+                
+                // Rejected Chip
+                StatusChip(
+                    modifier = Modifier.weight(1f),
+                    status = "Rejected",
+                    amount = rejectedAmount,
+                    color = Color(0xFFF44336),
+                    backgroundColor = Color(0xFFFFEBEE),
+                    isSelected = selectedStatus == ExpenseStatus.REJECTED,
+                    onClick = {
+                        selectedStatus = if (selectedStatus == ExpenseStatus.REJECTED) null else ExpenseStatus.REJECTED
+                    }
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Expense List
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Color(0xFF4285F4))
+                }
+            } else if (filteredExpenses.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No expenses found",
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredExpenses) { expense ->
+                        UserExpenseCard(expense = expense)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Status Chip Component
+@Composable
+private fun StatusChip(
+    modifier: Modifier = Modifier,
+    status: String,
+    amount: Double,
+    color: Color,
+    backgroundColor: Color,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = backgroundColor
+        ),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 0.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                )
+                Text(
+                    text = status,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.Black
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = FormatUtils.formatCurrency(amount),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black
+            )
+        }
+    }
+}
+
+// User Expense Card Component
+@Composable
+private fun UserExpenseCard(expense: Expense) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            // Top Row - Status and Amount
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                // Status Chip
+                StatusBadge(status = expense.status)
+                
+                // Amount
+                Text(
+                    text = FormatUtils.formatCurrency(expense.amount),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(10.dp))
+            
+            // Description
+            Text(
+                text = expense.description.ifEmpty { expense.category },
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Department
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = Color(0xFF999999),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = expense.department.ifEmpty { "No Department" },
+                    fontSize = 13.sp,
+                    color = Color(0xFF999999)
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            // Date & Time
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DateRange,
+                    contentDescription = null,
+                    tint = Color(0xFF999999),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = formatExpenseDate(expense.date),
+                    fontSize = 13.sp,
+                    color = Color(0xFF999999)
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(10.dp))
+            
+            // Payment Method
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                PaymentMethodChip(modeOfPayment = expense.modeOfPayment)
+            }
+        }
+    }
+}
+
+// Status Badge Component
+@Composable
+private fun StatusBadge(status: ExpenseStatus) {
+    val (text, color, backgroundColor) = when (status) {
+        ExpenseStatus.APPROVED -> Triple("Approved", Color(0xFF4CAF50), Color(0xFFE8F5E9))
+        ExpenseStatus.PENDING -> Triple("Pending", Color(0xFFFF9800), Color(0xFFFFF3E0))
+        ExpenseStatus.REJECTED -> Triple("Rejected", Color(0xFFF44336), Color(0xFFFFEBEE))
+        else -> Triple("Draft", Color.Gray, Color(0xFFF5F5F5))
+    }
+    
+    Card(
+        colors = CardDefaults.cardColors(containerColor = backgroundColor),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = color
+            )
+        }
+    }
+}
+
+// Payment Method Chip Component
+@Composable
+private fun PaymentMethodChip(modeOfPayment: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = when (modeOfPayment.lowercase()) {
+                    "cash" -> "By cash"
+                    "upi" -> "By UPI"
+                    "check" -> "By Cheque"
+                    else -> "By ${modeOfPayment}"
+                },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF1976D2)
+            )
+        }
+    }
+}
+
+// Helper function to format expense date
+private fun formatExpenseDate(timestamp: com.google.firebase.Timestamp?): String {
+    if (timestamp == null) return "No date"
+    val date = timestamp.toDate()
+    val dateFormat = java.text.SimpleDateFormat("MMM d, yyyy 'at' h:mm a", java.util.Locale.US)
+    return dateFormat.format(date)
 }

@@ -384,6 +384,22 @@ class ExpenseViewModel @Inject constructor(
                     return@launch
                 }
                 
+                // Validate description field
+                if (formData.description.isEmpty() || formData.description.isBlank()) {
+                    _error.value = "Please enter a description"
+                    _fieldError.value = "description"
+                    _isSubmitting.value = false
+                    return@launch
+                }
+                
+                // Validate attachment field
+                if (formData.attachmentUri.isEmpty()) {
+                    _error.value = "Please add an attachment"
+                    _fieldError.value = "attachment"
+                    _isSubmitting.value = false
+                    return@launch
+                }
+                
                 // Parse date (reuse dateFormat from above)
                 val parsedDate = try {
                     dateFormat.parse(formData.date)

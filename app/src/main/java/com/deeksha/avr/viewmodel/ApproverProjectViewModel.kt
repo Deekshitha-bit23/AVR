@@ -117,6 +117,16 @@ class ApproverProjectViewModel @Inject constructor(
             try {
                 Log.d("ApproverProjectVM", "🚀 Adding department: $departmentName (₹$budget) to phase: $phaseId in project: $projectId")
                 
+                // Get phase to check if department name matches phase name
+                val phases = projectRepository.getPhasesForProject(projectId)
+                val phase = phases.firstOrNull { it.id == phaseId }
+                
+                // Prevent department name from being the same as phase name
+                if (phase != null && departmentName.trim().equals(phase.phaseName.trim(), ignoreCase = true)) {
+                    Log.e("ApproverProjectVM", "❌ Cannot add department with same name as phase: ${phase.phaseName}")
+                    return@launch
+                }
+                
                 val result = projectRepository.addDepartmentToPhase(
                     projectId = projectId,
                     phaseId = phaseId,

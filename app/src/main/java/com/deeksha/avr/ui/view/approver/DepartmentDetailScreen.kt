@@ -45,6 +45,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -818,35 +820,47 @@ fun DepartmentDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(20.dp)
+                                .padding(16.dp)
                         ) {
-                            // Budget Row - Total Budget, Spent, Remaining
+                            // Total Budget at top center
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "Total Budget",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF999999),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = FormatUtils.formatCurrency(departmentBudget),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(12.dp))
+                            
+                            // Spent and Remaining at bottom
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
                             ) {
-                                // Total Budget Column
-                                Column {
-                                    Text(
-                                        text = "Total Budget",
-                                        fontSize = 14.sp,
-                                        color = Color.Gray
-                                    )
-                                    Text(
-                                        text = FormatUtils.formatCurrency(departmentBudget),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Black
-                                    )
-                                }
-                                
-                                // Spent Column
-                                Column {
+                                // Spent Column - Left aligned
+                                Column(
+                                    horizontalAlignment = Alignment.Start
+                                ) {
                                     Text(
                                         text = "Spent",
-                                        fontSize = 14.sp,
-                                        color = Color.Gray
+                                        fontSize = 13.sp,
+                                        color = Color(0xFF999999)
                                     )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = FormatUtils.formatCurrency(totalSpent),
                                         fontSize = 18.sp,
@@ -855,23 +869,46 @@ fun DepartmentDetailScreen(
                                     )
                                 }
                                 
-                                // Remaining Column
-                                Column {
+                                // Remaining Column - Right aligned with triangle
+                                Column(
+                                    horizontalAlignment = Alignment.End
+                                ) {
                                     Text(
                                         text = "Remaining",
-                                        fontSize = 14.sp,
-                                        color = Color.Gray
+                                        fontSize = 13.sp,
+                                        color = Color(0xFF999999)
                                     )
-                                    Text(
-                                        text = FormatUtils.formatCurrency(remaining),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (remaining < 0) Color(0xFFF44336) else Color(0xFF4285F4)
-                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = FormatUtils.formatCurrency(remaining),
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (remaining < 0) Color(0xFFF44336) else Color(0xFF4285F4)
+                                        )
+                                        // Triangle shape
+                                        Canvas(
+                                            modifier = Modifier.size(12.dp)
+                                        ) {
+                                            val trianglePath = Path().apply {
+                                                moveTo(size.width / 2f, 0f) // Top point
+                                                lineTo(0f, size.height) // Bottom left
+                                                lineTo(size.width, size.height) // Bottom right
+                                                close()
+                                            }
+                                            drawPath(
+                                                path = trianglePath,
+                                                color = if (remaining < 0) Color(0xFFF44336) else Color(0xFF4285F4)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             
                             // Budget Utilization Section
                             Row(

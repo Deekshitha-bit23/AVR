@@ -267,7 +267,8 @@ fun AddExpenseScreen(
                         "phase" to 630f, // ~180dp for Phase field
                         "department" to 980f, // ~280dp for Department field
                         "category" to 1330f, // ~380dp for Category field
-                        "description" to 1680f // ~480dp for Description field
+                        "description" to 1680f, // ~480dp for Description field
+                        "attachment" to 2100f // ~600dp for Attachment field
                     )
                     
                     val offset = fieldOffsets[fieldName] ?: 0f
@@ -397,6 +398,22 @@ fun AddExpenseScreen(
             )
         )
         
+        // Helper function to get field-specific error - defined at composable level for access from all sections
+        fun getFieldError(fieldName: String): String? {
+            return error?.let { err ->
+                when {
+                    fieldName == "date" && (err.contains("date", ignoreCase = true) || err.contains("Please select a date", ignoreCase = true)) -> err
+                    fieldName == "amount" && (err.contains("amount", ignoreCase = true) || err.contains("Please enter a valid amount", ignoreCase = true)) -> err
+                    fieldName == "phase" && (err.contains("phase", ignoreCase = true) || err.contains("Please select a phase", ignoreCase = true)) -> err
+                    fieldName == "department" && (err.contains("department", ignoreCase = true) || err.contains("Please select a department", ignoreCase = true)) -> err
+                    fieldName == "category" && (err.contains("category", ignoreCase = true) || err.contains("Please select a category", ignoreCase = true)) -> err
+                    fieldName == "description" && (err.contains("description", ignoreCase = true) || err.contains("Please enter a description", ignoreCase = true)) -> err
+                    fieldName == "attachment" && (err.contains("attachment", ignoreCase = true) || err.contains("Please add an attachment", ignoreCase = true)) -> err
+                    else -> null
+                }
+            }
+        }
+        
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -462,20 +479,6 @@ fun AddExpenseScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Helper function to get field-specific error
-                        fun getFieldError(fieldName: String): String? {
-                            return error?.let { err ->
-                                when {
-                                    fieldName == "date" && (err.contains("date", ignoreCase = true) || err.contains("Please select a date", ignoreCase = true)) -> err
-                                    fieldName == "amount" && (err.contains("amount", ignoreCase = true) || err.contains("Please enter a valid amount", ignoreCase = true)) -> err
-                                    fieldName == "phase" && (err.contains("phase", ignoreCase = true) || err.contains("Please select a phase", ignoreCase = true)) -> err
-                                    fieldName == "department" && (err.contains("department", ignoreCase = true) || err.contains("Please select a department", ignoreCase = true)) -> err
-                                    fieldName == "category" && (err.contains("category", ignoreCase = true) || err.contains("Please select a category", ignoreCase = true)) -> err
-                                    else -> null
-                                }
-                            }
-                        }
-                        
                         // Date Field - Pill-shaped button
                         Column(
                             modifier = Modifier.onGloballyPositioned { coordinates ->
@@ -968,22 +971,31 @@ fun AddExpenseScreen(
                         }
                         
                         // Description Field
-                        Column {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["description"] = coordinates.positionInParent().y
+                            }
+                        ) {
                             Text(
                                 text = "Description",
                                 fontSize = 16.sp,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
+                            val descriptionError = getFieldError("description")
                             OutlinedTextField(
                                 value = formData.description,
                                 onValueChange = { expenseViewModel.updateFormField("description", it) },
                                 placeholder = { Text("Enter description", color = Color(0xFF999999)) },
                                 minLines = 3,
                                 modifier = Modifier.fillMaxWidth(),
+                                isError = descriptionError != null,
+                                supportingText = descriptionError?.let { 
+                                    { Text(it, color = Color(0xFFD32F2F)) }
+                                },
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF4285F4),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedBorderColor = if (descriptionError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                                    unfocusedBorderColor = if (descriptionError != null) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                     focusedTextColor = Color.Black,
                                     unfocusedTextColor = Color.Black
                                 ),
@@ -1060,37 +1072,66 @@ fun AddExpenseScreen(
             
             // ATTACHMENT Section
             item {
-                Text(
-                    text = "ATTACHMENT (OPTIONAL)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF999999),
-                    letterSpacing = 0.5.sp,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                OutlinedButton(
-                    onClick = { showAttachmentDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = Color(0xFF4285F4)
-                    ),
-                    border = ButtonDefaults.outlinedButtonBorder.copy(width = 1.dp),
-                    shape = RoundedCornerShape(8.dp)
+                Column(
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        fieldPositions["attachment"] = coordinates.positionInParent().y
+                    }
                 ) {
-                    Icon(
-                        Icons.Default.AttachFile,
-                        contentDescription = "Add Attachment",
-                        tint = Color(0xFF4285F4),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Add Attachment",
-                        fontSize = 16.sp,
-                        color = Color(0xFF4285F4)
+                        text = "ATTACHMENT",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF999999),
+                        letterSpacing = 0.5.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
+                    val attachmentError = getFieldError("attachment")
+                    OutlinedButton(
+                        onClick = { showAttachmentDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .then(
+                                if (attachmentError != null) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = Color(0xFFD32F2F),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (attachmentError != null) Color(0xFFD32F2F) else Color(0xFF4285F4)
+                        ),
+                        border = ButtonDefaults.outlinedButtonBorder.copy(
+                            width = if (attachmentError != null) 2.dp else 1.dp
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AttachFile,
+                            contentDescription = "Add Attachment",
+                            tint = if (attachmentError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Add Attachment",
+                            fontSize = 16.sp,
+                            color = if (attachmentError != null) Color(0xFFD32F2F) else Color(0xFF4285F4)
+                        )
+                    }
+                    // Show error message for attachment
+                    attachmentError?.let { errorMsg ->
+                        Text(
+                            text = errorMsg,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                        )
+                    }
                 }
                 
                 // Show selected attachment info

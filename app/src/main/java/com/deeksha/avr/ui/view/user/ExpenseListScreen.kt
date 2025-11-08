@@ -611,10 +611,7 @@ fun DepartmentBudgetCard(
                     .sumOf { it.amount }
                 
                 val remaining = budget - spent
-                // Use proper rounding to ensure accurate percentage even for small amounts like ₹1
-                val utilization = if (budget > 0) {
-                    kotlin.math.round((spent / budget * 100) * 100.0) / 100.0
-                } else 0.0
+                val utilization = if (budget > 0) (spent / budget * 100).toInt() else 0
                 
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -681,7 +678,7 @@ fun DepartmentBudgetCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     Text(
-                        text = "${String.format("%.2f", utilization)}% utilized",
+                        text = "$utilization% utilized",
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
@@ -695,7 +692,7 @@ fun DepartmentBudgetCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth((utilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
+                                .fillMaxWidth((utilization.coerceIn(0, 100)) / 100f)
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(Color(0xFF2196F3))
@@ -714,10 +711,7 @@ fun DepartmentBudgetCard(
                     .filter { it.status == ExpenseStatus.APPROVED }
                     .sumOf { it.amount }
                 val remaining = budget - spent
-                // Use proper rounding to ensure accurate percentage even for small amounts like ₹1
-                val utilization = if (budget > 0) {
-                    kotlin.math.round((spent / budget * 100) * 100.0) / 100.0
-                } else 0.0
+                val utilization = if (budget > 0) (spent / budget * 100).toInt() else 0
                 
                 Text(
                     text = "General",
@@ -783,7 +777,7 @@ fun DepartmentBudgetCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 Text(
-                    text = "${String.format("%.2f", utilization)}% utilized",
+                    text = "$utilization% utilized",
                     fontSize = 13.sp,
                     color = Color.Gray
                 )
@@ -797,7 +791,7 @@ fun DepartmentBudgetCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth((utilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
+                            .fillMaxWidth((utilization.coerceIn(0, 100)) / 100f)
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF2196F3))
@@ -944,7 +938,7 @@ fun PhaseBudgetBreakdownCard(
                         navController = navController
                     )
                     if (index < phasesToShow.size - 1) {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
             }
@@ -1125,10 +1119,7 @@ private fun PhaseBudgetItem(
     }
     val phaseSpent = phaseExpenses.sumOf { it.amount }
     val phaseRemaining = phaseBudget - phaseSpent
-    // Use proper rounding to ensure accurate percentage even for small amounts like ₹1
-    val phaseUtilization = if (phaseBudget > 0) {
-        kotlin.math.round((phaseSpent / phaseBudget * 100) * 100.0) / 100.0
-    } else 0.0
+    val phaseUtilization = if (phaseBudget > 0) (phaseSpent / phaseBudget * 100).toInt() else 0
     
     // Check if phase is current
     val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -1154,9 +1145,17 @@ private fun PhaseBudgetItem(
         }
     } catch (_: Exception) { true }
     
-    Column(
-        modifier = Modifier.fillMaxWidth()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
         // Phase Header with Expand/Collapse and Three Dots Menu
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1378,7 +1377,7 @@ private fun PhaseBudgetItem(
         Spacer(modifier = Modifier.height(8.dp))
         
         Text(
-            text = "${String.format("%.2f", phaseUtilization)}% utilized",
+            text = "$phaseUtilization% utilized",
             fontSize = 13.sp,
             color = Color.Gray
         )
@@ -1393,7 +1392,7 @@ private fun PhaseBudgetItem(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth((phaseUtilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
+                    .fillMaxWidth((phaseUtilization.coerceIn(0, 100)) / 100f)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(Color(0xFF2196F3))
@@ -1414,10 +1413,7 @@ private fun PhaseBudgetItem(
                 }
                 val deptSpent = deptExpenses.sumOf { it.amount }
                 val deptRemaining = budget - deptSpent
-                // Use proper rounding to ensure accurate percentage even for small amounts like ₹1
-                val deptUtilization = if (budget > 0) {
-                    kotlin.math.round((deptSpent / budget * 100) * 100.0) / 100.0
-                } else 0.0
+                val deptUtilization = if (budget > 0) (deptSpent / budget * 100).toInt() else 0
                 
                 Column(
                     modifier = Modifier
@@ -1488,7 +1484,7 @@ private fun PhaseBudgetItem(
                     Spacer(modifier = Modifier.height(6.dp))
                     
                     Text(
-                        text = "${String.format("%.2f", deptUtilization)}% utilized",
+                        text = "$deptUtilization% utilized",
                         fontSize = 12.sp,
                         color = Color.Gray
                     )
@@ -1502,7 +1498,7 @@ private fun PhaseBudgetItem(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth((deptUtilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
+                                .fillMaxWidth((deptUtilization.coerceIn(0, 100)) / 100f)
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(Color(0xFF2196F3))
@@ -1514,6 +1510,7 @@ private fun PhaseBudgetItem(
                     }
                 }
             }
+        }
         }
     }
     
@@ -1570,10 +1567,7 @@ private fun PhaseBudgetItemForModal(
     }
     val phaseSpent = phaseExpenses.sumOf { it.amount }
     val phaseRemaining = phaseBudget - phaseSpent
-    // Use proper rounding to ensure accurate percentage even for small amounts like ₹1
-    val phaseUtilization = if (phaseBudget > 0) {
-        kotlin.math.round((phaseSpent / phaseBudget * 100) * 100.0) / 100.0
-    } else 0.0
+    val phaseUtilization = if (phaseBudget > 0) (phaseSpent / phaseBudget * 100).toInt() else 0
     
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1692,7 +1686,7 @@ private fun PhaseBudgetItemForModal(
             Spacer(modifier = Modifier.height(12.dp))
             
             Text(
-                text = "${String.format("%.2f", phaseUtilization)}% utilized",
+                text = "$phaseUtilization% utilized",
                 fontSize = 13.sp,
                 color = Color.Gray
             )
@@ -1709,7 +1703,7 @@ private fun PhaseBudgetItemForModal(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth((phaseUtilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
+                        .fillMaxWidth((phaseUtilization.coerceIn(0, 100)) / 100f)
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(Color(0xFF2196F3))
@@ -1754,10 +1748,7 @@ private fun PhaseBudgetItemForModal(
                         }
                         val deptSpent = deptExpenses.sumOf { it.amount }
                         val deptRemaining = budget - deptSpent
-                        // Use proper rounding to ensure accurate percentage even for small amounts like ₹1
-                        val deptUtilization = if (budget > 0) {
-                            kotlin.math.round((deptSpent / budget * 100) * 100.0) / 100.0
-                        } else 0.0
+                        val deptUtilization = if (budget > 0) (deptSpent / budget * 100).toInt() else 0
                         
                         Column(
                             modifier = Modifier
@@ -1828,7 +1819,7 @@ private fun PhaseBudgetItemForModal(
                             Spacer(modifier = Modifier.height(6.dp))
                             
                             Text(
-                                text = "${String.format("%.2f", deptUtilization)}% utilized",
+                                text = "$deptUtilization% utilized",
                                 fontSize = 12.sp,
                                 color = Color.Gray
                             )
@@ -1842,7 +1833,7 @@ private fun PhaseBudgetItemForModal(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth((deptUtilization.coerceIn(0.0, 100.0) / 100.0).toFloat())
+                                        .fillMaxWidth((deptUtilization.coerceIn(0, 100)) / 100f)
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp))
                                         .background(Color(0xFF2196F3))
