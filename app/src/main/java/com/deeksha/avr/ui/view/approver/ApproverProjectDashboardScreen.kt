@@ -1753,21 +1753,46 @@ private fun PhaseBudgetsSection(
     // Calculate total budget for this phase
     val totalPhaseBudget = departments.sumOf { it.budgetAllocated }
     
-    // Calculate remaining amount from expenses
-    var phaseExpensesTotal by remember { mutableStateOf(0.0) }
-    var isLoadingExpenses by remember { mutableStateOf(false) }
+    // Get expenses for this phase to calculate "Others" spent
+    val phaseExpenses = if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+        approverProjectViewModel.projectExpenses.collectAsState().value
+    } else {
+        emptyList()
+    }
     
-    LaunchedEffect(phaseId, projectId) {
-        if (projectId.isNotEmpty() && phaseId.isNotEmpty() && expenseRepository != null) {
-            isLoadingExpenses = true
-            try {
-                phaseExpensesTotal = expenseRepository.getPhaseExpensesTotal(projectId, phaseId)
-            } catch (e: Exception) {
-                android.util.Log.e("PhaseBudgetsSection", "Error loading phase expenses: ${e.message}")
-            } finally {
-                isLoadingExpenses = false
+    // Get phase data to find anonymous departments for this specific phase
+    val allPhases = if (approverProjectViewModel != null) {
+        approverProjectViewModel.allPhases.collectAsState().value
+    } else {
+        emptyList()
+    }
+    
+    // Get the current phase to find its anonymous departments
+    val currentPhase = allPhases.firstOrNull { it.id == phaseId }
+    val phaseAnonymousDepartments = remember(currentPhase) {
+        currentPhase?.isanonymous?.filter { it.value == true }?.keys?.toList() ?: emptyList()
+    }
+    
+    // Calculate expenses from anonymous departments for this phase only
+    val othersExpenses = remember(phaseExpenses, phaseAnonymousDepartments, phaseId) {
+        phaseExpenses.filter { expense ->
+            expense.phaseId == phaseId &&
+            phaseAnonymousDepartments.any { anonymousDept ->
+                expense.department.trim().equals(anonymousDept.trim(), ignoreCase = true)
             }
         }
+    }
+    
+    // Calculate total spent from only APPROVED expenses (for "Others" spent)
+    val othersSpent = othersExpenses
+        .filter { it.status == ExpenseStatus.APPROVED }
+        .sumOf { it.amount }
+    
+    // Calculate approved amount as sum of all spent amounts from departments in this phase
+    // This includes regular departments' spent + othersSpent
+    val phaseExpensesTotal = remember(departments, othersSpent) {
+        val departmentsSpent = departments.sumOf { it.spent }
+        departmentsSpent + othersSpent
     }
     
     val remainingAmount = totalPhaseBudget - phaseExpensesTotal
@@ -1830,6 +1855,26 @@ private fun PhaseBudgetsSection(
                             color = daysRemainingColor,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                    
+                    // Total Budget below days remaining - Green
+                    if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(
+                                text = "Total Budget",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF666666)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF4CAF50)
+                            )
+                        }
                     }
                 }
                 
@@ -2221,7 +2266,7 @@ private fun PhaseBudgetsSection(
         
         Spacer(modifier = Modifier.height(8.dp))
         
-        // Total Budget, Approved, and Remaining Amount Card - Above horizontal scrolling
+        // Approved and Remaining Amount Card - Below Total Budget
         if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
             Card(
                 modifier = Modifier
@@ -2238,118 +2283,42 @@ private fun PhaseBudgetsSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Total Budget - Left, Green
+                    // Approved - Left, Blue
                     Column(horizontalAlignment = Alignment.Start) {
                         Text(
-                            text = "Total Budget",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF999999)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        if (isLoadingExpenses) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color(0xFF4CAF50),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4CAF50)
-                            )
-                        }
-                    }
-                    
-                    // Approved/Spent - Center, Blue
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
                             text = "Approved",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF999999)
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFF666666)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        if (isLoadingExpenses) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color(0xFF4285F4),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = FormatUtils.formatCurrencyWithoutDecimals(phaseExpensesTotal),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4285F4)
-                            )
-                        }
+                        Text(
+                            text = FormatUtils.formatCurrencyWithoutDecimals(phaseExpensesTotal),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4285F4)
+                        )
                     }
                     
                     // Remaining - Right, Red
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "Remaining",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF999999)
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFF666666)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        if (isLoadingExpenses) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color(0xFFF44336),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = FormatUtils.formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF44336)
-                            )
-                        }
+                        Text(
+                            text = FormatUtils.formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFF3B30)
+                        )
                     }
                 }
             }
         }
-        
-        // Get phase data to find anonymous departments for this specific phase
-        val allPhases = if (approverProjectViewModel != null) {
-            approverProjectViewModel.allPhases.collectAsState().value
-        } else {
-            emptyList()
-        }
-        
-        // Get the current phase to find its anonymous departments
-        val currentPhase = allPhases.firstOrNull { it.id == phaseId }
-        val phaseAnonymousDepartments = remember(currentPhase) {
-            currentPhase?.isanonymous?.filter { it.value == true }?.keys?.toList() ?: emptyList()
-        }
-        
-        // Get expenses for this phase to calculate "Others" spent
-        val phaseExpenses = if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-            approverProjectViewModel.projectExpenses.collectAsState().value
-        } else {
-            emptyList()
-        }
-        
-        // Calculate expenses from anonymous departments for this phase only
-        // Include all expenses: Pending, Approved, and Rejected (for display in detail screen)
-        val othersExpenses = remember(phaseExpenses, phaseAnonymousDepartments, phaseId) {
-            phaseExpenses.filter { expense ->
-                expense.phaseId == phaseId &&
-                phaseAnonymousDepartments.any { anonymousDept ->
-                    expense.department.trim().equals(anonymousDept.trim(), ignoreCase = true)
-                }
-            }
-        }
-        // Calculate total spent from only APPROVED expenses (for "Spent" display)
-        val othersSpent = othersExpenses
-            .filter { it.status == ExpenseStatus.APPROVED }
-            .sumOf { it.amount }
         
         // Create "Others" department breakdown for this phase
         // Show "Others" card only if there are deleted departments (regardless of expenses)

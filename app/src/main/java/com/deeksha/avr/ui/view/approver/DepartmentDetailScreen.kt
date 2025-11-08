@@ -29,6 +29,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -404,9 +407,9 @@ fun DepartmentDetailScreen(
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
-        ) {
-            // Top Bar - Center aligned to match reference image
-            CenterAlignedTopAppBar(
+    ) {
+        // Top Bar - Center aligned to match reference image
+        CenterAlignedTopAppBar(
             title = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -1694,54 +1697,28 @@ private fun ModernExpenseCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Top row: Amount (left) and date + status + chat (right)
+            // Top row: Status chip (left) and Amount (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Amount - Large, bold (matching total budget amount size)
-                Text(
-                    text = FormatUtils.formatCurrency(expense.amount),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                
-                Column(
-                    horizontalAlignment = Alignment.End
-                ) {
-                Text(
-                    text = expense.date?.let { 
-                        val date = it.toDate()
-                        val calendar = java.util.Calendar.getInstance().apply { time = date }
-                        val monthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-                        "${monthNames[calendar.get(java.util.Calendar.MONTH)]} ${calendar.get(java.util.Calendar.DAY_OF_MONTH)}, ${calendar.get(java.util.Calendar.YEAR)}"
-                    } ?: "No date",
-                    fontSize = 14.sp,
-                    color = Color(0xFF999999)
-                )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Softer status pill with icon
+                // Status chip - top-left (circle icon + text)
                         val statusBg: Color
                         val statusFg: Color
                         val statusLabel: String
-                        val statusIcon = when (expense.status) {
+                when (expense.status) {
                             ExpenseStatus.APPROVED -> {
-                                statusBg = Color(0xFFE8F5E9); statusFg = Color(0xFF4CAF50); statusLabel = "Approved"; Icons.Default.CheckCircle
+                        statusBg = Color(0xFFE8F5E9); statusFg = Color(0xFF4CAF50); statusLabel = "Approved"
                             }
                             ExpenseStatus.PENDING -> {
-                                statusBg = Color(0xFFFFF3E0); statusFg = Color(0xFFFF9800); statusLabel = "Pending"; Icons.Default.Info
+                        statusBg = Color(0xFFFFF3E0); statusFg = Color(0xFFFF9800); statusLabel = "Pending"
                             }
                             ExpenseStatus.REJECTED -> {
-                                statusBg = Color(0xFFFFEBEE); statusFg = Color(0xFFD32F2F); statusLabel = "Rejected"; Icons.Default.Close
+                        statusBg = Color(0xFFFFEBEE); statusFg = Color(0xFFD32F2F); statusLabel = "Rejected"
                             }
                             ExpenseStatus.DRAFT -> {
-                                statusBg = Color(0xFFE0E0E0); statusFg = Color(0xFF616161); statusLabel = "Draft"; Icons.Default.Edit
+                        statusBg = Color(0xFFE0E0E0); statusFg = Color(0xFF616161); statusLabel = "Draft"
                             }
                         }
                         Card(
@@ -1750,110 +1727,107 @@ private fun ModernExpenseCard(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
-                                Icon(statusIcon, contentDescription = null, tint = statusFg, modifier = Modifier.size(12.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(statusLabel, color = statusFg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                        
-                        // Show "Approved by [name]" for approved expenses
-                        // Note: DetailedExpense doesn't have reviewedBy, so we'll skip this for now
-                        // TODO: Add reviewedBy to DetailedExpense if needed
-                        // Chat bubble (only for pending)
-                        if (expense.status == ExpenseStatus.PENDING) {
+                        // Circle icon for status (orange for Pending, green for Approved, etc.)
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFE3F2FD))
-                                    .clickable { onNavigateToExpenseChat(expense.id) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Chat,
-                                    contentDescription = "Chat",
-                                    tint = Color(0xFF1976D2),
-                                    modifier = Modifier.size(14.dp)
+                                .background(statusFg)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = statusLabel,
+                            color = statusFg,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
                                 )
                             }
                         }
                         
-                        // Attachment indicator (gray, only if has attachment)
-                        if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
-                            Icon(
-                                Icons.Default.AttachFile,
-                                contentDescription = "Has attachment",
-                                tint = Color(0xFF999999),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
+                // Amount - top-right, large bold
+                Text(
+                    text = FormatUtils.formatCurrency(expense.amount),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Description - below the amount/date (medium-sized, slightly smaller than amount)
+            // Description - below status chip, bold
             if (expense.description.isNotEmpty()) {
                 Text(
                     text = expense.description,
                     fontSize = 15.sp,
                     color = Color.Black,
-                    fontWeight = FontWeight.Normal
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
             
-            // Category - below description (with pin icon) - small text
-            if (expense.category.isNotEmpty()) {
+            // Department - folder icon + text in grey
+            if (expense.category.isNotEmpty() || expense.department.isNotEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.LocationOn,
-                        contentDescription = "Category",
-                        tint = Color(0xFF4285F4),
+                        Icons.Default.Folder,
+                        contentDescription = "Department",
+                        tint = Color(0xFF999999),
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = expense.category,
+                        text = expense.department.ifEmpty { expense.category },
                         fontSize = 12.sp,
-                        color = Color.Black,
+                        color = Color(0xFF999999),
                         fontWeight = FontWeight.Normal
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
             }
             
-            // Bottom row: Submitted By (left) and Mode of Payment (right)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Submitted By - left side
+            // Date - calendar icon + date with time in grey
+            expense.date?.let {
+                val date = it.toDate()
+                val calendar = java.util.Calendar.getInstance().apply { time = date }
+                val monthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+                val hour = calendar.get(java.util.Calendar.HOUR_OF_DAY)
+                val minute = calendar.get(java.util.Calendar.MINUTE)
+                val amPm = if (hour < 12) "AM" else "PM"
+                val displayHour = if (hour == 0) 12 else if (hour > 12) hour - 12 else hour
+                val formattedTime = String.format("%d:%02d %s", displayHour, minute, amPm)
+                val formattedDate = "${monthNames[calendar.get(java.util.Calendar.MONTH)]} ${calendar.get(java.util.Calendar.DAY_OF_MONTH)}, ${calendar.get(java.util.Calendar.YEAR)} at $formattedTime"
+                
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Person,
-                        contentDescription = "Submitted by",
-                        tint = Color(0xFFFF9800),
+                        Icons.Default.DateRange,
+                        contentDescription = "Date",
+                        tint = Color(0xFF999999),
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Submitted by: ${expense.by}",
-                        fontSize = 12.sp,
-                        color = Color.Black,
+                        text = formattedDate,
+                        fontSize = 14.sp,
+                        color = Color(0xFF999999),
                         fontWeight = FontWeight.Normal
                     )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
                 
-                // Mode of Payment - right side
+            // Bottom row: Payment method (right-aligned) with dollar icon + blue text + document/image icon
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (expense.modeOfPayment.isNotEmpty()) {
                     val paymentLabel = when (expense.modeOfPayment.lowercase()) {
                         "cash" -> "By cash"
@@ -1862,21 +1836,37 @@ private fun ModernExpenseCard(
                         else -> "By ${expense.modeOfPayment}"
                     }
                     Row(
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            Icons.Default.Payment,
-                            contentDescription = "Payment mode",
-                            tint = Color(0xFF4CAF50),
-                            modifier = Modifier.size(14.dp)
+                        // Dollar sign icon (using Payment icon or create a text-based dollar)
+                        Text(
+                            text = "$",
+                            fontSize = 14.sp,
+                            color = Color(0xFF4285F4),
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = paymentLabel,
                             fontSize = 12.sp,
-                            color = Color.Black,
+                            color = Color(0xFF4285F4),
                             fontWeight = FontWeight.Normal
                         )
+                        // Document/Image icon based on attachment type
+                        if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
+                            val attachmentIcon = if (expense.attachmentFileName.contains("image", ignoreCase = true) || 
+                                expense.attachmentUrl.contains("image", ignoreCase = true)) {
+                                Icons.Default.Image
+                            } else {
+                                Icons.Default.Description
+                            }
+                            Icon(
+                                attachmentIcon,
+                                contentDescription = "Attachment",
+                                tint = Color(0xFF4285F4),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
