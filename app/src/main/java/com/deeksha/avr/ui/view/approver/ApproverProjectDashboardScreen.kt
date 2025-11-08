@@ -1810,17 +1810,25 @@ private fun PhaseBudgetsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        // Determine color based on days remaining
+                        val daysRemainingColor = when {
+                            daysRemaining < 0 -> Color(0xFFFF3B30) // Red for expired
+                            daysRemaining < 10 -> Color(0xFFFF3B30) // Red for less than 10 days
+                            daysRemaining < 20 -> Color(0xFFFFC107) // Yellow for less than 20 days
+                            else -> Color(0xFF8E8E93) // Grey for 20 days or more
+                        }
+                        
                         Icon(
                             imageVector = Icons.Default.AccessTime,
                             contentDescription = null,
-                            tint = Color(0xFF8E8E93),
+                            tint = daysRemainingColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = daysText,
                             fontSize = 14.sp,
-                            color = if (daysRemaining < 0) Color(0xFFFF3B30) else Color(0xFF8E8E93),
-                            fontWeight = FontWeight.Normal
+                            color = daysRemainingColor,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
@@ -22,6 +21,15 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +57,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.rememberDatePickerState
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -293,12 +310,36 @@ fun DepartmentDetailScreen(
     }
     
     // Filter state
-    var selectedStatus by remember { mutableStateOf<String?>(null) }
+    var selectedStatus by remember { mutableStateOf<String?>("All") }
     var searchQuery by remember { mutableStateOf("") }
+    var showFilterDialog by remember { mutableStateOf(false) }
     
-    // Filtered expenses based on status and search
-    val filteredExpenses = remember(departmentExpenses, selectedStatus, searchQuery) {
-        val filtered = departmentExpenses.filter { expense ->
+    // Sort state
+    var sortBy by remember { mutableStateOf<String?>(null) }
+    var showSortDialog by remember { mutableStateOf(false) }
+    
+    // Date range state
+    var dateRangeEnabled by remember { mutableStateOf(false) }
+    var startDate by remember { mutableStateOf<Date?>(null) }
+    var endDate by remember { mutableStateOf<Date?>(null) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    val startDatePickerState = rememberDatePickerState()
+    val endDatePickerState = rememberDatePickerState()
+    
+    val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    
+    // Filtered and sorted expenses
+    val filteredExpenses = remember(
+        departmentExpenses, 
+        selectedStatus, 
+        searchQuery, 
+        dateRangeEnabled, 
+        startDate, 
+        endDate,
+        sortBy
+    ) {
+        var filtered = departmentExpenses.filter { expense ->
             val statusMatch = when (selectedStatus) {
                 null, "All" -> true
                 "Pending" -> expense.status == ExpenseStatus.PENDING
@@ -309,7 +350,32 @@ fun DepartmentDetailScreen(
             val searchMatch = searchQuery.isEmpty() || 
                 expense.by.contains(searchQuery, ignoreCase = true) ||
                 expense.invoice.contains(searchQuery, ignoreCase = true)
-            statusMatch && searchMatch
+            
+            // Date range filter
+            val dateMatch = if (dateRangeEnabled && (startDate != null || endDate != null)) {
+                val expenseDate = expense.date?.toDate()
+                if (expenseDate != null) {
+                    val afterStart = startDate == null || !expenseDate.before(startDate)
+                    val beforeEnd = endDate == null || !expenseDate.after(endDate)
+                    afterStart && beforeEnd
+                } else {
+                    false
+                }
+            } else {
+                true
+            }
+            
+            statusMatch && searchMatch && dateMatch
+        }
+        
+        // Sort expenses
+        filtered = when (sortBy) {
+            "Amount (High to Low)" -> filtered.sortedByDescending { it.amount }
+            "Amount (Low to High)" -> filtered.sortedBy { it.amount }
+            "Date (Newest First)" -> filtered.sortedByDescending { it.date?.toDate() ?: Date(0) }
+            "Date (Oldest First)" -> filtered.sortedBy { it.date?.toDate() ?: Date(0) }
+            "Status" -> filtered.sortedBy { it.status.name }
+            else -> filtered
         }
         
         // Debug logging
@@ -317,12 +383,9 @@ fun DepartmentDetailScreen(
         Log.d("DepartmentDetailScreen", "  Total department expenses: ${departmentExpenses.size}")
         Log.d("DepartmentDetailScreen", "  Selected status filter: $selectedStatus")
         Log.d("DepartmentDetailScreen", "  Search query: '$searchQuery'")
+        Log.d("DepartmentDetailScreen", "  Date range enabled: $dateRangeEnabled")
+        Log.d("DepartmentDetailScreen", "  Sort by: $sortBy")
         Log.d("DepartmentDetailScreen", "  Filtered result: ${filtered.size} expenses")
-        
-        // Log each expense and its status for debugging
-        departmentExpenses.forEach { expense ->
-            Log.d("DepartmentDetailScreen", "  📋 Expense: ${expense.id} - Status: ${expense.status} - Amount: ₹${expense.amount}")
-        }
         
         filtered
     }
@@ -334,13 +397,16 @@ fun DepartmentDetailScreen(
         projectViewModel.loadProjects()
     }
     
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF5F5F5))
     ) {
-        // Top Bar - Center aligned to match reference image
-        CenterAlignedTopAppBar(
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Top Bar - Center aligned to match reference image
+            CenterAlignedTopAppBar(
             title = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -928,7 +994,7 @@ fun DepartmentDetailScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(8.dp),
-                                    color = Color(0xFF4CAF50),
+                                    color = Color(0xFF34C759), // Vibrant green color
                                     trackColor = Color(0xFFE0E0E0)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -954,70 +1020,200 @@ fun DepartmentDetailScreen(
                     }
                 }
                 
-                // Search Bar
+                // Search Bar with Filter & Sort button
                 item {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search expenses...") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = Color.Gray
-                            )
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF4285F4),
-                            unfocusedBorderColor = Color.LightGray
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("Search expenses...", color = Color(0xFF999999)) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = "Search",
+                                    tint = Color(0xFF999999)
+                                )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF4285F4),
+                                unfocusedBorderColor = Color(0xFFE0E0E0),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
+                                focusedContainerColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Button(
+                            onClick = { showFilterDialog = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE3F2FD)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(56.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.FilterList,
+                                    contentDescription = "Filter & Sort",
+                                    tint = Color(0xFF1976D2),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    "Filter & Sort",
+                                    color = Color(0xFF1976D2),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
                 }
                 
-                // Filter Tabs
+                // Filter Chips with amounts
                 item {
+                    val approvedAmount = departmentExpenses
+                        .filter { it.status == ExpenseStatus.APPROVED }
+                        .sumOf { it.amount }
+                    val pendingAmount = departmentExpenses
+                        .filter { it.status == ExpenseStatus.PENDING }
+                        .sumOf { it.amount }
+                    val rejectedAmount = departmentExpenses
+                        .filter { it.status == ExpenseStatus.REJECTED }
+                        .sumOf { it.amount }
+                    
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            onClick = { selectedStatus = null },
-                            label = { Text("All") },
-                            selected = selectedStatus == null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF4285F4),
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                        FilterChip(
-                            onClick = { selectedStatus = "Pending" },
-                            label = { Text("Pending") },
-                            selected = selectedStatus == "Pending",
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFFFF9800),
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                        FilterChip(
-                            onClick = { selectedStatus = "Approved" },
-                            label = { Text("Approved") },
-                            selected = selectedStatus == "Approved",
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF4CAF50),
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                        FilterChip(
-                            onClick = { selectedStatus = "Rejected" },
-                            label = { Text("Rejected") },
-                            selected = selectedStatus == "Rejected",
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFFF44336),
-                                selectedLabelColor = Color.White
-                            )
-                        )
+                        // Approved Chip
+                        Card(
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFE8F5E9)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF4CAF50))
+                                    )
+                                    Text(
+                                        "Approved",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.Black
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    FormatUtils.formatCurrency(approvedAmount),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF4CAF50)
+                                )
+                            }
+                        }
+                        
+                        // Pending Chip
+                        Card(
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFFFF3E0)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFF9800))
+                                    )
+                                    Text(
+                                        "Pending",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.Black
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    FormatUtils.formatCurrency(pendingAmount),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFF9800)
+                                )
+                            }
+                        }
+                        
+                        // Rejected Chip
+                        Card(
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFFFEBEE)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFF44336))
+                                    )
+                                    Text(
+                                        "Rejected",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.Black
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    FormatUtils.formatCurrency(rejectedAmount),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF44336)
+                                )
+                            }
+                        }
                     }
                 }
                 
@@ -1069,6 +1265,406 @@ fun DepartmentDetailScreen(
                 }
             }
         }
+        }
+        
+        // Filter & Sort Dialog - Overlay on top
+        if (showFilterDialog) {
+            FilterSortDialog(
+                selectedStatus = selectedStatus ?: "All",
+                onStatusSelected = { selectedStatus = it },
+                sortBy = sortBy,
+                onSortSelected = { sortBy = it },
+                showSortDialog = showSortDialog,
+                onShowSortDialog = { showSortDialog = it },
+                dateRangeEnabled = dateRangeEnabled,
+                onDateRangeEnabledChanged = { dateRangeEnabled = it },
+                startDate = startDate,
+                endDate = endDate,
+                onStartDateSelected = { 
+                    startDate = it
+                    showStartDatePicker = false
+                },
+                onEndDateSelected = { 
+                    endDate = it
+                    showEndDatePicker = false
+                },
+                showStartDatePicker = showStartDatePicker,
+                showEndDatePicker = showEndDatePicker,
+                onShowStartDatePicker = { showStartDatePicker = it },
+                onShowEndDatePicker = { showEndDatePicker = it },
+                onDismiss = { showFilterDialog = false },
+                dateFormatter = dateFormatter
+            )
+        }
+        
+        // Start Date Picker - Overlay on top
+        if (showStartDatePicker) {
+            DatePickerDialog(
+                title = "Select Start Date",
+                datePickerState = startDatePickerState,
+                onDateSelected = { date ->
+                    startDate = date
+                    showStartDatePicker = false
+                },
+                onDismiss = { showStartDatePicker = false }
+            )
+        }
+        
+        // End Date Picker - Overlay on top
+        if (showEndDatePicker) {
+            DatePickerDialog(
+                title = "Select End Date",
+                datePickerState = endDatePickerState,
+                onDateSelected = { date ->
+                    endDate = date
+                    showEndDatePicker = false
+                },
+                onDismiss = { showEndDatePicker = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterSortDialog(
+    selectedStatus: String,
+    onStatusSelected: (String) -> Unit,
+    sortBy: String?,
+    onSortSelected: (String?) -> Unit,
+    showSortDialog: Boolean,
+    onShowSortDialog: (Boolean) -> Unit,
+    dateRangeEnabled: Boolean,
+    onDateRangeEnabledChanged: (Boolean) -> Unit,
+    startDate: Date?,
+    endDate: Date?,
+    onStartDateSelected: (Date) -> Unit,
+    onEndDateSelected: (Date) -> Unit,
+    showStartDatePicker: Boolean,
+    showEndDatePicker: Boolean,
+    onShowStartDatePicker: (Boolean) -> Unit,
+    onShowEndDatePicker: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    dateFormatter: SimpleDateFormat
+) {
+    // Overlay background
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable { onDismiss() }
+    ) {
+        // Dialog card positioned below the Filter & Sort button (right side, below search bar)
+        Card(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .width(280.dp)
+                .padding(top = 200.dp, end = 16.dp) // Position below search bar area, aligned to right
+                .clickable(enabled = false) { }, // Prevent click propagation
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .clickable(enabled = false) { } // Prevent click propagation
+            ) {
+                // Status Section - Blur when sort dialog is open
+                Column(
+                    modifier = Modifier
+                        .alpha(if (showSortDialog) 0.3f else 1f)
+                        .clickable(enabled = !showSortDialog) { }
+                ) {
+                    Text(
+                        text = "Status",
+                        fontSize = 14.sp,
+                        color = Color(0xFF999999),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                    
+                    // Status Options - Close dialog when status is selected
+                    StatusOption("All", selectedStatus == "All") { 
+                        onStatusSelected("All")
+                        onDismiss()
+                    }
+                    StatusOption("Pending", selectedStatus == "Pending") { 
+                        onStatusSelected("Pending")
+                        onDismiss()
+                    }
+                    StatusOption("Approved", selectedStatus == "Approved") { 
+                        onStatusSelected("Approved")
+                        onDismiss()
+                    }
+                    StatusOption("Rejected", selectedStatus == "Rejected") { 
+                        onStatusSelected("Rejected")
+                        onDismiss()
+                    }
+                }
+                
+                // Divider
+                Divider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = Color(0xFFE0E0E0),
+                    thickness = 1.dp
+                )
+                
+                // Sort by Section
+                if (!showSortDialog) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onShowSortDialog(true) }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (sortBy != null) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color(0xFF1976D2),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = "Sort by",
+                                fontSize = 14.sp,
+                                color = Color.Black
+                            )
+                        }
+                    }
+                } else {
+                    // Sort Options - Inline when sort dialog is open
+                    Column {
+                        // Sort by Header with checkmark
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color(0xFF1976D2),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Sort by",
+                                    fontSize = 14.sp,
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        
+                        // Sort Options
+                        val sortOptions = listOf(
+                            "Date (Newest First)" to Icons.Default.DateRange,
+                            "Date (Oldest First)" to Icons.Default.DateRange,
+                            "Amount (High to Low)" to Icons.Default.ArrowDownward,
+                            "Amount (Low to High)" to Icons.Default.ArrowUpward,
+                            "Status" to Icons.Default.Label
+                        )
+                        
+                        sortOptions.forEach { (option, icon) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { 
+                                        onSortSelected(option)
+                                        onShowSortDialog(false)
+                                        onDismiss() // Close the main dialog
+                                    }
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (sortBy == option) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = Color(0xFF1976D2),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = option,
+                                        fontSize = 14.sp,
+                                        color = Color.Black
+                                    )
+                                }
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = Color(0xFF999999),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusOption(
+    status: String,
+    isSelected: Boolean,
+    onSelected: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelected(status) }
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = status,
+            fontSize = 14.sp,
+            color = Color.Black
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = Color(0xFF1976D2),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SortOptionsDialog(
+    selectedSort: String?,
+    onSortSelected: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.3f))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .width(240.dp)
+                .padding(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                val sortOptions = listOf(
+                    "Date (Newest First)" to Icons.Default.DateRange,
+                    "Date (Oldest First)" to Icons.Default.DateRange,
+                    "Amount (High to Low)" to Icons.Default.ArrowDownward,
+                    "Amount (Low to High)" to Icons.Default.ArrowUpward,
+                    "Status" to Icons.Default.Label
+                )
+                
+                sortOptions.forEach { (option, icon) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSortSelected(option) }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (selectedSort == option) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color(0xFF1976D2),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = option,
+                                fontSize = 14.sp,
+                                color = Color.Black
+                            )
+                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = Color(0xFF999999),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerDialog(
+    title: String,
+    datePickerState: DatePickerState,
+    onDateSelected: (Date) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        onDateSelected(Date(millis))
+                    }
+                }
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        DatePicker(
+            state = datePickerState,
+            title = {
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(16.dp)
+                )
+            },
+            showModeToggle = false
+        )
     }
 }
 
@@ -1096,7 +1692,7 @@ private fun ModernExpenseCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             // Top row: Amount (left) and date + status + chat (right)
             Row(
@@ -1104,7 +1700,7 @@ private fun ModernExpenseCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Amount
+                // Amount - Large, bold (matching total budget amount size)
                 Text(
                     text = FormatUtils.formatCurrency(expense.amount),
                     fontSize = 20.sp,
@@ -1116,9 +1712,14 @@ private fun ModernExpenseCard(
                     horizontalAlignment = Alignment.End
                 ) {
                 Text(
-                        text = expense.date?.let { FormatUtils.formatDate(it) } ?: "No date",
-                        fontSize = 12.sp,
-                    color = Color.Gray
+                    text = expense.date?.let { 
+                        val date = it.toDate()
+                        val calendar = java.util.Calendar.getInstance().apply { time = date }
+                        val monthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+                        "${monthNames[calendar.get(java.util.Calendar.MONTH)]} ${calendar.get(java.util.Calendar.DAY_OF_MONTH)}, ${calendar.get(java.util.Calendar.YEAR)}"
+                    } ?: "No date",
+                    fontSize = 14.sp,
+                    color = Color(0xFF999999)
                 )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
@@ -1151,26 +1752,20 @@ private fun ModernExpenseCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Icon(statusIcon, contentDescription = null, tint = statusFg, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(statusLabel, color = statusFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Icon(statusIcon, contentDescription = null, tint = statusFg, modifier = Modifier.size(12.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(statusLabel, color = statusFg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             }
                         }
-                        // Attachment indicator
-                        if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
-                            Icon(
-                                Icons.Default.AttachFile,
-                                contentDescription = "Has attachment",
-                                tint = Color(0xFF1976D2),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                         
-                        // Chat bubble
+                        // Show "Approved by [name]" for approved expenses
+                        // Note: DetailedExpense doesn't have reviewedBy, so we'll skip this for now
+                        // TODO: Add reviewedBy to DetailedExpense if needed
+                        // Chat bubble (only for pending)
                         if (expense.status == ExpenseStatus.PENDING) {
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(24.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFFE3F2FD))
                                     .clickable { onNavigateToExpenseChat(expense.id) },
@@ -1180,9 +1775,19 @@ private fun ModernExpenseCard(
                                     imageVector = Icons.Default.Chat,
                                     contentDescription = "Chat",
                                     tint = Color(0xFF1976D2),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
+                        }
+                        
+                        // Attachment indicator (gray, only if has attachment)
+                        if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
+                            Icon(
+                                Icons.Default.AttachFile,
+                                contentDescription = "Has attachment",
+                                tint = Color(0xFF999999),
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -1190,36 +1795,37 @@ private fun ModernExpenseCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Description - below the amount/date
+            // Description - below the amount/date (medium-sized, slightly smaller than amount)
             if (expense.description.isNotEmpty()) {
                 Text(
                     text = expense.description,
-                    fontSize = 14.sp,
-                    color = Color.Black
+                    fontSize = 15.sp,
+                    color = Color.Black,
+                    fontWeight = FontWeight.Normal
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
             
-            // Category - below description
+            // Category - below description (with pin icon) - small text
             if (expense.category.isNotEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Payment,
+                        Icons.Default.LocationOn,
                         contentDescription = "Category",
                         tint = Color(0xFF4285F4),
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = expense.category,
-                        fontSize = 13.sp,
-                        color = Color(0xFF4285F4),
-                        fontWeight = FontWeight.Medium
+                        fontSize = 12.sp,
+                        color = Color.Black,
+                        fontWeight = FontWeight.Normal
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
             
             // Bottom row: Submitted By (left) and Mode of Payment (right)
@@ -1236,13 +1842,14 @@ private fun ModernExpenseCard(
                         Icons.Default.Person,
                         contentDescription = "Submitted by",
                         tint = Color(0xFFFF9800),
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Submitted by: ${expense.by}",
                         fontSize = 12.sp,
-                        color = Color.Black
+                        color = Color.Black,
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 
@@ -1261,13 +1868,14 @@ private fun ModernExpenseCard(
                             Icons.Default.Payment,
                             contentDescription = "Payment mode",
                             tint = Color(0xFF4CAF50),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = paymentLabel,
                             fontSize = 12.sp,
-                            color = Color.Black
+                            color = Color.Black,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
