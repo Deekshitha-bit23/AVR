@@ -19,6 +19,8 @@ data class Expense(
     @PropertyName("netAmount") val netAmount: Double = 0.0,
     @PropertyName("attachmentUrl") val attachmentUrl: String = "",
     @PropertyName("attachmentFileName") val attachmentFileName: String = "",
+    @PropertyName("paymentProofUrl") val paymentProofUrl: String = "",
+    @PropertyName("paymentProofFileName") val paymentProofFileName: String = "",
     @PropertyName("status") val status: ExpenseStatus = ExpenseStatus.PENDING,
     @PropertyName("submittedAt") val submittedAt: Timestamp? = null,
     @PropertyName("reviewedAt") val reviewedAt: Timestamp? = null,

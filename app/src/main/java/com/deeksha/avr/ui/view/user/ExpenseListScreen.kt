@@ -828,7 +828,7 @@ fun PhaseBudgetBreakdownCard(
     today.set(java.util.Calendar.MILLISECOND, 0)
     val todayDate = today.time
     
-    // Filter phases for overview: only show enabled phases that are current or expired
+    // Filter phases for overview: only show enabled phases that are active (current, not expired)
     val filteredPhases = remember(phases, todayDate) {
         phases.filter { phase ->
             // Only show enabled phases in overview
@@ -849,7 +849,7 @@ fun PhaseBudgetBreakdownCard(
                         val isExpired = endCal.time.before(todayDate)
                         
                         if (isExpired) {
-                            true // Show expired phases
+                            false // Don't show expired phases in overview
                         } else {
                             // Current: endDate >= today and startDate <= today
                             val isCurrent = if (start != null) {
@@ -960,9 +960,12 @@ fun PhaseBudgetBreakdownCard(
         today.set(java.util.Calendar.MILLISECOND, 0)
         val todayDate = today.time
         
-        // For "View All Phases", show ALL phases regardless of isEnabled
+        // For "View All Phases", show only active and expired phases (exclude disabled phases)
         val (currentPhases, expiredPhases) = remember(phases, todayDate) {
-            phases.partition { phase ->
+            // Filter out disabled phases first
+            val enabledPhases = phases.filter { phase -> phase.isEnabled }
+            
+            enabledPhases.partition { phase ->
                 try {
                     val end = phase.endDate?.let { sdf.parse(it) }
                     if (end != null) {
@@ -1707,6 +1710,71 @@ private fun PhaseBudgetItemForModal(
                         .clip(CircleShape)
                         .background(Color(0xFF007AFF))
                 )
+            }
+            
+            // Phase Dates - Start Date and End Date
+            if (phase.startDate != null || phase.endDate != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                // Format dates
+                val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+                val formattedStartDate = phase.startDate?.let {
+                    try {
+                        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                        val date = sdf.parse(it)
+                        date?.let { dateFormatter.format(it) } ?: it
+                    } catch (e: Exception) { it }
+                } ?: "N/A"
+                
+                val formattedEndDate = phase.endDate?.let {
+                    try {
+                        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                        val date = sdf.parse(it)
+                        date?.let { dateFormatter.format(it) } ?: it
+                    } catch (e: Exception) { it }
+                } ?: "N/A"
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Start Date
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Start: $formattedStartDate",
+                            fontSize = 12.sp,
+                            color = Color(0xFF8E8E93)
+                        )
+                    }
+                    
+                    // End Date
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "End: $formattedEndDate",
+                            fontSize = 12.sp,
+                            color = Color(0xFF8E8E93)
+                        )
+                    }
+                }
             }
             
             Spacer(modifier = Modifier.height(16.dp))

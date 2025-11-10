@@ -99,6 +99,12 @@ fun EditProjectScreen(
     var showProjectManagerDropdown by remember { mutableStateOf(false) }
     var showTeamMembersDropdown by remember { mutableStateOf(false) }
     
+    // View All Team Members sheet state
+    var showViewAllTeamMembersSheet by remember { mutableStateOf(false) }
+    
+    // Add Team Member sheet state
+    var showAddTeamMemberSheet by remember { mutableStateOf(false) }
+    
     // Load project for editing when screen opens
     LaunchedEffect(projectId) {
         viewModel.loadProjectForEdit(projectId)
@@ -617,6 +623,9 @@ fun EditProjectScreen(
                                 startDate = Timestamp.now(),
                                 expiringDate = null
                             )
+                        },
+                        onViewAllTeamMembers = {
+                            showViewAllTeamMembersSheet = true
                         }
                     )
                 }
@@ -680,6 +689,99 @@ fun EditProjectScreen(
             ) {
                 Text("Project not found")
             }
+        }
+        
+        // View All Team Members Sheet
+        if (showViewAllTeamMembersSheet && editingProject != null) {
+            val selectedTeamMembersList = availableUsers.filter { it.phone in selectedTeamMembers }
+            ViewAllTeamMembersSheet(
+                teamMembers = selectedTeamMembersList,
+                onDismiss = { showViewAllTeamMembersSheet = false },
+                onDeleteMember = { phone ->
+                    // Calculate updated team members before removing
+                    val updatedTeamMembers = selectedTeamMembers - phone
+                    
+                    // Remove from local state
+                    selectedTeamMembers = updatedTeamMembers
+                    
+                    // Update backend
+                    val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
+                    val endTimestamp = endDate?.let { Timestamp(it) }
+                    
+                    viewModel.updateProject(
+                        projectId = projectId,
+                        projectName = projectName,
+                        description = description,
+                        client = client,
+                        location = location,
+                        currency = currency,
+                        startDate = startTimestamp,
+                        endDate = endTimestamp,
+                        totalBudget = totalBudget,
+                        managerId = selectedManagerId,
+                        teamMemberIds = updatedTeamMembers.toList(),
+                        departmentBudgets = departmentBudgets,
+                        status = projectStatus
+                    )
+                    
+                    // Reload project to get updated data
+                    viewModel.loadProjectForEdit(projectId)
+                },
+                onAddMember = {
+                    // Show Add Team Member sheet
+                    showViewAllTeamMembersSheet = false
+                    showAddTeamMemberSheet = true
+                },
+                onRefresh = {
+                    // Refresh team members list
+                    viewModel.loadProjectForEdit(projectId)
+                }
+            )
+        }
+        
+        // Add Team Member Sheet
+        if (showAddTeamMemberSheet && editingProject != null) {
+            // Filter out already selected team members and current project manager
+            val unselectedUsers = availableUsers.filter { 
+                it.phone !in selectedTeamMembers && it.phone != selectedManagerId 
+            }
+            val unselectedApprovers = availableApprovers.filter { 
+                it.phone !in selectedTeamMembers && it.phone != selectedManagerId 
+            }
+            
+            AddTeamMemberSheet(
+                availableUsers = unselectedUsers,
+                availableApprovers = unselectedApprovers,
+                onDismiss = { showAddTeamMemberSheet = false },
+                onAddMember = { phone ->
+                    // Add to local state
+                    selectedTeamMembers = selectedTeamMembers + phone
+                    
+                    // Update backend
+                    val updatedTeamMembers = selectedTeamMembers + phone
+                    val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
+                    val endTimestamp = endDate?.let { Timestamp(it) }
+                    
+                    viewModel.updateProject(
+                        projectId = projectId,
+                        projectName = projectName,
+                        description = description,
+                        client = client,
+                        location = location,
+                        currency = currency,
+                        startDate = startTimestamp,
+                        endDate = endTimestamp,
+                        totalBudget = totalBudget,
+                        managerId = selectedManagerId,
+                        teamMemberIds = updatedTeamMembers.toList(),
+                        departmentBudgets = departmentBudgets,
+                        status = projectStatus
+                    )
+                    
+                    // Reload project to get updated data
+                    viewModel.loadProjectForEdit(projectId)
+                }
+            )
         }
     }
     
@@ -803,7 +905,8 @@ fun TeamManagementCard(
     selectedTeamMembers: Set<String>,
     onTeamMemberToggle: (String) -> Unit,
     onRemoveTeamMember: (String) -> Unit,
-    onAddTempApprover: (User) -> Unit
+    onAddTempApprover: (User) -> Unit,
+    onViewAllTeamMembers: () -> Unit = {}
 ) {
     var projectManagerSearch by remember { mutableStateOf("") }
     var teamMembersSearch by remember { mutableStateOf("") }
@@ -858,7 +961,7 @@ fun TeamManagementCard(
                     Icon(
                         imageVector = Icons.Default.Groups,
                         contentDescription = null,
-                        tint = Color(0xFF9C27B0),
+                        tint = Color(0xFF4285F4),
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
@@ -868,17 +971,19 @@ fun TeamManagementCard(
                         color = Color.Black
                     )
                 }
-                // Close/Edit button
-                IconButton(
-                    onClick = if (isEditing) onClose else onEditClick,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isEditing) Icons.Default.Close else Icons.Default.Edit,
-                        contentDescription = if (isEditing) "Close" else "Edit",
-                        tint = if (isEditing) Color(0xFFD32F2F) else Color(0xFF4285F4),
-                        modifier = Modifier.size(18.dp)
-                    )
+                // Close button - only show when editing
+                if (isEditing) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color(0xFFD32F2F),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
             
@@ -1268,79 +1373,211 @@ fun TeamManagementCard(
             } else {
                 // Display Mode
                 Spacer(modifier = Modifier.height(12.dp))
+                
+                // Project Manager Section
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = Color(0xFF4285F4),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.VpnKey,
+                        contentDescription = null,
+                        tint = Color(0xFF4285F4),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Project Manager",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.Black
+                    )
+                }
+                Text(
+                    text = "Select project approver (single selection)",
+                    fontSize = 12.sp,
+                    color = Color(0xFF8E8E93),
+                    modifier = Modifier.padding(start = 26.dp, bottom = 8.dp)
+                )
                 Surface(
                     color = Color(0xFFF5F5F5),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = selectedManager?.name ?: "No manager selected",
+                            fontSize = 16.sp,
+                            color = Color.Black
+                        )
                         Icon(
-                            imageVector = Icons.Default.Person,
+                            imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = null,
-                            tint = Color(0xFF4285F4),
+                            tint = Color(0xFF8E8E93),
                             modifier = Modifier.size(20.dp)
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Project Manager",
-                                fontSize = 12.sp,
-                                color = Color(0xFF8E8E93)
-                            )
-                            Text(
-                                text = selectedManager?.name ?: "No manager selected",
-                                fontSize = 14.sp,
-                                color = Color.Black
-                            )
-                        }
                     }
                 }
                 
-                if (selectedTeamMembersList.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Team Members",
-                        fontSize = 12.sp,
-                        color = Color(0xFF8E8E93),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                // Save Project Manager Button
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        // Save project manager logic can be added here
+                        // For now, it's just a placeholder
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4285F4)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
-                    selectedTeamMembersList.forEach { member ->
-                        Surface(
-                            color = Color(0xFFF5F5F5),
-                            shape = RoundedCornerShape(8.dp),
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Save Project Manager",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+                
+                // Team Members Section
+                if (selectedTeamMembersList.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Team Members",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Black
+                        )
+                    }
+                    
+                    // Show only the first team member
+                    val firstMember = selectedTeamMembersList.first()
+                    val memberInitial = firstMember.name.firstOrNull()?.uppercaseChar() ?: '?'
+                    
+                    Surface(
+                        color = Color(0xFFF5F5F5),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Avatar circle with initial
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(Color(0xFFB3E5FC), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = memberInitial.toString(),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = firstMember.name,
+                                    fontSize = 16.sp,
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Phone,
+                                        contentDescription = null,
+                                        tint = Color(0xFF8E8E93),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = firstMember.phone,
+                                        fontSize = 14.sp,
+                                        color = Color(0xFF8E8E93)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    
+                    // View All Team Members Button
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onViewAllTeamMembers() },
+                        color = Color(0xFFE3F2FD),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Person,
+                                    imageVector = Icons.Default.Groups,
                                     contentDescription = null,
-                                    tint = Color(0xFF4CAF50),
+                                    tint = Color(0xFF4285F4),
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = member.name,
-                                    fontSize = 14.sp,
-                                    color = Color.Black,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = member.phone,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF8E8E93)
+                                    text = "View All Team Members",
+                                    fontSize = 16.sp,
+                                    color = Color(0xFF4285F4),
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = Color(0xFF4285F4),
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -1623,5 +1860,530 @@ fun CustomDatePickerDialog(
             },
             showModeToggle = false
         )
+    }
+}
+
+/**
+ * View All Team Members Sheet
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ViewAllTeamMembersSheet(
+    teamMembers: List<User>,
+    onDismiss: () -> Unit,
+    onDeleteMember: (String) -> Unit,
+    onAddMember: () -> Unit = {},
+    onRefresh: () -> Unit = {}
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredMembers = if (searchQuery.isBlank()) {
+        teamMembers
+    } else {
+        teamMembers.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+            it.phone.contains(searchQuery, ignoreCase = true)
+        }
+    }
+    
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .background(Color.White)
+                .padding(top = 24.dp)
+        ) {
+            // Blue Header
+            Surface(
+                color = Color(0xFF4285F4),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    // Back icon in top-left
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    
+                    // Centered title and member count
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "TEAM MEMBERS",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${filteredMembers.size} members",
+                            fontSize = 14.sp,
+                            color = Color.White
+                        )
+                    }
+                    
+                    // Action icons in top-right
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onAddMember,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PersonAdd,
+                                contentDescription = "Add Member",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onRefresh,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            
+            // Search Bar
+            Surface(
+                color = Color(0xFFF5F5F5),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = "Search members...",
+                            fontSize = 14.sp,
+                            color = Color(0xFF8E8E93)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color(0xFFF5F5F5),
+                        unfocusedContainerColor = Color(0xFFF5F5F5)
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
+            
+            // Spacing between search bar and team member list
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Team Members List
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 8.dp)
+            ) {
+                items(filteredMembers) { member ->
+                    TeamMemberListItem(
+                        member = member,
+                        onDelete = { onDeleteMember(member.phone) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Team Member List Item
+ */
+@Composable
+fun TeamMemberListItem(
+    member: User,
+    onDelete: () -> Unit
+) {
+    val memberInitial = member.name.firstOrNull()?.uppercaseChar() ?: '?'
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Avatar
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(Color(0xFFB3E5FC), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = memberInitial.toString(),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            // Name and Contact Info
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = member.name,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Phone,
+                        contentDescription = null,
+                        tint = Color(0xFF8E8E93),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = member.phone,
+                        fontSize = 14.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(Color(0xFF4285F4), CircleShape)
+                    )
+                    Text(
+                        text = "User",
+                        fontSize = 12.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                }
+            }
+            
+            // Delete Button
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete",
+                    tint = Color(0xFFD32F2F),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Add Team Member Sheet
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddTeamMemberSheet(
+    availableUsers: List<User>,
+    availableApprovers: List<User>,
+    onDismiss: () -> Unit,
+    onAddMember: (String) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    
+    // Combine all users and approvers, mark approvers, and ensure no duplicates
+    val allUsers = remember(availableUsers, availableApprovers) {
+        val approverPhones = availableApprovers.map { it.phone }.toSet()
+        val allPeople = (availableUsers + availableApprovers)
+            .distinctBy { it.phone }
+            .map { user ->
+                user to approverPhones.contains(user.phone)
+            }
+        allPeople
+    }
+    
+    val filteredUsers = if (searchQuery.isBlank()) {
+        allUsers
+    } else {
+        allUsers.filter { (user, _) ->
+            user.name.contains(searchQuery, ignoreCase = true) ||
+            user.phone.contains(searchQuery, ignoreCase = true) ||
+            (user.email?.contains(searchQuery, ignoreCase = true) == true)
+        }
+    }
+    
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+        ) {
+            // Header
+            Surface(
+                color = Color.White,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = "Cancel",
+                            fontSize = 16.sp,
+                            color = Color(0xFF4285F4),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Text(
+                        text = "Add Team Member",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    Spacer(modifier = Modifier.width(60.dp)) // Balance the layout
+                }
+            }
+            
+            // Search Bar
+            Surface(
+                color = Color(0xFFF5F5F5),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = "Search by name, phone, or email...",
+                            fontSize = 14.sp,
+                            color = Color(0xFF8E8E93)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color(0xFFF5F5F5),
+                        unfocusedContainerColor = Color(0xFFF5F5F5)
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
+            
+            // Users List
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filteredUsers.size) { index ->
+                    val (user, isApprover) = filteredUsers[index]
+                    AddTeamMemberListItem(
+                        user = user,
+                        isApprover = isApprover,
+                        onAdd = { onAddMember(user.phone) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Add Team Member List Item
+ */
+@Composable
+fun AddTeamMemberListItem(
+    user: User,
+    isApprover: Boolean,
+    onAdd: () -> Unit
+) {
+    val userInitial = user.name.firstOrNull()?.uppercaseChar() ?: '?'
+    val avatarColor = if (isApprover) Color(0xFFFF9800) else Color(0xFFB3E5FC)
+    val roleColor = if (isApprover) Color(0xFFFF9800) else Color(0xFF4285F4)
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Avatar
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(avatarColor, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = userInitial.toString(),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            // Name and Contact Info
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = user.name,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Phone,
+                        contentDescription = null,
+                        tint = Color(0xFF8E8E93),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = user.phone,
+                        fontSize = 14.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(roleColor, CircleShape)
+                    )
+                    Text(
+                        text = if (isApprover) "Approver" else "User",
+                        fontSize = 12.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                }
+            }
+            
+            // Add Button
+            IconButton(
+                onClick = onAdd,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Color(0xFF4285F4), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
     }
 } 

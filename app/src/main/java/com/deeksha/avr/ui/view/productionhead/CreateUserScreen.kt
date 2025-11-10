@@ -1,5 +1,6 @@
 package com.deeksha.avr.ui.view.productionhead
 
+import android.Manifest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -20,23 +22,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.UserRole
+import com.deeksha.avr.utils.ContactHelper
 import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.PermissionStatus
+import com.google.accompanist.permissions.rememberPermissionState
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
 fun CreateUserScreen(
     onNavigateBack: () -> Unit,
     onUserCreated: () -> Unit,
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
+    
     var phoneNumber by remember { mutableStateOf("") }
     var fullName by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf(UserRole.USER) }
     var showRoleDropdown by remember { mutableStateOf(false) }
+    var phoneNumberError by remember { mutableStateOf<String?>(null) }
+    var isCheckingContacts by remember { mutableStateOf(false) }
+    var contactName by remember { mutableStateOf<String?>(null) }
     
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val successMessage by viewModel.successMessage.collectAsState()
+    
+    // Permission state for contacts
+    val contactsPermissionState = rememberPermissionState(Manifest.permission.READ_CONTACTS)
     
     // Handle success message
     LaunchedEffect(successMessage) {
@@ -50,6 +65,73 @@ fun CreateUserScreen(
     LaunchedEffect(error) {
         if (error != null) {
             // You can show a snackbar here if needed
+        }
+    }
+    
+    // Validation functions
+    fun validatePhoneNumber(phone: String): String? {
+        // Remove non-digits for validation
+        val digitsOnly = phone.filter { it.isDigit() }
+        
+        // Check if empty
+        if (digitsOnly.isEmpty()) {
+            return null
+        }
+        
+        // Check if more than 10 digits
+        if (digitsOnly.length > 10) {
+            return "Phone number must be exactly 10 digits"
+        }
+        
+        // Check if all digits are the same
+        if (digitsOnly.length >= 2 && digitsOnly.all { it == digitsOnly[0] }) {
+            return "Phone number cannot have all same digits"
+        }
+        
+        // Check if exactly 10 digits
+        if (digitsOnly.length < 10) {
+            return "Phone number must be 10 digits"
+        }
+        
+        return null
+    }
+    
+    // Check contacts when phone number changes
+    LaunchedEffect(phoneNumber, contactsPermissionState.status) {
+        // Clear previous error
+        phoneNumberError = null
+        contactName = null
+        
+        // Validate phone number format
+        val validationError = validatePhoneNumber(phoneNumber)
+        if (validationError != null) {
+            phoneNumberError = validationError
+            return@LaunchedEffect
+        }
+        
+        // Only check contacts if we have 10 digits
+        val digitsOnly = phoneNumber.filter { it.isDigit() }
+        if (digitsOnly.length == 10) {
+            // Request permission if not granted
+            if (contactsPermissionState.status !is PermissionStatus.Granted) {
+                contactsPermissionState.launchPermissionRequest()
+                delay(300) // Wait a bit for permission dialog
+            }
+            
+            // Check contacts if permission is granted
+            if (contactsPermissionState.status is PermissionStatus.Granted) {
+                isCheckingContacts = true
+                val exists = ContactHelper.isPhoneNumberInContacts(context, digitsOnly)
+                if (exists) {
+                    val name = ContactHelper.getContactName(context, digitsOnly)
+                    contactName = name
+                    phoneNumberError = "This phone number already exists in your contacts${if (name != null) " ($name)" else ""}"
+                } else {
+                    phoneNumberError = null
+                    contactName = null
+                }
+                isCheckingContacts = false
+            }
         }
     }
     
@@ -78,15 +160,22 @@ fun CreateUserScreen(
                 actions = {
                     TextButton(
                         onClick = {
-                            if (phoneNumber.isNotEmpty() && fullName.isNotEmpty()) {
-                                viewModel.createUser(phoneNumber, fullName, selectedRole)
+                            val digitsOnly = phoneNumber.filter { it.isDigit() }
+                            val validationError = validatePhoneNumber(phoneNumber)
+                            if (validationError == null && digitsOnly.length == 10 && fullName.isNotEmpty() && phoneNumberError == null) {
+                                viewModel.createUser(digitsOnly, fullName, selectedRole)
                             }
                         },
-                        enabled = !isLoading && phoneNumber.isNotEmpty() && fullName.isNotEmpty()
+                        enabled = !isLoading && 
+                                phoneNumber.filter { it.isDigit() }.length == 10 && 
+                                fullName.isNotEmpty() && 
+                                phoneNumberError == null
                     ) {
                         Text(
                             text = "Create",
-                            color = if (phoneNumber.isNotEmpty() && fullName.isNotEmpty()) {
+                            color = if (phoneNumber.filter { it.isDigit() }.length == 10 && 
+                                    fullName.isNotEmpty() && 
+                                    phoneNumberError == null) {
                                 Color(0xFF4285F4)
                             } else {
                                 Color.Gray
@@ -121,7 +210,13 @@ fun CreateUserScreen(
             // Phone Number Field
             OutlinedTextField(
                 value = phoneNumber,
-                onValueChange = { phoneNumber = it },
+                onValueChange = { newValue ->
+                    // Only allow digits and limit to 10 digits
+                    val digitsOnly = newValue.filter { it.isDigit() }
+                    if (digitsOnly.length <= 10) {
+                        phoneNumber = digitsOnly
+                    }
+                },
                 label = { Text("Phone Number") },
                 leadingIcon = {
                     Icon(
@@ -130,16 +225,44 @@ fun CreateUserScreen(
                         tint = Color(0xFF4285F4)
                     )
                 },
+                trailingIcon = {
+                    if (isCheckingContacts) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF4285F4)
+                        )
+                    } else if (contactName != null) {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = "Contact found",
+                            tint = Color(0xFF4285F4)
+                        )
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
+                    .padding(bottom = if (phoneNumberError != null) 4.dp else 16.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF4285F4),
-                    unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f)
+                    focusedBorderColor = if (phoneNumberError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                    unfocusedBorderColor = if (phoneNumberError != null) Color(0xFFD32F2F) else Color.Gray.copy(alpha = 0.3f),
+                    errorBorderColor = Color(0xFFD32F2F),
+                    errorLabelColor = Color(0xFFD32F2F),
+                    errorSupportingTextColor = Color(0xFFD32F2F)
                 ),
-                singleLine = true
+                singleLine = true,
+                isError = phoneNumberError != null,
+                supportingText = phoneNumberError?.let { error ->
+                    {
+                        Text(
+                            text = error,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             )
             
             // Full Name Field

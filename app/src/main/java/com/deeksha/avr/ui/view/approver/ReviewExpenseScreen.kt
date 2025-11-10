@@ -346,8 +346,148 @@ fun ReviewExpenseScreen(
                     }
                 }
 
-                // Attachment Card
+                // Payment Proof Card
                 val context = LocalContext.current
+                val hasPaymentProof = selectedExpense?.paymentProofUrl?.isNotEmpty() == true || selectedExpense?.paymentProofFileName?.isNotEmpty() == true
+                var isLoadingPaymentProof by remember { mutableStateOf(false) }
+                var paymentProofError by remember { mutableStateOf<String?>(null) }
+                
+                // Show error toast for payment proof
+                LaunchedEffect(paymentProofError) {
+                    paymentProofError?.let { error ->
+                        android.widget.Toast.makeText(
+                            context,
+                            "Error: $error",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        paymentProofError = null
+                    }
+                }
+                
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (hasPaymentProof && !isLoadingPaymentProof) {
+                                Modifier.clickable {
+                                    selectedExpense?.paymentProofUrl?.let { url ->
+                                        android.util.Log.d("ReviewExpenseScreen", "Opening payment proof - URL: $url")
+                                        android.util.Log.d("ReviewExpenseScreen", "File name: ${selectedExpense?.paymentProofFileName}")
+                                        
+                                        isLoadingPaymentProof = true
+                                        
+                                        selectedExpense?.paymentProofFileName?.let { fileName ->
+                                            android.util.Log.d("ReviewExpenseScreen", "Opening payment proof with fileName: $fileName")
+                                            ImageUriHelper.openFirebaseStorageFile(
+                                                context = context,
+                                                storageUrl = url,
+                                                fileName = fileName,
+                                                onError = { error ->
+                                                    android.util.Log.e("ReviewExpenseScreen", "Error opening payment proof: $error")
+                                                    isLoadingPaymentProof = false
+                                                    paymentProofError = error
+                                                },
+                                                onSuccess = {
+                                                    android.util.Log.d("ReviewExpenseScreen", "Payment proof opened successfully")
+                                                    isLoadingPaymentProof = false
+                                                }
+                                            )
+                                        } ?: run {
+                                            // If no fileName, try with URL only
+                                            android.util.Log.d("ReviewExpenseScreen", "Opening payment proof without fileName")
+                                            ImageUriHelper.openFirebaseStorageFile(
+                                                context = context,
+                                                storageUrl = url,
+                                                onError = { error ->
+                                                    android.util.Log.e("ReviewExpenseScreen", "Error opening payment proof: $error")
+                                                    isLoadingPaymentProof = false
+                                                    paymentProofError = error
+                                                },
+                                                onSuccess = {
+                                                    android.util.Log.d("ReviewExpenseScreen", "Payment proof opened successfully")
+                                                    isLoadingPaymentProof = false
+                                                }
+                                            )
+                                        }
+                                        
+                                        // Reset loading state after a delay (in case onError isn't called)
+                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                            kotlinx.coroutines.delay(5000) // 5 seconds timeout
+                                            if (isLoadingPaymentProof) {
+                                                isLoadingPaymentProof = false
+                                            }
+                                        }
+                                    } ?: run {
+                                        android.util.Log.e("ReviewExpenseScreen", "No payment proof URL found")
+                                        paymentProofError = "No payment proof URL found"
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (hasPaymentProof) Color(0xFFE3F2FD) else Color.White
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.AttachFile,
+                                contentDescription = "Payment Proof",
+                                tint = if (hasPaymentProof) Color(0xFF1976D2) else Color.Gray,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Payment Proof",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.Black
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (hasPaymentProof) {
+                                        selectedExpense?.paymentProofFileName?.ifEmpty { "File attached" } ?: "File attached"
+                                    } else {
+                                        "No payment proof"
+                                    },
+                                    fontSize = 14.sp,
+                                    color = if (hasPaymentProof) Color(0xFF1976D2) else Color.Gray
+                                )
+                            }
+                        }
+                        if (hasPaymentProof) {
+                            if (isLoadingPaymentProof) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color(0xFF1976D2)
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.KeyboardArrowRight,
+                                    contentDescription = "Tap to view",
+                                    tint = Color(0xFF1976D2),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Attachment Card
                 val hasAttachment = selectedExpense?.attachmentUrl?.isNotEmpty() == true || selectedExpense?.attachmentFileName?.isNotEmpty() == true
                 var isLoadingAttachment by remember { mutableStateOf(false) }
                 var attachmentError by remember { mutableStateOf<String?>(null) }

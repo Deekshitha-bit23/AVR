@@ -53,6 +53,8 @@ import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.viewmodel.ReportsViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.viewmodel.ApproverProjectViewModel
+import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.model.UserRole
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,7 +82,8 @@ fun DepartmentDetailScreen(
     onNavigateToDetail: (String) -> Unit = {},
     reportsViewModel: ReportsViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
-    approverProjectViewModel: ApproverProjectViewModel = hiltViewModel()
+    approverProjectViewModel: ApproverProjectViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -96,6 +99,7 @@ fun DepartmentDetailScreen(
     val isLoading by reportsViewModel.isLoading.collectAsState()
     val projects by projectViewModel.projects.collectAsState()
     val currentProject = projects.find { it.id == projectId }
+    val authState by authViewModel.authState.collectAsState()
     
     // Load project data to get phases
     LaunchedEffect(projectId) {
@@ -866,7 +870,8 @@ fun DepartmentDetailScreen(
             )
         }
         
-        if (isLoading) {
+        // Skip loading screen for Production Head users - show content directly
+        if (isLoading && authState.user?.role != UserRole.PRODUCTION_HEAD) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -1852,19 +1857,70 @@ private fun ModernExpenseCard(
                             color = Color(0xFF4285F4),
                             fontWeight = FontWeight.Normal
                         )
-                        // Document/Image icon based on attachment type
-                        if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
-                            val attachmentIcon = if (expense.attachmentFileName.contains("image", ignoreCase = true) || 
-                                expense.attachmentUrl.contains("image", ignoreCase = true)) {
+                        // Payment Proof Icon (if exists)
+                        if (expense.paymentProofUrl.isNotEmpty()) {
+                            val context = LocalContext.current
+                            Icon(
+                                Icons.Default.Image,
+                                contentDescription = "Payment Proof",
+                                tint = Color(0xFF4CAF50),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        com.deeksha.avr.utils.ImageUriHelper.openFirebaseStorageFile(
+                                            context = context,
+                                            storageUrl = expense.paymentProofUrl,
+                                            fileName = expense.paymentProofFileName,
+                                            onError = { error ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Error: $error",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
+                                    }
+                            )
+                        }
+                        
+                        // Attachment Icon (if exists)
+                        if (expense.attachmentUrl.isNotEmpty()) {
+                            val context = LocalContext.current
+                            val attachmentIcon = if (expense.attachmentFileName.contains(".jpg", ignoreCase = true) ||
+                                expense.attachmentFileName.contains(".jpeg", ignoreCase = true) ||
+                                expense.attachmentFileName.contains(".png", ignoreCase = true) ||
+                                expense.attachmentFileName.contains("image", ignoreCase = true)) {
                                 Icons.Default.Image
                             } else {
                                 Icons.Default.Description
                             }
+                            
+                            val attachmentColor = if (attachmentIcon == Icons.Default.Image) {
+                                Color(0xFF4CAF50)
+                            } else {
+                                Color(0xFF2196F3)
+                            }
+                            
                             Icon(
                                 attachmentIcon,
                                 contentDescription = "Attachment",
-                                tint = Color(0xFF4285F4),
-                                modifier = Modifier.size(16.dp)
+                                tint = attachmentColor,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        com.deeksha.avr.utils.ImageUriHelper.openFirebaseStorageFile(
+                                            context = context,
+                                            storageUrl = expense.attachmentUrl,
+                                            fileName = expense.attachmentFileName,
+                                            onError = { error ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Error: $error",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
+                                    }
                             )
                         }
                     }

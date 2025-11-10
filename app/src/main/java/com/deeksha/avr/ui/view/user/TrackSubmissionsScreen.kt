@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +63,7 @@ import android.util.Log
 import java.util.*
 import kotlinx.coroutines.launch
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.utils.ImageUriHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -814,7 +818,8 @@ private fun ExpenseSubmissionCard(
                 // Payment Mode Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Payment Mode:",
@@ -822,16 +827,88 @@ private fun ExpenseSubmissionCard(
                         color = Color.Gray,
                         fontWeight = FontWeight.Medium
                     )
-                    Text(
-                        text = when (expense.modeOfPayment) {
-                            "cash" -> "By Cash"
-                            "upi" -> "By UPI"
-                            "check" -> "By Cheque"
-                            else -> expense.modeOfPayment.ifEmpty { "Not specified" }
-                        },
-                        fontSize = 14.sp,
-                        color = Color.Black
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val context = LocalContext.current
+                        
+                        Text(
+                            text = when (expense.modeOfPayment) {
+                                "cash" -> "By Cash"
+                                "upi" -> "By UPI"
+                                "check" -> "By Cheque"
+                                else -> expense.modeOfPayment.ifEmpty { "Not specified" }
+                            },
+                            fontSize = 14.sp,
+                            color = Color.Black
+                        )
+                        
+                        // Payment Proof Icon (if exists)
+                        if (expense.paymentProofUrl.isNotEmpty()) {
+                            Icon(
+                                Icons.Default.Image,
+                                contentDescription = "Payment Proof",
+                                tint = Color(0xFF4CAF50),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable {
+                                        ImageUriHelper.openFirebaseStorageFile(
+                                            context = context,
+                                            storageUrl = expense.paymentProofUrl,
+                                            fileName = expense.paymentProofFileName,
+                                            onError = { error ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Error: $error",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
+                                    }
+                            )
+                        }
+                        
+                        // Attachment Icon (if exists)
+                        if (expense.attachmentUrl.isNotEmpty()) {
+                            val attachmentIcon = if (expense.attachmentFileName.contains(".jpg", ignoreCase = true) ||
+                                expense.attachmentFileName.contains(".jpeg", ignoreCase = true) ||
+                                expense.attachmentFileName.contains(".png", ignoreCase = true) ||
+                                expense.attachmentFileName.contains("image", ignoreCase = true)) {
+                                Icons.Default.Image
+                            } else {
+                                Icons.Default.Description
+                            }
+                            
+                            val attachmentColor = if (attachmentIcon == Icons.Default.Image) {
+                                Color(0xFF4CAF50)
+                            } else {
+                                Color(0xFF2196F3)
+                            }
+                            
+                            Icon(
+                                attachmentIcon,
+                                contentDescription = "Attachment",
+                                tint = attachmentColor,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable {
+                                        ImageUriHelper.openFirebaseStorageFile(
+                                            context = context,
+                                            storageUrl = expense.attachmentUrl,
+                                            fileName = expense.attachmentFileName,
+                                            onError = { error ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Error: $error",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
+                                    }
+                            )
+                        }
+                    }
                 }
                 
                             // Submitted Date Row with time elapsed

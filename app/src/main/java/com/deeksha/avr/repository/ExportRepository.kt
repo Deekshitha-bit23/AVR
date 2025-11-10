@@ -255,7 +255,9 @@ class ExportRepository @Inject constructor(
                         description = "Test Description",
                         modeOfPayment = "UPI",
                         attachmentUrl = "",
-                        attachmentFileName = ""
+                        attachmentFileName = "",
+                        paymentProofUrl = "",
+                        paymentProofFileName = ""
                     ),
                     DetailedExpense(
                         id = "test2",
@@ -268,7 +270,9 @@ class ExportRepository @Inject constructor(
                         description = "Test Description",
                         modeOfPayment = "Cash",
                         attachmentUrl = "",
-                        attachmentFileName = ""
+                        attachmentFileName = "",
+                        paymentProofUrl = "",
+                        paymentProofFileName = ""
                     )
                 ),
                 generatedAt = Timestamp.now()

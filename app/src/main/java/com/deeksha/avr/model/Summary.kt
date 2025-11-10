@@ -36,6 +36,7 @@ data class ExpenseFormData(
     val description: String = "",
     val modeOfPayment: String = "cash",
     val attachmentUri: String = "",
+    val paymentProofUri: String = "",
     val tds: String = "",
     val gst: String = "",
     val receiptNumber: String = ""

@@ -261,36 +261,90 @@ object ImageUriHelper {
                         }
                         
                         // Check if there's an app that can handle this file type
-                        val resolveInfo = viewIntent.resolveActivity(context.packageManager)
-                        android.util.Log.d("ImageUriHelper", "Resolve info: $resolveInfo")
+                        val packageManager = context.packageManager
+                        val activities = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                            packageManager.queryIntentActivities(
+                                viewIntent,
+                                android.content.pm.PackageManager.ResolveInfoFlags.of(android.content.pm.PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                            )
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageManager.queryIntentActivities(viewIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                        }
                         
-                        if (resolveInfo != null) {
-                            android.util.Log.d("ImageUriHelper", "Starting activity to view file")
-                            context.startActivity(viewIntent)
+                        android.util.Log.d("ImageUriHelper", "Found ${activities.size} activities that can handle $mimeType")
+                        
+                        if (activities.isNotEmpty()) {
+                            // Use chooser to let user select app
+                            val chooserIntent = Intent.createChooser(viewIntent, "Open with")
+                            chooserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            android.util.Log.d("ImageUriHelper", "Starting chooser to view file")
+                            context.startActivity(chooserIntent)
                             android.util.Log.d("ImageUriHelper", "File opened successfully")
                             onSuccess?.invoke()
                         } else {
                             android.util.Log.w("ImageUriHelper", "No app found to handle MIME type: $mimeType")
-                            // Fallback: try to open with browser or share
-                            val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-                                data = Uri.parse(storageUrl)
+                            // Fallback 1: Try with generic mime type using chooser
+                            android.util.Log.d("ImageUriHelper", "Trying fallback with generic mime type")
+                            val genericIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(fileUri, "*/*")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
-                            val fallbackResolveInfo = fallbackIntent.resolveActivity(context.packageManager)
-                            android.util.Log.d("ImageUriHelper", "Fallback resolve info: $fallbackResolveInfo")
                             
-                            if (fallbackResolveInfo != null) {
-                                android.util.Log.d("ImageUriHelper", "Opening URL in browser as fallback")
-                                context.startActivity(fallbackIntent)
+                            val genericActivities = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.queryIntentActivities(
+                                    genericIntent,
+                                    android.content.pm.PackageManager.ResolveInfoFlags.of(android.content.pm.PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.queryIntentActivities(genericIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                            }
+                            
+                            if (genericActivities.isNotEmpty()) {
+                                val chooserIntent = Intent.createChooser(genericIntent, "Open with")
+                                chooserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                android.util.Log.d("ImageUriHelper", "Opening with generic mime type chooser")
+                                context.startActivity(chooserIntent)
                                 onSuccess?.invoke()
                             } else {
-                                android.util.Log.e("ImageUriHelper", "No app found to open file type: $mimeType")
-                                onError?.invoke("No app found to open this file type ($mimeType). Please install a PDF viewer or file manager.")
+                                // Fallback 2: Open Firebase Storage URL in browser
+                                android.util.Log.d("ImageUriHelper", "Trying to open Firebase Storage URL in browser")
+                                if (storageUrl.startsWith("https://")) {
+                                    try {
+                                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(storageUrl))
+                                        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(browserIntent)
+                                        android.util.Log.d("ImageUriHelper", "Opened URL in browser")
+                                        onSuccess?.invoke()
+                                    } catch (ex: Exception) {
+                                        android.util.Log.e("ImageUriHelper", "Failed to open URL in browser: ${ex.message}")
+                                        onError?.invoke("No app found to open $mimeType files. Please install a PDF viewer or file manager app from Google Play Store.")
+                                    }
+                                } else {
+                                    android.util.Log.e("ImageUriHelper", "No fallback available for non-HTTPS URL")
+                                    onError?.invoke("No app found to open $mimeType files. Please install a PDF viewer or file manager app from Google Play Store.")
+                                }
                             }
                         }
                     } catch (e: Exception) {
                         android.util.Log.e("ImageUriHelper", "Error opening file: ${e.message}", e)
-                        onError?.invoke("Failed to open file: ${e.message}")
+                        // Final fallback: try opening URL directly
+                        if (storageUrl.startsWith("https://")) {
+                            try {
+                                android.util.Log.d("ImageUriHelper", "Final fallback: Opening URL directly")
+                                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(storageUrl))
+                                browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(browserIntent)
+                                onSuccess?.invoke()
+                            } catch (ex: Exception) {
+                                android.util.Log.e("ImageUriHelper", "Final fallback also failed: ${ex.message}")
+                                onError?.invoke("Failed to open file. Please install a PDF viewer or file manager app.")
+                            }
+                        } else {
+                            onError?.invoke("Failed to open file: ${e.message}")
+                        }
                     }
                 }
             } catch (e: Exception) {

@@ -101,6 +101,9 @@ fun AddExpenseScreen(
     var showAttachmentDialog by remember { mutableStateOf(false) }
     var selectedAttachmentUri by remember { mutableStateOf<Uri?>(null) }
     var selectedAttachmentName by remember { mutableStateOf<String?>(null) }
+    var showPaymentProofDialog by remember { mutableStateOf(false) }
+    var selectedPaymentProofUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedPaymentProofName by remember { mutableStateOf<String?>(null) }
     var showPhaseDropdown by remember { mutableStateOf(false) }
     var showDepartmentDropdown by remember { mutableStateOf(false) }
     var showCategoryDropdown by remember { mutableStateOf(false) }
@@ -239,6 +242,23 @@ fun AddExpenseScreen(
         expenseViewModel.setSelectedProject(project)
     }
     
+    // Sync payment proof URI from form data to local state
+    LaunchedEffect(formData.paymentProofUri) {
+        if (formData.paymentProofUri.isNotEmpty() && selectedPaymentProofUri == null) {
+            try {
+                val uri = Uri.parse(formData.paymentProofUri)
+                selectedPaymentProofUri = uri
+                selectedPaymentProofName = formData.paymentProofUri.substringAfterLast("/").substringBefore("?")
+                    .takeIf { it.isNotEmpty() } ?: "payment_proof.jpg"
+            } catch (e: Exception) {
+                // Invalid URI, ignore
+            }
+        } else if (formData.paymentProofUri.isEmpty() && selectedPaymentProofUri != null) {
+            selectedPaymentProofUri = null
+            selectedPaymentProofName = null
+        }
+    }
+    
     // Real-time budget validation when amount, department, or phase changes
     LaunchedEffect(formData.amount, formData.department, formData.phaseId) {
         if (formData.amount.isNotEmpty() && formData.department.isNotEmpty() && formData.phaseId.isNotEmpty()) {
@@ -298,7 +318,8 @@ fun AddExpenseScreen(
                         "department" to 980f, // ~280dp for Department field
                         "category" to 1330f, // ~380dp for Category field
                         "description" to 1680f, // ~480dp for Description field
-                        "attachment" to 2100f // ~600dp for Attachment field
+                        "paymentProof" to 2100f, // ~600dp for Payment Proof field
+                        "attachment" to 2450f // ~700dp for Attachment field
                     )
                     
                     val offset = fieldOffsets[fieldName] ?: 0f
@@ -371,6 +392,28 @@ fun AddExpenseScreen(
         }
     }
     
+    // Activity result launchers for payment proof selection
+    val paymentProofCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success) {
+            selectedPaymentProofUri?.let { uri ->
+                selectedPaymentProofName = "payment_proof_camera_${System.currentTimeMillis()}.jpg"
+                expenseViewModel.updateFormField("paymentProofUri", uri.toString())
+            }
+        }
+    }
+    
+    val paymentProofPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            selectedPaymentProofUri = it
+            selectedPaymentProofName = "payment_proof_photo_${System.currentTimeMillis()}.jpg"
+            expenseViewModel.updateFormField("paymentProofUri", it.toString())
+        }
+    }
+    
     // Camera permission launcher
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -383,6 +426,21 @@ fun AddExpenseScreen(
             )
             selectedAttachmentUri = tempUri
             tempUri?.let { cameraLauncher.launch(it) }
+        }
+    }
+    
+    // Camera permission launcher for payment proof
+    val paymentProofCameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            // Create a temporary URI for the camera to save the image
+            val tempUri = context.contentResolver.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                android.content.ContentValues()
+            )
+            selectedPaymentProofUri = tempUri
+            tempUri?.let { paymentProofCameraLauncher.launch(it) }
         }
     }
     
@@ -439,6 +497,7 @@ fun AddExpenseScreen(
                     fieldName == "category" && (err.contains("category", ignoreCase = true) || err.contains("Please select a category", ignoreCase = true)) -> err
                     fieldName == "description" && (err.contains("description", ignoreCase = true) || err.contains("Please enter a description", ignoreCase = true)) -> err
                     fieldName == "attachment" && (err.contains("attachment", ignoreCase = true) || err.contains("Please add an attachment", ignoreCase = true)) -> err
+                    fieldName == "paymentProof" && (err.contains("payment proof", ignoreCase = true) || err.contains("Please upload payment proof", ignoreCase = true)) -> err
                     else -> null
                 }
             }
@@ -1067,14 +1126,32 @@ fun AddExpenseScreen(
                                     .fillMaxWidth()
                                     .selectable(
                                         selected = formData.modeOfPayment == value,
-                                        onClick = { expenseViewModel.updateFormField("modeOfPayment", value) }
+                                        onClick = { 
+                                            expenseViewModel.updateFormField("modeOfPayment", value)
+                                            // Clear payment proof if switching away from UPI/Cheque
+                                            val requiresPaymentProof = value.lowercase() in listOf("upi", "check")
+                                            if (!requiresPaymentProof) {
+                                                selectedPaymentProofUri = null
+                                                selectedPaymentProofName = null
+                                                expenseViewModel.updateFormField("paymentProofUri", "")
+                                            }
+                                        }
                                     )
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
                                     selected = formData.modeOfPayment == value,
-                                    onClick = { expenseViewModel.updateFormField("modeOfPayment", value) },
+                                    onClick = { 
+                                        expenseViewModel.updateFormField("modeOfPayment", value)
+                                        // Clear payment proof if switching away from UPI/Cheque
+                                        val requiresPaymentProof = value.lowercase() in listOf("upi", "check")
+                                        if (!requiresPaymentProof) {
+                                            selectedPaymentProofUri = null
+                                            selectedPaymentProofName = null
+                                            expenseViewModel.updateFormField("paymentProofUri", "")
+                                        }
+                                    },
                                     colors = RadioButtonDefaults.colors(
                                         selectedColor = Color(0xFF4285F4)
                                     )
@@ -1102,6 +1179,132 @@ fun AddExpenseScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
+            }
+            
+            // PAYMENT PROOF Section (only shown for UPI and Cheque)
+            val requiresPaymentProof = formData.modeOfPayment.lowercase() in listOf("upi", "check")
+            if (requiresPaymentProof) {
+                item {
+                    Column(
+                        modifier = Modifier.onGloballyPositioned { coordinates ->
+                            fieldPositions["paymentProof"] = coordinates.positionInParent().y
+                        }
+                    ) {
+                        Text(
+                            text = "PAYMENT PROOF",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF999999),
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        val paymentProofError = getFieldError("paymentProof")
+                        OutlinedButton(
+                            onClick = { showPaymentProofDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .then(
+                                    if (paymentProofError != null) {
+                                        Modifier.border(
+                                            width = 2.dp,
+                                            color = Color(0xFFD32F2F),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (paymentProofError != null) Color(0xFFD32F2F) else Color(0xFF4285F4)
+                            ),
+                            border = ButtonDefaults.outlinedButtonBorder.copy(
+                                width = if (paymentProofError != null) 2.dp else 1.dp
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.AttachFile,
+                                contentDescription = "Add Payment Proof",
+                                tint = if (paymentProofError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Add Payment Proof (Image)",
+                                fontSize = 16.sp,
+                                color = if (paymentProofError != null) Color(0xFFD32F2F) else Color(0xFF4285F4)
+                            )
+                        }
+                        // Show error message for payment proof
+                        paymentProofError?.let { errorMsg ->
+                            Text(
+                                text = errorMsg,
+                                color = Color(0xFFD32F2F),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                            )
+                        }
+                    }
+                    
+                    // Show selected payment proof info
+                    selectedPaymentProofName?.let { name ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    // View payment proof when clicked
+                                    selectedPaymentProofUri?.let { uri ->
+                                        try {
+                                            val mimeType = context.contentResolver.getType(uri) ?: "*/*"
+                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(uri, mimeType)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(viewIntent)
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("AddExpenseScreen", "Error viewing payment proof: ${e.message}", e)
+                                        }
+                                    }
+                                },
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFE8F5E8)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.AccountCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Payment Proof: $name",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF2E7D32),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        selectedPaymentProofUri = null
+                                        selectedPaymentProofName = null
+                                        expenseViewModel.updateFormField("paymentProofUri", "")
+                                    }
+                                ) {
+                                    Text("Remove", color = Color(0xFFF44336))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
             
             // ATTACHMENT Section
@@ -1318,6 +1521,39 @@ fun AddExpenseScreen(
                 documentPickerLauncher.launch("application/pdf")
             },
             onDismiss = { showAttachmentDialog = false }
+        )
+    }
+    
+    // Payment Proof Selection Dialog (only images)
+    if (showPaymentProofDialog) {
+        AttachmentSelectionDialog(
+            onCameraSelected = {
+                showPaymentProofDialog = false
+                // Check camera permission
+                when (PackageManager.PERMISSION_GRANTED) {
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> {
+                        // Create a temporary URI for the camera to save the image
+                        val tempUri = context.contentResolver.insert(
+                            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            android.content.ContentValues()
+                        )
+                        selectedPaymentProofUri = tempUri
+                        tempUri?.let { paymentProofCameraLauncher.launch(it) }
+                    }
+                    else -> {
+                        paymentProofCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+            },
+            onPhotoSelected = {
+                showPaymentProofDialog = false
+                paymentProofPhotoPickerLauncher.launch("image/*")
+            },
+            onPdfSelected = {
+                // PDF not allowed for payment proof, only images
+                showPaymentProofDialog = false
+            },
+            onDismiss = { showPaymentProofDialog = false }
         )
     }
     

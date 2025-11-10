@@ -96,123 +96,17 @@ fun NewProjectSelectionScreen(
     }
     
     
-    // Show error if authentication failed
-    if (authState.error != null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Text(
-                    text = "❌ Authentication Error",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Red,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = authState.error ?: "Unknown error occurred",
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = { 
-                        authViewModel.clearError()
-                        authViewModel.forceCheckAuthState()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF4285F4)
-                    )
-                ) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Retry")
-                }
-            }
-        }
-        return
-    }
-    
-    // Show message if user is not authenticated
+    // Auto-check authentication if needed (silently in background)
     if (!authState.isAuthenticated || currentUser == null) {
-        // Also check if the user is authenticated using the AuthViewModel method
-        val isUserAuthenticated = authViewModel.isUserAuthenticated()
-        
-        if (!isUserAuthenticated) {
-            // Force check authentication state when this screen loads (only once)
-            LaunchedEffect(Unit) {
-                if (!hasAttemptedAuthRefresh) {
-                    android.util.Log.d("ProjectSelectionScreen", "🔍 Authentication check triggered - isAuthenticated: ${authState.isAuthenticated}, user: ${currentUser?.name}")
-                    android.util.Log.d("ProjectSelectionScreen", "🔍 Auth state details - isLoading: ${authState.isLoading}, error: ${authState.error}")
-                    
-                    hasAttemptedAuthRefresh = true
-                    
-                    // Add a small delay to allow for state synchronization
-                    delay(500)
-                    authViewModel.forceCheckAuthState()
-                    
-                    // Wait a bit more for the state to update
-                    delay(500)
-                }
+        LaunchedEffect(Unit) {
+            if (!hasAttemptedAuthRefresh) {
+                hasAttemptedAuthRefresh = true
+                delay(500)
+                authViewModel.forceCheckAuthState()
+                delay(500)
             }
-            
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = "🔐 Authentication Required",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Gray,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Please log in to access projects",
-                        color = Color.Gray,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = { 
-                            android.util.Log.d("ProjectSelectionScreen", "🔄 Manual authentication refresh triggered")
-                            authViewModel.forceCheckAuthState()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF4285F4)
-                        )
-                    ) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Check Authentication")
-                    }
-                }
-            }
-            return
-        } else {
-            // User is authenticated, reset the refresh flag
-            hasAttemptedAuthRefresh = false
         }
     } else {
-        // User is authenticated, reset the refresh flag
         hasAttemptedAuthRefresh = false
     }
     
@@ -431,53 +325,6 @@ fun NewProjectSelectionScreen(
             }
             
             when {
-                error != null -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = "❌ Error Loading Projects",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Red,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = error ?: "Unknown error occurred",
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = { 
-                                    projectViewModel.clearError()
-                                    if (effectiveUserId.isNotEmpty()) {
-                                        projectViewModel.loadProjects(effectiveUserId)
-                                    } else {
-                                    projectViewModel.loadProjects() 
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF4285F4)
-                                )
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Retry")
-                            }
-                        }
-                    }
-                }
                 projects.isEmpty() -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),

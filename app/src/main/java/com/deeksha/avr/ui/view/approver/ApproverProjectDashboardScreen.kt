@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Edit
@@ -342,7 +343,8 @@ fun ApproverProjectDashboardScreen(
             )
             
             when {
-                isLoading -> {
+                // Skip loading screen for Production Head users - show content directly
+                isLoading && authState.user?.role != UserRole.PRODUCTION_HEAD -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -1814,7 +1816,7 @@ private fun PhaseBudgetsSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1835,45 +1837,50 @@ private fun PhaseBudgetsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Determine color based on days remaining
-                        val daysRemainingColor = when {
-                            daysRemaining < 0 -> Color(0xFFFF3B30) // Red for expired
-                            daysRemaining < 10 -> Color(0xFFFF3B30) // Red for less than 10 days
-                            daysRemaining < 20 -> Color(0xFFFFC107) // Yellow for less than 20 days
-                            else -> Color(0xFF8E8E93) // Grey for 20 days or more
-                        }
-                        
                         Icon(
                             imageVector = Icons.Default.AccessTime,
                             contentDescription = null,
-                            tint = daysRemainingColor,
+                            tint = Color(0xFF999999),
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = daysText,
-                            fontSize = 14.sp,
-                            color = daysRemainingColor,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 12.sp,
+                            color = Color(0xFF999999),
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     
-                    // Total Budget below days remaining - Green
+                    // Total Budget below days remaining with green chip label
                     if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = "Total Budget",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color(0xFF666666)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4CAF50)
-                            )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        // Light green background card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                // "Total" text
+                                Text(
+                                    text = "Total",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF4CAF50)
+                                )
+                                
+                                // Budget amount
+                                Text(
+                                    text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF4CAF50)
+                                )
+                            }
                         }
                     }
                 }
@@ -1887,36 +1894,36 @@ private fun PhaseBudgetsSection(
                         // Active and Extended chips stacked vertically
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalAlignment = Alignment.Start
+                            horizontalAlignment = Alignment.End
                         ) {
                             // Active chip
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
                                 shape = RoundedCornerShape(16.dp),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
                                 Text(
                                     text = "Active",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = Color.Black,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF4CAF50),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
                             }
                             
                             // Extended chip - show if phase has approved request
                             if (hasApprovedRequest) {
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
                                     shape = RoundedCornerShape(16.dp),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                 ) {
                                     Text(
                                         text = "Extended",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFFF9800),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -1925,32 +1932,27 @@ private fun PhaseBudgetsSection(
                         // Toggle switch - only for Production Head
                         if (userRole == UserRole.PRODUCTION_HEAD) {
                             var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Switch(
-                                    checked = activeState,
-                                    onCheckedChange = { newVal ->
-                                        activeState = newVal
-                                        onToggleActive(newVal)
-                                    },
-                                    modifier = Modifier.scale(0.75f),
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = Color(0xFF007AFF),
-                                        uncheckedThumbColor = Color.White,
-                                        uncheckedTrackColor = Color(0xFFBDBDBD)
-                                    )
+                            Switch(
+                                checked = activeState,
+                                onCheckedChange = { newVal ->
+                                    activeState = newVal
+                                    onToggleActive(newVal)
+                                },
+                                modifier = Modifier.scale(0.9f),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF007AFF),
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFFBDBDBD)
                                 )
-                            }
+                            )
                         }
                         
                         // Plus icon - only for Production Head
                         if (userRole == UserRole.PRODUCTION_HEAD) {
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(32.dp)
                                     .background(Color(0xFF007AFF), CircleShape)
                                     .clickable { showAddDeptSheet = true },
                                 contentAlignment = Alignment.Center
@@ -1959,7 +1961,7 @@ private fun PhaseBudgetsSection(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Add Department",
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -4119,11 +4121,85 @@ private fun UserExpenseCard(expense: Expense) {
             
             Spacer(modifier = Modifier.height(10.dp))
             
-            // Payment Method
+            // Payment Method with Icons
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                // Icons for payment proof and attachment
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val context = LocalContext.current
+                    
+                    // Payment Proof Icon (if exists)
+                    if (expense.paymentProofUrl.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = "Payment Proof",
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable {
+                                    com.deeksha.avr.utils.ImageUriHelper.openFirebaseStorageFile(
+                                        context = context,
+                                        storageUrl = expense.paymentProofUrl,
+                                        fileName = expense.paymentProofFileName,
+                                        onError = { error ->
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Error: $error",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    )
+                                }
+                        )
+                    }
+                    
+                    // Attachment Icon (if exists)
+                    if (expense.attachmentUrl.isNotEmpty()) {
+                        val attachmentIcon = if (expense.attachmentFileName.contains(".jpg", ignoreCase = true) ||
+                            expense.attachmentFileName.contains(".jpeg", ignoreCase = true) ||
+                            expense.attachmentFileName.contains(".png", ignoreCase = true) ||
+                            expense.attachmentFileName.contains("image", ignoreCase = true)) {
+                            Icons.Default.Image
+                        } else {
+                            Icons.Default.Description
+                        }
+                        
+                        val attachmentColor = if (attachmentIcon == Icons.Default.Image) {
+                            Color(0xFF4CAF50)
+                        } else {
+                            Color(0xFF2196F3)
+                        }
+                        
+                        Icon(
+                            attachmentIcon,
+                            contentDescription = "Attachment",
+                            tint = attachmentColor,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable {
+                                    com.deeksha.avr.utils.ImageUriHelper.openFirebaseStorageFile(
+                                        context = context,
+                                        storageUrl = expense.attachmentUrl,
+                                        fileName = expense.attachmentFileName,
+                                        onError = { error ->
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Error: $error",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    )
+                                }
+                        )
+                    }
+                }
+                
                 PaymentMethodChip(modeOfPayment = expense.modeOfPayment)
             }
         }

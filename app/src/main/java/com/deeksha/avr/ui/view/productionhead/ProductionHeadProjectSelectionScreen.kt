@@ -195,39 +195,21 @@ fun ProductionHeadProjectSelectionScreen(
                 modifier = Modifier.padding(bottom = 16.dp)
             )
             
-            if (isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CircularProgressIndicator(color = Color(0xFF4285F4))
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Loading projects...",
-                            color = Color.Gray
-                        )
-                    }
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(projects) { project ->
+                    ProductionHeadProjectCard(
+                        project = project,
+                        onClick = { project.id?.let { onProjectSelected(it) } },
+                        onEditClick = { project.id?.let { onEditProject(it) } }
+                    )
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(projects) { project ->
-                        ProductionHeadProjectCard(
-                            project = project,
-                            onClick = { project.id?.let { onProjectSelected(it) } },
-                            onEditClick = { project.id?.let { onEditProject(it) } }
-                        )
-                    }
-                    
-                    // Add bottom spacing for FABs
-                    item {
-                        Spacer(modifier = Modifier.height(80.dp))
-                    }
+                
+                // Add bottom spacing for FABs
+                item {
+                    Spacer(modifier = Modifier.height(80.dp))
                 }
             }
         }

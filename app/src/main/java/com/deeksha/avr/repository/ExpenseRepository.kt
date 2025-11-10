@@ -49,6 +49,8 @@ class ExpenseRepository @Inject constructor(
                 netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                 attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                 attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                 status = when (expenseData["status"] as? String) {
                     "APPROVED" -> ExpenseStatus.APPROVED
                     "REJECTED" -> ExpenseStatus.REJECTED
@@ -275,6 +277,8 @@ class ExpenseRepository @Inject constructor(
                 "netAmount" to expense.netAmount,
                 "attachmentUrl" to expense.attachmentUrl,
                 "attachmentFileName" to expense.attachmentFileName,
+                "paymentProofUrl" to expense.paymentProofUrl,
+                "paymentProofFileName" to expense.paymentProofFileName,
                 "status" to expense.status.name,
                 "submittedAt" to Timestamp.now(),
                 "reviewedAt" to expense.reviewedAt,
@@ -505,6 +509,8 @@ class ExpenseRepository @Inject constructor(
                                     netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                                     attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                                     attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                    paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                                    paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                                     status = when (expenseData["status"] as? String) {
                                         "APPROVED" -> ExpenseStatus.APPROVED
                                         "REJECTED" -> ExpenseStatus.REJECTED
@@ -604,6 +610,8 @@ class ExpenseRepository @Inject constructor(
                                 netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                                 attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                                 attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                                paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                                 status = when (expenseData["status"] as? String) {
                                     "APPROVED" -> ExpenseStatus.APPROVED
                                     "REJECTED" -> ExpenseStatus.REJECTED
@@ -653,6 +661,8 @@ class ExpenseRepository @Inject constructor(
                 "netAmount" to expense.netAmount,
                 "attachmentUrl" to expense.attachmentUrl,
                 "attachmentFileName" to expense.attachmentFileName,
+                "paymentProofUrl" to expense.paymentProofUrl,
+                "paymentProofFileName" to expense.paymentProofFileName,
                 "status" to expense.status.name,
                 "submittedAt" to expense.submittedAt,
                 "reviewedAt" to expense.reviewedAt,
@@ -995,6 +1005,8 @@ class ExpenseRepository @Inject constructor(
                         netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                         attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                         attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                        paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                        paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                         status = ExpenseStatus.APPROVED, // We know it's approved from the query
                         submittedAt = expenseData["submittedAt"] as? Timestamp,
                         reviewedAt = expenseData["reviewedAt"] as? Timestamp,
@@ -1067,6 +1079,8 @@ class ExpenseRepository @Inject constructor(
                         netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                         attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                         attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                        paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                        paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                         status = when (expenseData["status"] as? String) {
                             "APPROVED" -> ExpenseStatus.APPROVED
                             "REJECTED" -> ExpenseStatus.REJECTED
@@ -1190,6 +1204,8 @@ class ExpenseRepository @Inject constructor(
                                 netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                                 attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                                 attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                                paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                                 status = when (expenseData["status"] as? String) {
                                     "APPROVED" -> ExpenseStatus.APPROVED
                                     "REJECTED" -> ExpenseStatus.REJECTED
@@ -1249,6 +1265,8 @@ class ExpenseRepository @Inject constructor(
                             netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                             attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                             attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                            paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                            paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                             status = when (expenseData["status"] as? String) {
                                 "APPROVED" -> ExpenseStatus.APPROVED
                                 "REJECTED" -> ExpenseStatus.REJECTED
@@ -1361,6 +1379,8 @@ class ExpenseRepository @Inject constructor(
                             netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                             attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                             attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                            paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                            paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                             status = when (expenseData["status"] as? String) {
                                 "APPROVED" -> ExpenseStatus.APPROVED
                                 "REJECTED" -> ExpenseStatus.REJECTED
@@ -1462,6 +1482,8 @@ class ExpenseRepository @Inject constructor(
                         netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                         attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                         attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                        paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                        paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                         status = when (expenseData["status"] as? String) {
                             "APPROVED" -> ExpenseStatus.APPROVED
                             "REJECTED" -> ExpenseStatus.REJECTED
@@ -1545,6 +1567,8 @@ class ExpenseRepository @Inject constructor(
                                         netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                                         attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                                         attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                        paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                                        paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                                         status = when (expenseData["status"] as? String) {
                                             "APPROVED" -> ExpenseStatus.APPROVED
                                             "REJECTED" -> ExpenseStatus.REJECTED
@@ -1621,6 +1645,8 @@ class ExpenseRepository @Inject constructor(
                                 netAmount = (expenseData["netAmount"] as? Number)?.toDouble() ?: 0.0,
                                 attachmentUrl = expenseData["attachmentUrl"] as? String ?: "",
                                 attachmentFileName = expenseData["attachmentFileName"] as? String ?: "",
+                                paymentProofUrl = expenseData["paymentProofUrl"] as? String ?: "",
+                                paymentProofFileName = expenseData["paymentProofFileName"] as? String ?: "",
                                 status = when (expenseData["status"] as? String) {
                                     "APPROVED" -> ExpenseStatus.APPROVED
                                     "REJECTED" -> ExpenseStatus.REJECTED

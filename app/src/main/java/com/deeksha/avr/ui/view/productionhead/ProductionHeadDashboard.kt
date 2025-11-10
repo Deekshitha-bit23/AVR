@@ -320,27 +320,7 @@ fun ProductionHeadDashboard(
             }
             
             // Projects List Section
-            if (isLoadingProjects) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF1976D2))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Loading projects...",
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
-            } else if (projectError != null) {
+            if (projectError != null) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),

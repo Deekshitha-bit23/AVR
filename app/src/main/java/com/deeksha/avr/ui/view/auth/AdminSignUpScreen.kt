@@ -119,7 +119,10 @@ fun AdminSignUpScreen(
                 )
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { 
+                        // Only allow alphabetic characters and spaces
+                        name = it.filter { char -> char.isLetter() || char.isWhitespace() }
+                    },
                     placeholder = { Text("Enter your full name") },
                     leadingIcon = {
                         Icon(Icons.Default.Person, contentDescription = "Name")

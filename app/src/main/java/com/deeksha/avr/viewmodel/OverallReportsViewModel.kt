@@ -45,7 +45,9 @@ data class DetailedExpenseWithProject(
     val projectName: String = "",
     val phaseId: String = "",
     val attachmentUrl: String = "",
-    val attachmentFileName: String = ""
+    val attachmentFileName: String = "",
+    val paymentProofUrl: String = "",
+    val paymentProofFileName: String = ""
 )
 
 data class ProjectFilter(
@@ -343,7 +345,9 @@ class OverallReportsViewModel @Inject constructor(
                         projectName = projectName,
                         phaseId = expense.phaseId,
                         attachmentUrl = expense.attachmentUrl,
-                        attachmentFileName = expense.attachmentFileName
+                        attachmentFileName = expense.attachmentFileName,
+                        paymentProofUrl = expense.paymentProofUrl,
+                        paymentProofFileName = expense.paymentProofFileName
                     )
                 }.sortedByDescending { it.date?.toDate()?.time ?: 0L }
                 
@@ -530,7 +534,9 @@ class OverallReportsViewModel @Inject constructor(
                             status = ExpenseStatus.APPROVED,
                             phaseId = detailedExpense.phaseId,
                             attachmentUrl = detailedExpense.attachmentUrl,
-                            attachmentFileName = detailedExpense.attachmentFileName
+                            attachmentFileName = detailedExpense.attachmentFileName,
+                            paymentProofUrl = detailedExpense.paymentProofUrl,
+                            paymentProofFileName = detailedExpense.paymentProofFileName
                         )
                     },
                     generatedAt = Timestamp.now()
@@ -589,7 +595,9 @@ class OverallReportsViewModel @Inject constructor(
                             status = ExpenseStatus.APPROVED,
                             phaseId = detailedExpense.phaseId,
                             attachmentUrl = detailedExpense.attachmentUrl,
-                            attachmentFileName = detailedExpense.attachmentFileName
+                            attachmentFileName = detailedExpense.attachmentFileName,
+                            paymentProofUrl = detailedExpense.paymentProofUrl,
+                            paymentProofFileName = detailedExpense.paymentProofFileName
                         )
                     },
                     generatedAt = Timestamp.now()

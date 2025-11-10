@@ -223,24 +223,6 @@ fun ProductionHeadProjectsTab(
         
         // Content
         when {
-            isLoading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        CircularProgressIndicator(color = Color(0xFF1976D2))
-                        Text(
-                            text = "Loading projects...",
-                            fontSize = 16.sp,
-                            color = Color.Gray
-                        )
-                    }
-                }
-            }
             error != null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),

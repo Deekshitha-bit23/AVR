@@ -322,7 +322,7 @@ fun LoginScreen(
                                 email = it
                                 authViewModel.clearError()
                             },
-                            placeholder = { Text("admin@avrenterainment.com") },
+                            placeholder = { Text("admin") },
                             leadingIcon = {
                                 Icon(Icons.Default.Email, contentDescription = "Email")
                             },

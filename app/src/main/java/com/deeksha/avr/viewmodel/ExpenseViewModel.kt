@@ -241,6 +241,7 @@ class ExpenseViewModel @Inject constructor(
             "description" -> currentData.copy(description = value)
             "modeOfPayment" -> currentData.copy(modeOfPayment = value)
             "attachmentUri" -> currentData.copy(attachmentUri = value)
+            "paymentProofUri" -> currentData.copy(paymentProofUri = value)
             else -> currentData
         }
         
@@ -401,6 +402,15 @@ class ExpenseViewModel @Inject constructor(
                     return@launch
                 }
                 
+                // Validate payment proof for UPI and Cheque
+                val requiresPaymentProof = formData.modeOfPayment.lowercase() in listOf("upi", "check")
+                if (requiresPaymentProof && formData.paymentProofUri.isEmpty()) {
+                    _error.value = "Please upload payment proof (screenshot/image) for ${if (formData.modeOfPayment.lowercase() == "upi") "UPI" else "Cheque"} payment"
+                    _fieldError.value = "paymentProof"
+                    _isSubmitting.value = false
+                    return@launch
+                }
+                
                 // Parse date (reuse dateFormat from above)
                 val parsedDate = try {
                     dateFormat.parse(formData.date)
@@ -485,6 +495,52 @@ class ExpenseViewModel @Inject constructor(
                     Log.d("ExpenseViewModel", "📎 Attachment is already a remote URL, using as-is: $finalAttachmentUrl")
                 }
                 
+                // Upload payment proof to Firebase Storage if required and it's a local URI
+                var finalPaymentProofUrl = formData.paymentProofUri
+                var finalPaymentProofFileName = ""
+                if (requiresPaymentProof && formData.paymentProofUri.isNotEmpty()) {
+                    val isPaymentProofLocalUri = formData.paymentProofUri.startsWith("content://") || formData.paymentProofUri.startsWith("file://")
+                    
+                    if (isPaymentProofLocalUri) {
+                        Log.d("ExpenseViewModel", "📤 Uploading payment proof to Firebase Storage...")
+                        try {
+                            // Extract file name from URI or use default
+                            val fileName = formData.paymentProofUri.substringAfterLast("/").substringBefore("?")
+                                .takeIf { it.isNotEmpty() && it.contains(".") } 
+                                ?: "payment_proof_${System.currentTimeMillis()}.jpg"
+                            
+                            // Upload to Firebase Storage
+                            val uploadResult = expenseRepository.uploadAttachmentToStorage(
+                                attachmentUri = formData.paymentProofUri,
+                                fileName = fileName,
+                                projectId = projectId,
+                                userId = userId
+                            )
+                            
+                            if (uploadResult.isSuccess) {
+                                val (downloadUrl, sanitizedFileName) = uploadResult.getOrNull()!!
+                                finalPaymentProofUrl = downloadUrl
+                                finalPaymentProofFileName = sanitizedFileName
+                                Log.d("ExpenseViewModel", "✅ Payment proof uploaded successfully: $downloadUrl")
+                            } else {
+                                val error = uploadResult.exceptionOrNull()?.message ?: "Unknown error"
+                                Log.e("ExpenseViewModel", "❌ Failed to upload payment proof: $error")
+                                _error.value = "Failed to upload payment proof: $error"
+                                _isSubmitting.value = false
+                                return@launch
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ExpenseViewModel", "❌ Error uploading payment proof: ${e.message}", e)
+                            _error.value = "Failed to upload payment proof: ${e.message}"
+                            _isSubmitting.value = false
+                            return@launch
+                        }
+                    } else {
+                        Log.d("ExpenseViewModel", "📎 Payment proof is already a remote URL, using as-is: $finalPaymentProofUrl")
+                        finalPaymentProofFileName = formData.paymentProofUri.substringAfterLast("/").substringBefore("?")
+                    }
+                }
+                
                 // Create expense object
                 val expense = Expense(
                     projectId = projectId,
@@ -499,6 +555,8 @@ class ExpenseViewModel @Inject constructor(
                     netAmount = amount, // For now, net amount = amount
                     attachmentUrl = finalAttachmentUrl,
                     attachmentFileName = finalAttachmentFileName,
+                    paymentProofUrl = finalPaymentProofUrl,
+                    paymentProofFileName = finalPaymentProofFileName,
                     status = ExpenseStatus.PENDING,
                     phaseId = formData.phaseId,
                     budgetExceeded = isBudgetExceeded // Mark if budget is exceeded

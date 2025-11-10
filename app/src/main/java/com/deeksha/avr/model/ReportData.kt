@@ -26,7 +26,9 @@ data class DetailedExpense(
     val status: ExpenseStatus = ExpenseStatus.PENDING,
     val phaseId: String = "",
     val attachmentUrl: String = "",
-    val attachmentFileName: String = ""
+    val attachmentFileName: String = "",
+    val paymentProofUrl: String = "",
+    val paymentProofFileName: String = ""
 )
 
 data class CategoryData(

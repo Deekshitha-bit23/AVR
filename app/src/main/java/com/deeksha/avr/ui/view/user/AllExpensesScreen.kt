@@ -10,12 +10,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -26,6 +29,7 @@ import com.deeksha.avr.model.Expense
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.viewmodel.ExpenseViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.utils.ImageUriHelper
 import java.util.*
 import kotlinx.coroutines.delay
 
@@ -234,11 +238,83 @@ private fun ExpenseRowAllExpenses(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     if (expense.modeOfPayment.isNotEmpty()) {
-                        Text(
-                            text = "By ${expense.modeOfPayment.lowercase()}",
-                            fontSize = 13.sp,
-                            color = Color.Gray
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val context = LocalContext.current
+                            
+                            Text(
+                                text = "By ${expense.modeOfPayment.lowercase()}",
+                                fontSize = 13.sp,
+                                color = Color.Gray
+                            )
+                            
+                            // Payment Proof Icon (if exists)
+                            if (expense.paymentProofUrl.isNotEmpty()) {
+                                Icon(
+                                    Icons.Default.Image,
+                                    contentDescription = "Payment Proof",
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable {
+                                            ImageUriHelper.openFirebaseStorageFile(
+                                                context = context,
+                                                storageUrl = expense.paymentProofUrl,
+                                                fileName = expense.paymentProofFileName,
+                                                onError = { error ->
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Error: $error",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            )
+                                        }
+                                )
+                            }
+                            
+                            // Attachment Icon (if exists)
+                            if (expense.attachmentUrl.isNotEmpty()) {
+                                val attachmentIcon = if (expense.attachmentFileName.contains(".jpg", ignoreCase = true) ||
+                                    expense.attachmentFileName.contains(".jpeg", ignoreCase = true) ||
+                                    expense.attachmentFileName.contains(".png", ignoreCase = true) ||
+                                    expense.attachmentFileName.contains("image", ignoreCase = true)) {
+                                    Icons.Default.Image
+                                } else {
+                                    Icons.Default.Description
+                                }
+                                
+                                val attachmentColor = if (attachmentIcon == Icons.Default.Image) {
+                                    Color(0xFF4CAF50)
+                                } else {
+                                    Color(0xFF2196F3)
+                                }
+                                
+                                Icon(
+                                    attachmentIcon,
+                                    contentDescription = "Attachment",
+                                    tint = attachmentColor,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable {
+                                            ImageUriHelper.openFirebaseStorageFile(
+                                                context = context,
+                                                storageUrl = expense.attachmentUrl,
+                                                fileName = expense.attachmentFileName,
+                                                onError = { error ->
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Error: $error",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            )
+                                        }
+                                )
+                            }
+                        }
                     }
                 }
             }
