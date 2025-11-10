@@ -833,16 +833,16 @@ private fun ExpenseSubmissionCard(
                     ) {
                         val context = LocalContext.current
                         
-                        Text(
-                            text = when (expense.modeOfPayment) {
-                                "cash" -> "By Cash"
-                                "upi" -> "By UPI"
-                                "check" -> "By Cheque"
-                                else -> expense.modeOfPayment.ifEmpty { "Not specified" }
-                            },
-                            fontSize = 14.sp,
-                            color = Color.Black
-                        )
+                    Text(
+                        text = when (expense.modeOfPayment) {
+                            "cash" -> "By Cash"
+                            "upi" -> "By UPI"
+                            "check" -> "By Cheque"
+                            else -> expense.modeOfPayment.ifEmpty { "Not specified" }
+                        },
+                        fontSize = 14.sp,
+                        color = Color.Black
+                    )
                         
                         // Payment Proof Icon (if exists)
                         if (expense.paymentProofUrl.isNotEmpty()) {

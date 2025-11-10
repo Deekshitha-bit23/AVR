@@ -65,13 +65,15 @@ fun AddExpenseScreen(
     project: Project,
     userId: String,
     userName: String,
+    expenseId: String? = null,
     onNavigateBack: () -> Unit,
     onExpenseAdded: () -> Unit,
     onNavigateToNotifications: (String) -> Unit = {},
     onNavigateToExpenseChat: (String) -> Unit = {},
     expenseViewModel: ExpenseViewModel = hiltViewModel(),
     notificationViewModel: NotificationViewModel = hiltViewModel(),
-    authViewModel: AuthViewModel = hiltViewModel()
+    authViewModel: AuthViewModel = hiltViewModel(),
+    approvalViewModel: com.deeksha.avr.viewmodel.ApprovalViewModel = hiltViewModel()
 ) {
     val formData by expenseViewModel.formData.collectAsState()
     val error by expenseViewModel.error.collectAsState()
@@ -240,6 +242,48 @@ fun AddExpenseScreen(
     // Set the selected project in the view model so departments can be loaded
     LaunchedEffect(project) {
         expenseViewModel.setSelectedProject(project)
+    }
+    
+    // Load expense data if editing
+    LaunchedEffect(expenseId) {
+        expenseId?.let { id ->
+            if (id.isNotEmpty()) {
+                approvalViewModel.fetchExpenseById(id)
+            }
+        }
+    }
+    
+    // Populate form with expense data when editing
+    val selectedExpense by approvalViewModel.selectedExpense.collectAsState()
+    LaunchedEffect(selectedExpense) {
+        selectedExpense?.let { expense ->
+            if (expenseId != null && expenseId == expense.id) {
+                // Populate form with expense data
+                val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                expense.date?.toDate()?.let { date ->
+                    expenseViewModel.updateFormField("date", dateFormat.format(date))
+                }
+                expenseViewModel.updateFormField("amount", expense.amount.toString())
+                expenseViewModel.updateFormField("department", expense.department)
+                expenseViewModel.updateFormField("category", expense.category)
+                expenseViewModel.updateFormField("description", expense.description)
+                expenseViewModel.updateFormField("modeOfPayment", expense.modeOfPayment)
+                expenseViewModel.updateFormField("phaseId", expense.phaseId)
+                expenseViewModel.updateFormField("tds", expense.tds.toString())
+                expenseViewModel.updateFormField("gst", expense.gst.toString())
+                expenseViewModel.updateFormField("receiptNumber", expense.receiptNumber)
+                
+                // Set attachment URLs if they exist
+                if (expense.attachmentUrl.isNotEmpty()) {
+                    expenseViewModel.updateFormField("attachmentUrl", expense.attachmentUrl)
+                    expenseViewModel.updateFormField("attachmentFileName", expense.attachmentFileName)
+                }
+                if (expense.paymentProofUrl.isNotEmpty()) {
+                    expenseViewModel.updateFormField("paymentProofUrl", expense.paymentProofUrl)
+                    expenseViewModel.updateFormField("paymentProofFileName", expense.paymentProofFileName)
+                }
+            }
+        }
     }
     
     // Sync payment proof URI from form data to local state
@@ -1445,7 +1489,8 @@ fun AddExpenseScreen(
                                 projectId = project.id ?: "",
                                 userId = userId,
                                 userName = userName,
-                                onSuccess = onExpenseAdded
+                                onSuccess = onExpenseAdded,
+                                expenseId = expenseId
                             )
                         }
                     },
@@ -1574,7 +1619,8 @@ fun AddExpenseScreen(
                         userId = userId,
                         userName = userName,
                         onSuccess = onExpenseAdded,
-                        budgetExceeded = true // Mark that budget is exceeded
+                        budgetExceeded = true, // Mark that budget is exceeded
+                        expenseId = expenseId
                     )
                 }
             }

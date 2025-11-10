@@ -354,6 +354,18 @@ fun ProjectSelectionScreen(
 
             
             when {
+                isLoading && projects.isEmpty() -> {
+                    // Show loading indicator only on first load
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF1976D2),
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
+                }
                 error != null -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -401,7 +413,8 @@ fun ProjectSelectionScreen(
                         }
                     }
                 }
-                projects.isEmpty() -> {
+                projects.isEmpty() && !isLoading -> {
+                    // Only show "No Projects Found" when not loading
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center

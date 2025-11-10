@@ -255,7 +255,8 @@ class ExpenseViewModel @Inject constructor(
         userId: String,
         userName: String,
         onSuccess: () -> Unit,
-        budgetExceeded: Boolean = false
+        budgetExceeded: Boolean = false,
+        expenseId: String? = null
     ) {
         viewModelScope.launch {
             _isSubmitting.value = true
@@ -543,6 +544,7 @@ class ExpenseViewModel @Inject constructor(
                 
                 // Create expense object
                 val expense = Expense(
+                    id = expenseId ?: "",
                     projectId = projectId,
                     userId = userId,
                     userName = userName,
@@ -557,23 +559,33 @@ class ExpenseViewModel @Inject constructor(
                     attachmentFileName = finalAttachmentFileName,
                     paymentProofUrl = finalPaymentProofUrl,
                     paymentProofFileName = finalPaymentProofFileName,
-                    status = ExpenseStatus.PENDING,
+                    status = ExpenseStatus.PENDING, // Reset to PENDING when editing
                     phaseId = formData.phaseId,
                     budgetExceeded = isBudgetExceeded // Mark if budget is exceeded
                 )
                 
-                val result = expenseRepository.addExpense(expense)
+                val result = if (expenseId != null && expenseId.isNotEmpty()) {
+                    // Update existing expense
+                    Log.d("ExpenseViewModel", "🔄 Updating expense with ID: $expenseId")
+                    expenseRepository.updateExpense(expense)
+                } else {
+                    // Create new expense
+                    Log.d("ExpenseViewModel", "➕ Creating new expense")
+                    expenseRepository.addExpense(expense)
+                }
                 
                 if (result.isSuccess) {
-                    val expenseId = result.getOrNull() ?: ""
-                    Log.d("ExpenseViewModel", "✅ Expense submitted successfully with ID: $expenseId - will trigger real-time updates")
+                    val finalExpenseId: String = expenseId ?: (result.getOrNull() as? String) ?: ""
+                    Log.d("ExpenseViewModel", "✅ Expense ${if (expenseId != null) "updated" else "submitted"} successfully with ID: $finalExpenseId - will trigger real-time updates")
                     
                     // Update expense with the actual ID from Firestore
-                    val expenseWithId = expense.copy(id = expenseId)
+                    val expenseWithId = expense.copy(id = finalExpenseId)
                     
-                    // Send notifications using the expense with actual ID
+                    // Send notifications using the expense with actual ID (only for new expenses)
                     // If budget exceeded, send only to Production Head
+                    if (expenseId == null) {
                     sendExpenseSubmissionNotifications(expenseWithId, projectId, isBudgetExceeded)
+                    }
                     
                     // Clear form and error
                     _formData.value = ExpenseFormData()
@@ -581,7 +593,7 @@ class ExpenseViewModel @Inject constructor(
                     _fieldError.value = null
                     _budgetWarning.value = null
                     _budgetValidationResult.value = null
-                    _successMessage.value = "Expense submitted successfully! ✅"
+                    _successMessage.value = if (expenseId != null) "Expense updated successfully! ✅" else "Expense submitted successfully! ✅"
                     _isSubmitting.value = false
                     
                     // Reduced delay for faster navigation while still showing success message
@@ -589,7 +601,7 @@ class ExpenseViewModel @Inject constructor(
                     _successMessage.value = null
                     onSuccess()
                 } else {
-                    _error.value = result.exceptionOrNull()?.message ?: "Failed to submit expense"
+                    _error.value = result.exceptionOrNull()?.message ?: "Failed to ${if (expenseId != null) "update" else "submit"} expense"
                     _isSubmitting.value = false
                 }
                 

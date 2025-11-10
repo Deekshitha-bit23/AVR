@@ -533,6 +533,9 @@ fun AppNavHost(
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
+            // Extract expenseId from savedStateHandle if present (set when navigating from edit)
+            val expenseId = backStackEntry.savedStateHandle.get<String>("expenseId")
+            
             val authViewModel: AuthViewModel = hiltViewModel()
             val authState by authViewModel.authState.collectAsState()
             
@@ -580,6 +583,7 @@ fun AppNavHost(
                             project = selectedProject!!,
                             userId = userPhone,   // Phone number as userId
                             userName = userName,
+                            expenseId = expenseId?.takeIf { it.isNotEmpty() },
                             onNavigateBack = { navController.popBackStack() },
                             onExpenseAdded = { navController.popBackStack() },
                             onNavigateToExpenseChat = { projectId ->
@@ -799,6 +803,10 @@ fun AppNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToExpenseChat = { expenseId ->
                     navController.navigate(Screen.UserExpenseChat.createRoute(expenseId))
+                },
+                onEditExpense = { expenseId ->
+                    navController.currentBackStackEntry?.savedStateHandle?.set("expenseId", expenseId)
+                    navController.navigate(Screen.AddExpense.createRoute(projectId))
                 }
             )
         }

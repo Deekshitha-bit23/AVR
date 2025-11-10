@@ -449,10 +449,20 @@ fun ExpenseCard(
                     color = Color.Black
             )
             
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                // Sub Category
+                if (expense.category.isNotEmpty()) {
+                    Text(
+                        text = "Sub Category: ${expense.category}",
+                        fontSize = 12.sp,
+                        color = Color.Gray
+                    )
                 Spacer(modifier = Modifier.height(2.dp))
+                }
                 
             Text(
-                    text = "By: ${expense.userName}",
+                    text = "Submitted by: ${expense.userName.ifEmpty { "Unknown" }}",
                     fontSize = 12.sp,
                     color = Color.Gray
                 )

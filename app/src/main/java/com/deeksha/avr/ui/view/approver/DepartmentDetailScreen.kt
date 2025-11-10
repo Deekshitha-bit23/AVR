@@ -1751,13 +1751,34 @@ private fun ModernExpenseCard(
                             }
                         }
                         
-                // Amount - top-right, large bold
+                // Amount and Chat icon (for pending) - top-right
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Chat icon for pending expenses
+                    if (expense.status == ExpenseStatus.PENDING) {
+                        IconButton(
+                            onClick = { onNavigateToExpenseChat(expense.id) },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Chat,
+                                contentDescription = "Chat",
+                                tint = Color(0xFF007AFF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    
+                    // Amount - large bold
                 Text(
                     text = FormatUtils.formatCurrency(expense.amount),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1794,6 +1815,48 @@ private fun ModernExpenseCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
             }
+            
+            // Sub Category
+            if (expense.category.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Label,
+                        contentDescription = "Sub Category",
+                        tint = Color.Blue,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Sub Category: ${expense.category}",
+                        fontSize = 12.sp,
+                        color = Color(0xFF999999),
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            
+            // Submitted By
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = "Submitted By",
+                    tint = Color(0xFF999999),
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Submitted by: ${expense.by.ifEmpty { "Unknown" }}",
+                    fontSize = 12.sp,
+                    color = Color(0xFF999999),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             
             // Date - calendar icon + date with time in grey
             expense.date?.let {

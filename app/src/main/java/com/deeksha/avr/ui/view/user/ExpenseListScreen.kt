@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -219,9 +221,14 @@ fun ExpenseListScreen(
                 RecentExpensesCard(
                     expenses = recentExpenses.take(4),
                     totalExpensesCount = recentExpenses.size,
+                    phases = phases,
                     onShowAll = onShowAllExpenses,
                     onNavigateToExpenseChat = { expenseId ->
                         navController.navigate(Screen.UserExpenseChat.createRoute(expenseId))
+                    },
+                    onEditExpense = { expenseId ->
+                        navController.currentBackStackEntry?.savedStateHandle?.set("expenseId", expenseId)
+                        navController.navigate(Screen.AddExpense.createRoute(project.id ?: ""))
                     }
                 )
             }
@@ -2015,8 +2022,10 @@ private fun PhaseBudgetItemForModal(
 fun RecentExpensesCard(
     expenses: List<Expense>,
     totalExpensesCount: Int,
+    phases: List<com.deeksha.avr.model.Phase> = emptyList(),
     onShowAll: () -> Unit,
-    onNavigateToExpenseChat: (String) -> Unit = {}
+    onNavigateToExpenseChat: (String) -> Unit = {},
+    onEditExpense: (String) -> Unit = {}
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -2028,33 +2037,14 @@ fun RecentExpensesCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Recent Expenses",
-                    fontSize = 20.sp,
+                fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                
-                // Show "View All" if there are more than 4 expenses
-                if (totalExpensesCount > 4) {
-                    TextButton(onClick = onShowAll) {
-                        Text(
-                            text = "View All",
-                            fontSize = 15.sp,
-                            color = Color(0xFF007AFF),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-            
-            Spacer(modifier = Modifier.height(16.dp))
+                color = Color(0xFF333333),
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
             
             if (expenses.isEmpty()) {
                 Text(
@@ -2067,11 +2057,30 @@ fun RecentExpensesCard(
                 expenses.forEach { expense ->
                     ExpenseRow(
                         expense = expense,
-                        onNavigateToChat = { onNavigateToExpenseChat(expense.id) }
+                        phases = phases,
+                        onNavigateToChat = { onNavigateToExpenseChat(expense.id) },
+                        onEditExpense = { expenseId ->
+                            onEditExpense(expenseId)
+                        }
                     )
                     if (expense != expenses.last()) {
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
+                }
+                
+                // View All Expenses link
+                if (totalExpensesCount > expenses.size) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "View All Expenses ($totalExpensesCount)",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF007AFF),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onShowAll() },
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -2081,81 +2090,194 @@ fun RecentExpensesCard(
 @Composable
 fun ExpenseRow(
     expense: Expense,
-    onNavigateToChat: () -> Unit = {}
+    phases: List<com.deeksha.avr.model.Phase> = emptyList(),
+    onNavigateToChat: () -> Unit = {},
+    onEditExpense: (String) -> Unit = {}
 ) {
     val statusColor = when (expense.status) {
-        ExpenseStatus.APPROVED -> Color(0xFF34C759)
-        ExpenseStatus.PENDING -> Color(0xFFFFCC00)
-        ExpenseStatus.REJECTED -> Color(0xFFFF3B30)
-        else -> Color.Gray
+        ExpenseStatus.APPROVED -> Color(0xFF34C759) // Green
+        ExpenseStatus.PENDING -> Color(0xFFFF9800) // Orange
+        ExpenseStatus.REJECTED -> Color(0xFFFF3B30) // Red
+        else -> Color(0xFF999999) // Gray
     }
     
     val formattedDate = FormatUtils.formatDateLong(expense.date)
+    val paymentMethod = when (expense.modeOfPayment.lowercase()) {
+        "cash" -> "By cash"
+        "upi" -> "By UPI"
+        "check" -> "By check"
+        else -> if (expense.modeOfPayment.isNotEmpty()) "By ${expense.modeOfPayment}" else ""
+    }
     
-    Row(
+    // Get phase name from phases list using phaseId
+    val phaseName = remember(expense.phaseId, phases) {
+        if (expense.phaseId.isNotEmpty() && phases.isNotEmpty()) {
+            val foundPhase = phases.find { 
+                it.id.trim() == expense.phaseId.trim() 
+            } ?: phases.find { 
+                it.id.trim().equals(expense.phaseId.trim(), ignoreCase = true)
+            }
+            foundPhase?.phaseName?.takeIf { it.isNotEmpty() } ?: "Phase"
+        } else {
+            "Phase"
+        }
+    }
+    
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+    ) {
+            // Left side: Status dot + Phase (blue) + Department + Payment + Category (all left-aligned)
+        Row(
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
         ) {
             // Status dot
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                        .size(10.dp)
                     .background(statusColor, CircleShape)
+                        .padding(top = 4.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             
-            Column {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    // Phase name in blue color
                 Text(
-                    text = expense.category,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                if (expense.modeOfPayment.isNotEmpty()) {
-                    Text(
-                        text = "By ${expense.modeOfPayment.lowercase()}",
+                        text = phaseName,
                         fontSize = 13.sp,
-                        color = Color.Gray
+                        color = Color(0xFF007AFF),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
-                }
+                    
+                    // Department name
+                    Text(
+                        text = expense.department.ifEmpty { "Department..." },
+                        fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp)
+                )
+                    
+                    // Payment method
+                    if (paymentMethod.isNotEmpty()) {
+                    Text(
+                            text = paymentMethod,
+                            fontSize = 12.sp,
+                            color = Color(0xFF999999),
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    
+                    // Category
+                    Text(
+                        text = expense.category.ifEmpty { "Category..." },
+                        fontSize = 12.sp,
+                        color = Color(0xFF999999),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
             }
         }
         
-        Column(horizontalAlignment = Alignment.End) {
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            // Right side: Amount + Attachment/Proof icons + Edit/Chat icons + Date (all right-aligned)
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.width(100.dp)
+            ) {
+                // Amount at top
             Text(
                 text = FormatUtils.formatCurrency(expense.amount),
-                fontSize = 16.sp,
+                    fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                    color = Color.Black,
+                    textAlign = TextAlign.End
             )
-            Spacer(modifier = Modifier.height(4.dp))
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Attachment and proof icons (below amount)
             Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = formattedDate,
-                    fontSize = 13.sp,
-                    color = Color.Gray
-                )
+                    // Attachment icon (blue if exists)
+                    if (expense.attachmentUrl.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = "Attachment",
+                            modifier = Modifier.size(18.dp),
+                            tint = Color(0xFF007AFF)
+                        )
+                    }
+                    
+                    // Payment proof icon (green if exists)
+                    if (expense.paymentProofUrl.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = "Payment Proof",
+                            modifier = Modifier.size(18.dp),
+                            tint = Color(0xFF34C759)
+                        )
+                    }
+                }
                 
-                // Chat icon for pending expenses
+                // Edit and Chat icons (below attachments, only for pending)
                 if (expense.status == ExpenseStatus.PENDING) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Edit icon
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Edit",
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { onEditExpense(expense.id) },
+                            tint = Color(0xFFFF9800)
+                        )
+                        
+                        // Chat icon
                     Icon(
                         Icons.Default.Chat,
                         contentDescription = "Chat",
                         modifier = Modifier
-                            .size(20.dp)
+                                .size(18.dp)
                             .clickable { onNavigateToChat() },
                         tint = Color(0xFF007AFF)
                     )
                 }
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Date at bottom right
+                Text(
+                    text = formattedDate,
+                    fontSize = 12.sp,
+                    color = Color(0xFF999999),
+                    textAlign = TextAlign.End
+                )
             }
         }
     }

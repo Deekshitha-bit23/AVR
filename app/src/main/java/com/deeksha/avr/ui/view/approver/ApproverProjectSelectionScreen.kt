@@ -134,7 +134,7 @@ fun ApproverProjectSelectionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8F8F8))
+            .background(Color.White)
     ) {
         // Top Bar - iOS style
         Box(

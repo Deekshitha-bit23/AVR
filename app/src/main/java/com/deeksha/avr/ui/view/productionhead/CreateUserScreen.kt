@@ -45,6 +45,7 @@ fun CreateUserScreen(
     var phoneNumberError by remember { mutableStateOf<String?>(null) }
     var isCheckingContacts by remember { mutableStateOf(false) }
     var contactName by remember { mutableStateOf<String?>(null) }
+    var contactInfoText by remember { mutableStateOf<String?>(null) }
     
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -98,9 +99,10 @@ fun CreateUserScreen(
     
     // Check contacts when phone number changes
     LaunchedEffect(phoneNumber, contactsPermissionState.status) {
-        // Clear previous error
+        // Clear previous error and contact info
         phoneNumberError = null
         contactName = null
+        contactInfoText = null
         
         // Validate phone number format
         val validationError = validatePhoneNumber(phoneNumber)
@@ -125,10 +127,11 @@ fun CreateUserScreen(
                 if (exists) {
                     val name = ContactHelper.getContactName(context, digitsOnly)
                     contactName = name
-                    phoneNumberError = "This phone number already exists in your contacts${if (name != null) " ($name)" else ""}"
+                    // Show contact name as informational text (not error)
+                    contactInfoText = if (name != null) "Found in contacts: $name" else "Found in contacts"
                 } else {
-                    phoneNumberError = null
                     contactName = null
+                    contactInfoText = null
                 }
                 isCheckingContacts = false
             }
@@ -148,12 +151,11 @@ fun CreateUserScreen(
                     )
                 },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateBack) {
-                        Text(
-                            text = "Cancel",
-                            color = Color(0xFF4285F4),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color(0xFF4285F4)
                         )
                     }
                 },
@@ -243,7 +245,7 @@ fun CreateUserScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = if (phoneNumberError != null) 4.dp else 16.dp),
+                    .padding(bottom = if (phoneNumberError != null || contactInfoText != null) 4.dp else 16.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = if (phoneNumberError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
@@ -254,11 +256,17 @@ fun CreateUserScreen(
                 ),
                 singleLine = true,
                 isError = phoneNumberError != null,
-                supportingText = phoneNumberError?.let { error ->
-                    {
+                supportingText = {
+                    if (phoneNumberError != null) {
                         Text(
-                            text = error,
+                            text = phoneNumberError!!,
                             color = Color(0xFFD32F2F),
+                            fontSize = 12.sp
+                        )
+                    } else if (contactInfoText != null) {
+                        Text(
+                            text = contactInfoText!!,
+                            color = Color(0xFF4285F4),
                             fontSize = 12.sp
                         )
                     }

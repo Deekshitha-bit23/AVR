@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
 import java.util.*
 import javax.inject.Inject
 
@@ -117,10 +116,8 @@ class OverallReportsViewModel @Inject constructor(
         return try {
             android.util.Log.d("OverallReportsViewModel", "🔄 Starting to load approver projects for user: $userId")
             
-            // Use first() with timeout to get the first emission from the Flow
-            val projects = withTimeout(10000L) { // 10 second timeout
-                projectRepository.getApproverProjects(userId).first()
-            }
+            // Get the first emission from the Flow without timeout
+            val projects = projectRepository.getApproverProjects(userId).first()
             
             android.util.Log.d("OverallReportsViewModel", "✅ Successfully loaded ${projects.size} approver projects for user: $userId")
             projects.forEach { project ->

@@ -223,6 +223,18 @@ fun ProductionHeadProjectsTab(
         
         // Content
         when {
+            isLoading && projects.isEmpty() -> {
+                // Show loading indicator only on first load (when projects list is empty)
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = Color(0xFF1976D2),
+                        modifier = Modifier.size(48.dp)
+                    )
+                }
+            }
             error != null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -255,7 +267,8 @@ fun ProductionHeadProjectsTab(
                     }
                 }
             }
-            filteredProjects.isEmpty() -> {
+            filteredProjects.isEmpty() && !isLoading -> {
+                // Only show "No Projects Found" when not loading
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -278,7 +291,7 @@ fun ProductionHeadProjectsTab(
                             color = Color.Black
                         )
                         Text(
-                            text = if (selectedFilter != "All") 
+                            text = if (selectedFilter != "All Projects") 
                                 "No $selectedFilter projects available" 
                             else 
                                 "Create your first project to get started",

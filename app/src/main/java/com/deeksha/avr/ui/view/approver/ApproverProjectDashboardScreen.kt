@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Delete
@@ -39,6 +41,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +75,8 @@ import com.deeksha.avr.model.TemporaryApprover
 import com.deeksha.avr.repository.AuthRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import androidx.compose.runtime.remember
@@ -99,6 +104,9 @@ import java.util.Date
 import androidx.compose.foundation.rememberScrollState
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.model.Expense
+import com.deeksha.avr.ui.view.productionhead.ViewAllTeamMembersSheet
+import com.deeksha.avr.ui.view.productionhead.AddTeamMemberSheet
+import com.google.firebase.Timestamp
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -243,7 +251,7 @@ fun ApproverProjectDashboardScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFFF5F5F5))
+                .background(Color.White)
         ) {
             // Top Bar - Center aligned
             CenterAlignedTopAppBar(
@@ -419,7 +427,9 @@ fun ApproverProjectDashboardScreen(
                                 temporaryApproverUser = temporaryApproverUser,
                                 isLoadingTemporaryApprover = isLoadingTemporaryApprover,
                                 currentTemporaryApprover = currentTemporaryApprover,
-                                phaseBreakdowns = phaseBreakdowns
+                                phaseBreakdowns = phaseBreakdowns,
+                                projectId = projectId,
+                                approverProjectViewModel = approverProjectViewModel
                             )
                             
                             Spacer(modifier = Modifier.height(24.dp))
@@ -1223,7 +1233,9 @@ private fun ProjectOverviewSection(
     temporaryApproverUser: User?,
     isLoadingTemporaryApprover: Boolean,
     currentTemporaryApprover: TemporaryApprover?,
-    phaseBreakdowns: List<PhaseBreakdown> = emptyList()
+    phaseBreakdowns: List<PhaseBreakdown> = emptyList(),
+    projectId: String,
+    approverProjectViewModel: ApproverProjectViewModel
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1338,12 +1350,75 @@ private fun ProjectOverviewSection(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        
         // Team Members Card - Dynamic count
         var showTeamMembersDialog by remember { mutableStateOf(false) }
+        var showAddTeamMemberSheet by remember { mutableStateOf(false) }
         var selectedUser by remember { mutableStateOf<User?>(null) }
         var showUserExpensesSheet by remember { mutableStateOf(false) }
         val authViewModel: AuthViewModel = hiltViewModel()
+        val context = LocalContext.current
+        val coroutineScope = rememberCoroutineScope()
         var activeTeamMembersCount by remember { mutableStateOf(0) }
+        var teamMembersList by remember { mutableStateOf<List<User>>(emptyList()) }
+        var isLoadingTeamMembers by remember { mutableStateOf(false) }
+        
+        // Load available users and approvers for adding team members
+        var availableUsers by remember { mutableStateOf<List<User>>(emptyList()) }
+        var availableApprovers by remember { mutableStateOf<List<User>>(emptyList()) }
+        
+        LaunchedEffect(showAddTeamMemberSheet) {
+            if (showAddTeamMemberSheet) {
+                try {
+                    // Get current user's customer ID
+                    val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                    val currentCustomerId = firebaseUser?.uid
+                    
+                    if (currentCustomerId != null) {
+                        val authRepository = com.deeksha.avr.repository.AuthRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance())
+                        val allUsers = authRepository.getAllUsers()
+                        
+                        // Filter users by current customer ID
+                        val customerUsers = allUsers.filter { user ->
+                            user.customerId == currentCustomerId || (user.customerId == null && user.uid == currentCustomerId)
+                        }
+                        
+                        // Filter active users and approvers
+                        val regularUsers = customerUsers.filter { it.role == com.deeksha.avr.model.UserRole.USER && (it.isActive == true || it.isActive) }
+                        val approvers = customerUsers.filter { it.role == com.deeksha.avr.model.UserRole.APPROVER && (it.isActive == true || it.isActive) }
+                        
+                        availableUsers = regularUsers
+                        availableApprovers = approvers
+                    }
+                } catch (e: Exception) {
+                    Log.e("ApproverProjectDashboard", "Error loading users: ${e.message}")
+                }
+            }
+        }
+        
+        // Load team members when dialog opens
+        LaunchedEffect(showTeamMembersDialog, projectBudgetSummary.project?.teamMembers) {
+            if (showTeamMembersDialog) {
+                isLoadingTeamMembers = true
+                val phoneNumbers = projectBudgetSummary.project?.teamMembers ?: emptyList()
+                val members = mutableListOf<User>()
+                
+                phoneNumbers.forEach { phoneNumber ->
+                    try {
+                        val user = authViewModel.getUserByPhoneNumber(phoneNumber)
+                        if (user != null && user.isActive) {
+                            members.add(user)
+                        }
+                    } catch (e: Exception) {
+                        // Ignore errors
+                    }
+                }
+                
+                teamMembersList = members
+                activeTeamMembersCount = members.size
+                isLoadingTeamMembers = false
+            }
+        }
         
         // Update active team members count when team members change
         LaunchedEffect(projectBudgetSummary.project?.teamMembers) {
@@ -1428,13 +1503,116 @@ modifier = Modifier.fillMaxSize(),
         
         // Team Members Dialog
         if (showTeamMembersDialog) {
-            TeamMembersDialog(
-                teamMemberIds = projectBudgetSummary.project?.teamMembers ?: emptyList(),
+            ViewAllTeamMembersSheet(
+                teamMembers = teamMembersList,
                 onDismiss = { showTeamMembersDialog = false },
-                onUserClick = { user ->
-                    selectedUser = user
+                onDeleteMember = { phone ->
+                    // For Approver dashboard, we don't allow deleting members
+                    // This is read-only view, so we can just dismiss or show a message
+                    android.widget.Toast.makeText(
+                        context,
+                        "Only Production Head can manage team members",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                },
+                onAddMember = {
+                    // Show Add Team Member sheet
                     showTeamMembersDialog = false
-                    showUserExpensesSheet = true
+                    showAddTeamMemberSheet = true
+                },
+                onRefresh = {
+                    // Refresh team members list
+                    coroutineScope.launch {
+                        val phoneNumbers = projectBudgetSummary.project?.teamMembers ?: emptyList()
+                        val members = mutableListOf<User>()
+                        
+                        phoneNumbers.forEach { phoneNumber ->
+                            try {
+                                val user = authViewModel.getUserByPhoneNumber(phoneNumber)
+                                if (user != null && user.isActive) {
+                                    members.add(user)
+                                }
+                            } catch (e: Exception) {
+                                // Ignore errors
+                            }
+                        }
+                        
+                        teamMembersList = members
+                        activeTeamMembersCount = members.size
+                    }
+                }
+            )
+        }
+        
+        // Add Team Member Sheet
+        if (showAddTeamMemberSheet && projectBudgetSummary.project != null) {
+            val currentTeamMemberPhones = projectBudgetSummary.project?.teamMembers?.toSet() ?: emptySet()
+            val managerPhone = projectBudgetSummary.project?.managerId ?: ""
+            
+            // Filter out already selected team members and current project manager
+            val unselectedUsers = availableUsers.filter { 
+                it.phone !in currentTeamMemberPhones && it.phone != managerPhone 
+            }
+            val unselectedApprovers = availableApprovers.filter { 
+                it.phone !in currentTeamMemberPhones && it.phone != managerPhone 
+            }
+            
+            AddTeamMemberSheet(
+                availableUsers = unselectedUsers,
+                availableApprovers = unselectedApprovers,
+                onDismiss = { showAddTeamMemberSheet = false },
+                onAddMember = { phone ->
+                    coroutineScope.launch {
+                        try {
+                            // Get current project
+                            val project = projectBudgetSummary.project ?: return@launch
+                            
+                            // Get current team members
+                            val currentTeamMembers = project.teamMembers.toMutableList()
+                            
+                            // Add new member if not already present
+                            if (!currentTeamMembers.contains(phone)) {
+                                currentTeamMembers.add(phone)
+                                
+                                // Update project using ProjectRepository
+                                val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
+                                val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
+                                val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
+                                
+                                // Find customer ID for project
+                                val customerId = projectRepo.findCustomerIdForProject(projectId)
+                                if (customerId != null) {
+                                    val projectRef = firestore.collection("customers")
+                                        .document(customerId)
+                                        .collection("Projects")
+                                        .document(projectId)
+                                    
+                                    projectRef.update("teamMembers", currentTeamMembers).await()
+                                    
+                                    // Reload project data
+                                    approverProjectViewModel.loadProjectBudgetSummary(projectId)
+                                    
+                                    // Close the add member sheet
+                                    showAddTeamMemberSheet = false
+                                    
+                                    // Show success message
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Team member added successfully",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ApproverProjectDashboard", "Error adding team member: ${e.message}")
+                            android.widget.Toast.makeText(
+                                context,
+                                "Error adding team member: ${e.message}",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 }
             )
         }
@@ -1851,12 +2029,12 @@ private fun PhaseBudgetsSection(
                         )
                     }
                     
-                    // Total Budget below days remaining with green chip label
+                    // Total Budget below days remaining with purple chip label
                     if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        // Light green background card
+                        // Light purple background card
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF3E5F5)),
                             shape = RoundedCornerShape(16.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
@@ -1870,7 +2048,7 @@ private fun PhaseBudgetsSection(
                                     text = "Total",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF4CAF50)
+                                    color = Color(0xFF9C27B0)
                                 )
                                 
                                 // Budget amount
@@ -1878,7 +2056,7 @@ private fun PhaseBudgetsSection(
                                     text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF4CAF50)
+                                    color = Color(0xFF9C27B0)
                                 )
                             }
                         }
@@ -2274,14 +2452,14 @@ private fun PhaseBudgetsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2302,7 +2480,7 @@ private fun PhaseBudgetsSection(
                         )
                     }
                     
-                    // Remaining - Right, Red
+                    // Remaining - Right, Green or Red
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "Remaining",
@@ -2315,7 +2493,7 @@ private fun PhaseBudgetsSection(
                             text = FormatUtils.formatCurrencyWithoutDecimals(remainingAmount.coerceAtLeast(0.0)),
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFF3B30)
+                            color = if (remainingAmount < 0) Color(0xFFFF3B30) else Color(0xFF4CAF50)
                         )
                     }
                 }
@@ -2366,7 +2544,13 @@ private fun PhaseBudgetsSection(
                 }
             
             // Always show departments horizontally (side-by-side)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val lazyListState = rememberLazyListState()
+            Column {
+                LazyRow(
+                    state = lazyListState,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 // Show regular departments first
                 items(uniqueDepartments) { department ->
                     DepartmentBudgetCard(
@@ -2385,6 +2569,57 @@ private fun PhaseBudgetsSection(
                                 onNavigateToDepartmentDetail("Others_${phaseId}")
                             }
                         )
+                        }
+                    }
+                }
+                
+                // Horizontal scrollbar indicator
+                if (lazyListState.layoutInfo.totalItemsCount > 0) {
+                    val viewportSize = lazyListState.layoutInfo.viewportSize.width
+                    val visibleItemsInfo = lazyListState.layoutInfo.visibleItemsInfo
+                    
+                    // Calculate total content size from visible items
+                    val totalContentSize = if (visibleItemsInfo.isNotEmpty()) {
+                        val lastItem = visibleItemsInfo.last()
+                        lastItem.offset + lastItem.size
+                    } else {
+                        viewportSize
+                    }
+                    
+                    if (totalContentSize > viewportSize && totalContentSize > 0) {
+                        val firstVisibleIndex = lazyListState.firstVisibleItemIndex
+                        val scrollOffset = lazyListState.firstVisibleItemScrollOffset
+                        
+                        // Calculate scroll position based on visible items
+                        val startOffset = if (visibleItemsInfo.isNotEmpty()) {
+                            visibleItemsInfo.first().offset
+                        } else 0
+                        
+                        val scrollableRange = (totalContentSize - viewportSize).toFloat()
+                        val currentScroll = (-startOffset.toFloat()).coerceIn(0f, scrollableRange)
+                        val scrollRatio = if (scrollableRange > 0f) (currentScroll / scrollableRange).coerceIn(0f, 1f) else 0f
+                        
+                        val scrollbarWidth = (viewportSize.toFloat() / totalContentSize.toFloat()).coerceIn(0.1f, 1f)
+                        val maxScrollbarPosition = 1f - scrollbarWidth
+                        val scrollbarPosition = scrollRatio * maxScrollbarPosition
+                        
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val density = LocalDensity.current
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(Color(0xFFE0E0E0), RoundedCornerShape(2.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(scrollbarWidth)
+                                    .fillMaxHeight()
+                                    .align(Alignment.CenterStart)
+                                    .offset(x = with(density) { (scrollbarPosition * viewportSize).toDp() })
+                                    .background(Color(0xFF9E9E9E), RoundedCornerShape(2.dp))
+                            )
+                        }
                     }
                 }
             }
@@ -2545,9 +2780,9 @@ private fun DepartmentBudgetCard(
 ) {
     Card(
         modifier = modifier
-            .width(170.dp)
+            .width(230.dp)
             .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         shape = RoundedCornerShape(12.dp)
     ) {
@@ -2569,7 +2804,7 @@ private fun DepartmentBudgetCard(
                     color = Color.Black
                 )
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = Icons.Outlined.Info,
                     contentDescription = "Info",
                     tint = Color.Gray,
                     modifier = Modifier.size(16.dp)
@@ -2598,13 +2833,13 @@ private fun DepartmentBudgetCard(
             
             Spacer(modifier = Modifier.height(8.dp))
             
-            // Spent row
+            // Approved row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Spent:",
+                    text = "Approved:",
                     fontSize = 14.sp,
                     color = Color.Gray
                 )
@@ -2612,7 +2847,7 @@ private fun DepartmentBudgetCard(
                     text = FormatUtils.formatCurrencyWithoutDecimals(department.spent),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Black
+                    color = Color(0xFF4285F4)
                 )
             }
             
@@ -2635,6 +2870,23 @@ private fun DepartmentBudgetCard(
                     color = Color(0xFF4CAF50)
                 )
             }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Progress bar showing approved vs budget
+            val progress = if (department.budgetAllocated > 0) {
+                (department.spent / department.budgetAllocated).coerceIn(0.0, 1.0)
+            } else {
+                0.0
+            }
+            LinearProgressIndicator(
+                progress = { progress.toFloat() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp),
+                color = Color(0xFF4285F4),
+                trackColor = Color(0xFFE0E0E0)
+            )
         }
     }
 }
@@ -4094,6 +4346,47 @@ private fun UserExpenseCard(expense: Expense) {
                 )
                 Text(
                     text = expense.department.ifEmpty { "No Department" },
+                    fontSize = 13.sp,
+                    color = Color(0xFF999999)
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(6.dp))
+            
+            // Sub Category
+            if (expense.category.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        tint = Color(0xFF999999),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Sub Category: ${expense.category}",
+                        fontSize = 13.sp,
+                        color = Color(0xFF999999)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            
+            // Submitted By
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = Color(0xFF999999),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Submitted by: ${expense.userName.ifEmpty { "Unknown" }}",
                     fontSize = 13.sp,
                     color = Color(0xFF999999)
                 )
