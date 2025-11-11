@@ -1,6 +1,10 @@
 package com.deeksha.avr.ui.view.productionhead
 
 import android.Manifest
+import android.content.Intent
+import android.provider.ContactsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.utils.ContactHelper
@@ -53,6 +58,89 @@ fun CreateUserScreen(
     
     // Permission state for contacts
     val contactsPermissionState = rememberPermissionState(Manifest.permission.READ_CONTACTS)
+    
+    // Track if we should open picker after permission is granted
+    var shouldOpenPickerAfterPermission by remember { mutableStateOf(false) }
+    
+    // Contact picker launcher
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        result.data?.data?.let { contactUri ->
+            val cursor = context.contentResolver.query(
+                contactUri,
+                arrayOf(
+                    ContactsContract.Contacts._ID,
+                    ContactsContract.Contacts.DISPLAY_NAME
+                ),
+                null,
+                null,
+                null
+            )
+            
+            cursor?.use { c ->
+                if (c.moveToFirst()) {
+                    val nameIndex = c.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                    val idIndex = c.getColumnIndex(ContactsContract.Contacts._ID)
+                    
+                    if (nameIndex >= 0) {
+                        val name = c.getString(nameIndex) ?: ""
+                        fullName = name
+                    }
+                    
+                    // Get phone number from the contact
+                    if (idIndex >= 0) {
+                        val contactId = c.getString(idIndex)
+                        val phoneCursor = context.contentResolver.query(
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                            arrayOf(contactId),
+                            null
+                        )
+                        
+                        phoneCursor?.use { pc ->
+                            if (pc.moveToFirst()) {
+                                val phoneIndex = pc.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                                if (phoneIndex >= 0) {
+                                    val phone = pc.getString(phoneIndex) ?: ""
+                                    // Extract only digits from phone number
+                                    val digitsOnly = phone.filter { it.isDigit() }
+                                    // Take last 10 digits if longer
+                                    phoneNumber = if (digitsOnly.length > 10) {
+                                        digitsOnly.takeLast(10)
+                                    } else {
+                                        digitsOnly
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    // Function to open contact picker
+    fun openContactPicker() {
+        // Request permission first if not granted
+        if (contactsPermissionState.status !is PermissionStatus.Granted) {
+            shouldOpenPickerAfterPermission = true
+            contactsPermissionState.launchPermissionRequest()
+        } else {
+            val intent = Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI)
+            contactPickerLauncher.launch(intent)
+        }
+    }
+    
+    // Launch contact picker after permission is granted (if user clicked while permission was denied)
+    LaunchedEffect(contactsPermissionState.status) {
+        if (contactsPermissionState.status is PermissionStatus.Granted && shouldOpenPickerAfterPermission) {
+            val intent = Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI)
+            contactPickerLauncher.launch(intent)
+            shouldOpenPickerAfterPermission = false
+        }
+    }
     
     // Handle success message
     LaunchedEffect(successMessage) {
@@ -228,17 +316,16 @@ fun CreateUserScreen(
                     )
                 },
                 trailingIcon = {
-                    if (isCheckingContacts) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = Color(0xFF4285F4)
-                        )
-                    } else if (contactName != null) {
+                    // Contact picker icon
+                    IconButton(
+                        onClick = { openContactPicker() },
+                        modifier = Modifier.size(40.dp)
+                    ) {
                         Icon(
-                            Icons.Default.Person,
-                            contentDescription = "Contact found",
-                            tint = Color(0xFF4285F4)
+                            Icons.Default.PersonAdd,
+                            contentDescription = "Pick from contacts",
+                            tint = Color(0xFF4285F4),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 },

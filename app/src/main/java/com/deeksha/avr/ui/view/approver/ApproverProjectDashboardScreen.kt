@@ -107,7 +107,90 @@ import com.deeksha.avr.model.Expense
 import com.deeksha.avr.ui.view.productionhead.ViewAllTeamMembersSheet
 import com.deeksha.avr.ui.view.productionhead.AddTeamMemberSheet
 import com.google.firebase.Timestamp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
+
+// Reusable composable for truncated text with popup
+@Composable
+private fun TruncatedTextWithPopup(
+    text: String,
+    maxLength: Int = 10,
+    fontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    color: Color = Color.Black,
+    modifier: Modifier = Modifier
+) {
+    var showPopup by remember { mutableStateOf(false) }
+    val shouldTruncate = text.length > maxLength
+    val displayText = if (shouldTruncate) text.take(maxLength) else text
+    
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = displayText,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            color = color
+        )
+        if (shouldTruncate) {
+            Text(
+                text = "...",
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                color = color,
+                modifier = Modifier
+                    .clickable { showPopup = true }
+                    .padding(start = 2.dp)
+            )
+        }
+    }
+    
+    // Popup dialog to show full text
+    if (showPopup) {
+        Dialog(
+            onDismissRequest = { showPopup = false },
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = text,
+                        fontSize = 16.sp,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showPopup = false }) {
+                            Text(
+                                text = "Close",
+                                color = Color(0xFF007AFF),
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,13 +343,18 @@ fun ApproverProjectDashboardScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (projectBudgetSummary.project != null) {
-                            Text(
-                                text = projectBudgetSummary.project?.name ?: "",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black,
-                                textAlign = TextAlign.Center
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                TruncatedTextWithPopup(
+                                    text = projectBudgetSummary.project?.name ?: "",
+                                    maxLength = 10,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black
+                                )
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = projectBudgetSummary.project?.status ?: "ACTIVE",
@@ -1014,8 +1102,9 @@ private fun DepartmentCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
+            TruncatedTextWithPopup(
                 text = department.department,
+                maxLength = 10,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -1063,8 +1152,9 @@ private fun LegendItem(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Column {
-            Text(
+            TruncatedTextWithPopup(
                 text = department,
+                maxLength = 10,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color.Black
@@ -1709,13 +1799,12 @@ private fun DynamicOverviewCard(
             verticalArrangement = Arrangement.Center
         ) {
             // Main amount at the top
-            Text(
+            TruncatedTextWithPopup(
                 text = value,
+                maxLength = 10,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = Color.Black
             )
             
             Spacer(modifier = Modifier.height(4.dp))
@@ -2003,8 +2092,9 @@ private fun PhaseBudgetsSection(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // Phase name
-                    Text(
+                    TruncatedTextWithPopup(
                         text = title,
+                        maxLength = 10,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -2185,8 +2275,9 @@ private fun PhaseBudgetsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        TruncatedTextWithPopup(
                             text = title,
+                            maxLength = 10,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
@@ -2797,8 +2888,9 @@ private fun DepartmentBudgetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                TruncatedTextWithPopup(
                     text = department.department,
+                    maxLength = 10,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -3095,8 +3187,9 @@ private fun LegendItem(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text(
+                    TruncatedTextWithPopup(
                         text = department,
+                        maxLength = 10,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -3287,8 +3380,9 @@ private fun TeamMemberItem(
         
         // Member Info
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            TruncatedTextWithPopup(
                 text = user.name.ifEmpty { "Unknown User" },
+                maxLength = 10,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color.Black
@@ -4088,8 +4182,9 @@ private fun UserExpensesBottomSheet(
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 // User Name
-                Text(
+                TruncatedTextWithPopup(
                     text = user.name.ifEmpty { "Unknown User" },
+                    maxLength = 10,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -4324,8 +4419,9 @@ private fun UserExpenseCard(expense: Expense) {
             Spacer(modifier = Modifier.height(10.dp))
             
             // Description
-            Text(
+            TruncatedTextWithPopup(
                 text = expense.description.ifEmpty { expense.category },
+                maxLength = 10,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black
@@ -4344,9 +4440,11 @@ private fun UserExpenseCard(expense: Expense) {
                     tint = Color(0xFF999999),
                     modifier = Modifier.size(14.dp)
                 )
-                Text(
+                TruncatedTextWithPopup(
                     text = expense.department.ifEmpty { "No Department" },
+                    maxLength = 10,
                     fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
                     color = Color(0xFF999999)
                 )
             }

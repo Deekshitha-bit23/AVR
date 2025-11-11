@@ -1363,7 +1363,7 @@ fun AppNavHost(
             NewProjectScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onProjectCreated = { navController.popBackStack() },
-                onNavigateToReview = { projectName, description, client, location, currency, phases, approver, teamMembers ->
+                onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, phases, approver, teamMembers ->
                     // Debug logging before storing
                     android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases")
                     phases.forEachIndexed { idx, phase ->
@@ -1372,7 +1372,7 @@ fun AppNavHost(
                     }
                     
                     // Store data temporarily in ViewModel and navigate
-                    viewModel.setReviewData(projectName, description, client, location, currency, phases, approver, teamMembers)
+                    viewModel.setReviewData(projectName, description, client, location, currency, plannedStartDate, phases, approver, teamMembers)
                     navController.navigate(Screen.ReviewProject.route)
                 },
                 viewModel = viewModel
@@ -1400,6 +1400,7 @@ fun AppNavHost(
                 client = reviewData.client,
                 location = reviewData.location,
                 currency = reviewData.currency,
+                plannedStartDate = reviewData.plannedStartDate,
                 phases = reviewData.phases, // This will trigger recomposition when reviewData changes
                 selectedApprover = reviewData.approver,
                 selectedTeamMembers = reviewData.teamMembers,

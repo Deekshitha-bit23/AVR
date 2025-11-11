@@ -1,12 +1,14 @@
 package com.deeksha.avr.ui.view.productionhead
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -31,6 +33,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -40,8 +43,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.DepartmentBudget
 import com.deeksha.avr.model.User
+import com.deeksha.avr.model.PhaseDraft
 import com.deeksha.avr.viewmodel.ProductionHeadViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.utils.ProjectDraftManager
+import com.deeksha.avr.model.ProjectDraft
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -49,21 +55,12 @@ import java.util.*
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Add
 
-// Draft model for building phases in the UI before saving
-data class PhaseDraft(
-    var phaseName: String = "",
-    var start: Date? = null,
-    var end: Date? = null,
-    var departments: MutableList<DepartmentBudget> = mutableListOf(),
-    var categories: MutableList<String> = mutableListOf()
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewProjectScreen(
     onNavigateBack: () -> Unit,
     onProjectCreated: () -> Unit,
-    onNavigateToReview: (String, String, String, String, String, List<PhaseDraft>, User?, List<User>) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onNavigateToReview: (String, String, String, String, String, Date?, List<PhaseDraft>, User?, List<User>) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     var projectName by remember { mutableStateOf("") }
@@ -71,17 +68,24 @@ fun NewProjectScreen(
     var client by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf("INR") }
+    var plannedStartDate by remember { mutableStateOf<Date?>(null) }
+    var showPlannedStartDatePicker by remember { mutableStateOf(false) }
     var startDate by remember { mutableStateOf<Date?>(null) }
     var endDate by remember { mutableStateOf<Date?>(null) }
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     
     // Date picker states
+    val plannedStartDatePickerState = rememberDatePickerState()
     val startDatePickerState = rememberDatePickerState()
     val endDatePickerState = rememberDatePickerState()
     
     // Toast context
     val context = LocalContext.current
+    
+    // Autosave manager
+    val draftManager = remember { ProjectDraftManager(context) }
+    var isDraftLoaded by remember { mutableStateOf(false) }
     
     // Team Assignment
     var selectedApprover by remember { mutableStateOf<User?>(null) }
@@ -164,6 +168,9 @@ fun NewProjectScreen(
     var activePhaseIndexForStart by remember { mutableStateOf<Int?>(null) }
     var activePhaseIndexForEnd by remember { mutableStateOf<Int?>(null) }
     
+    // Track which phases are expanded
+    var expandedPhases by remember { mutableStateOf(setOf<Int>(0)) } // First phase expanded by default
+    
     // Field error tracking for auto-scroll
     var fieldError by remember { mutableStateOf<String?>(null) }
     var fieldErrorPhaseIndex by remember { mutableStateOf<Int?>(null) }
@@ -176,6 +183,86 @@ fun NewProjectScreen(
     
     // Track which reviewData we've loaded to prevent re-loading the same data
     var loadedReviewDataKey by remember { mutableStateOf<String?>(null) }
+    
+    // Load draft data on screen initialization (only if reviewData is empty)
+    LaunchedEffect(Unit) {
+        if (reviewData.projectName.isEmpty() && !isDraftLoaded) {
+            val draft = draftManager.loadDraft()
+            if (draft != null) {
+                android.util.Log.d("NewProjectScreen", "📥 Loading draft data")
+                
+                // Populate form fields from draft
+                projectName = draft.projectName
+                description = draft.description
+                client = draft.client
+                location = draft.location
+                currency = draft.currency.ifEmpty { "INR" }
+                plannedStartDate = draft.plannedStartDate?.let { Date(it) }
+                startDate = draft.startDate?.let { Date(it) }
+                endDate = draft.endDate?.let { Date(it) }
+                
+                // Reconstruct approver from UID
+                if (draft.approverUid != null) {
+                    val approver = availableApprovers.find { it.uid == draft.approverUid }
+                    if (approver != null) {
+                        selectedApprover = approver
+                    }
+                }
+                
+                // Reconstruct team members from UIDs
+                if (draft.teamMemberUids.isNotEmpty()) {
+                    val teamMembers = draft.teamMemberUids.mapNotNull { uid ->
+                        availableUsers.find { it.uid == uid }
+                    }
+                    selectedTeamMembers = teamMembers
+                }
+                
+                // Reconstruct phases
+                phases.clear()
+                if (draft.phases.isNotEmpty()) {
+                    draft.phases.forEach { serializablePhase ->
+                        phases.add(draftManager.fromSerializable(serializablePhase))
+                    }
+                } else {
+                    phases.add(PhaseDraft())
+                }
+                
+                projectCategories = draft.projectCategories
+                isDraftLoaded = true
+                android.util.Log.d("NewProjectScreen", "✅ Draft loaded successfully")
+            } else {
+                isDraftLoaded = true // Mark as loaded even if no draft exists
+            }
+        } else {
+            isDraftLoaded = true
+        }
+    }
+    
+    // Reconstruct approver and team members when available users/approvers are loaded
+    LaunchedEffect(availableApprovers, availableUsers, isDraftLoaded) {
+        if (isDraftLoaded) {
+            val draft = draftManager.loadDraft()
+            if (draft != null && reviewData.projectName.isEmpty()) {
+                // Reconstruct approver if not already set
+                if (selectedApprover == null && draft.approverUid != null) {
+                    val approver = availableApprovers.find { it.uid == draft.approverUid }
+                    if (approver != null) {
+                        selectedApprover = approver
+                    }
+                }
+                
+                // Reconstruct team members if not already set
+                if (selectedTeamMembers.isEmpty() && draft.teamMemberUids.isNotEmpty()) {
+                    val teamMembers = draft.teamMemberUids.mapNotNull { uid ->
+                        availableUsers.find { it.uid == uid }
+                    }
+                    if (teamMembers.isNotEmpty()) {
+                        selectedTeamMembers = teamMembers
+                    }
+                }
+            }
+        }
+    }
     
     // Load data from reviewData when available (e.g., when returning from Review screen via Edit button)
     // This happens when user clicks "Edit" on Review screen and navigates back
@@ -246,10 +333,62 @@ fun NewProjectScreen(
     LaunchedEffect(successMessage) {
         if (successMessage != null) {
             // Clear review data after successful project creation
-            viewModel.setReviewData("", "", "", "", "", emptyList(), null, emptyList())
+            viewModel.setReviewData("", "", "", "", "", null, emptyList(), null, emptyList())
             loadedReviewDataKey = null
+            // Clear draft data after successful project creation
+            draftManager.clearDraft()
+            android.util.Log.d("NewProjectScreen", "✅ Draft cleared after successful project creation")
             onProjectCreated()
             viewModel.clearSuccessMessage()
+        }
+    }
+    
+    // Autosave: Save draft whenever form fields change
+    LaunchedEffect(
+        projectName, description, client, location, currency,
+        plannedStartDate, startDate, endDate,
+        selectedApprover?.uid, selectedTeamMembers.map { it.uid },
+        phases.size, projectCategories
+    ) {
+        // Only save if draft has been loaded (to avoid saving empty initial state)
+        // and if reviewData is empty (to avoid conflicts with edit flow)
+        if (isDraftLoaded && reviewData.projectName.isEmpty()) {
+            val draft = ProjectDraft(
+                projectName = projectName,
+                description = description,
+                client = client,
+                location = location,
+                currency = currency,
+                plannedStartDate = plannedStartDate?.time,
+                startDate = startDate?.time,
+                endDate = endDate?.time,
+                approverUid = selectedApprover?.uid,
+                teamMemberUids = selectedTeamMembers.map { it.uid },
+                phases = phases.map { draftManager.toSerializable(it) },
+                projectCategories = projectCategories
+            )
+            draftManager.saveDraft(draft)
+        }
+    }
+    
+    // Autosave: Save draft whenever phases change (content, not just size)
+    LaunchedEffect(phases) {
+        if (isDraftLoaded && reviewData.projectName.isEmpty()) {
+            val draft = ProjectDraft(
+                projectName = projectName,
+                description = description,
+                client = client,
+                location = location,
+                currency = currency,
+                plannedStartDate = plannedStartDate?.time,
+                startDate = startDate?.time,
+                endDate = endDate?.time,
+                approverUid = selectedApprover?.uid,
+                teamMemberUids = selectedTeamMembers.map { it.uid },
+                phases = phases.map { draftManager.toSerializable(it) },
+                projectCategories = projectCategories
+            )
+            draftManager.saveDraft(draft)
         }
     }
     
@@ -525,17 +664,41 @@ fun NewProjectScreen(
                             )
                         )
 
-                        // Currency Picker (INR only for now)
+                        // Currency Picker
                         var currencyExpanded by remember { mutableStateOf(false) }
+                        val currencyOptions = listOf(
+                            "INR" to "₹ Indian Rupee",
+                            "USD" to "$ US Dollar",
+                            "EUR" to "€ Euro",
+                            "GBP" to "£ British Pound"
+                        )
+                        val currencySymbol = when (currency) {
+                            "INR" -> "₹"
+                            "USD" -> "$"
+                            "EUR" -> "€"
+                            "GBP" -> "£"
+                            else -> "₹"
+                        }
+                        val currencyDisplayName = currencyOptions.find { it.first == currency }?.second ?: "₹ Indian Rupee"
+                        
                         ExposedDropdownMenuBox(
                             expanded = currencyExpanded,
                             onExpandedChange = { currencyExpanded = it }
                         ) {
                             OutlinedTextField(
-                                value = currency,
+                                value = currencyDisplayName,
                                 onValueChange = { },
                                 readOnly = true,
                                 label = { Text("Currency *") },
+                                leadingIcon = {
+                                    Text(
+                                        text = currencySymbol,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF007AFF),
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Default.KeyboardArrowDown,
@@ -571,16 +734,83 @@ fun NewProjectScreen(
                                 expanded = currencyExpanded,
                                 onDismissRequest = { currencyExpanded = false }
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("INR - Indian Rupee") },
-                                    onClick = {
-                                        currency = "INR"
-                                        currencyExpanded = false
-                                        // Clear error when currency is selected
-                                        if (fieldError == "currency") {
-                                            fieldError = null
+                                currencyOptions.forEach { (code, displayName) ->
+                                    DropdownMenuItem(
+                                        text = { 
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                if (currency == code) {
+                                                    Icon(
+                                                        Icons.Default.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = Color(0xFF007AFF),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                } else {
+                                                    Spacer(modifier = Modifier.size(20.dp))
+                                                }
+                                                Text(displayName)
+                                            }
+                                        },
+                                        onClick = {
+                                            currency = code
+                                            currencyExpanded = false
+                                            // Clear error when currency is selected
+                                            if (fieldError == "currency") {
+                                                fieldError = null
+                                            }
                                         }
-                                    }
+                                    )
+                                }
+                            }
+                        }
+                        
+                        // Planned Start Date
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["plannedStartDate"] = coordinates.positionInParent().y
+                                }
+                        ) {
+                            OutlinedTextField(
+                                value = plannedStartDate?.let { 
+                                    val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                    displayFormatter.format(it)
+                                } ?: "",
+                                onValueChange = { },
+                                readOnly = true,
+                                label = { Text("Planned Start Date") },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.DateRange,
+                                        contentDescription = "Select Date",
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.clickable { 
+                                            showPlannedStartDatePicker = true
+                                        }
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { 
+                                        showPlannedStartDatePicker = true
+                                    },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF007AFF),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                )
+                            )
+                            if (plannedStartDate != null) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Project will be in DRAFT status until this date, then automatically become ACTIVE.",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF8E8E93),
+                                    modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                                 )
                             }
                         }
@@ -601,12 +831,49 @@ fun NewProjectScreen(
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF8E8E93)
                     )
-                    IconButton(onClick = { phases.add(PhaseDraft()) }) {
+                    IconButton(
+                        onClick = {
+                            // Validate current phase before adding new one
+                            val currentPhaseIndex = phases.size - 1
+                            if (currentPhaseIndex >= 0) {
+                                val currentPhase = phases[currentPhaseIndex]
+                                val isValid = currentPhase.phaseName.isNotEmpty() &&
+                                        currentPhase.start != null &&
+                                        currentPhase.end != null &&
+                                        currentPhase.departments.isNotEmpty() &&
+                                        currentPhase.departments.any { it.departmentName.isNotEmpty() }
+                                
+                                if (!isValid) {
+                                    Toast.makeText(
+                                        context,
+                                        "Please fill all required fields (Phase Name, Start Date, End Date, and at least one Department Name) before adding a new phase",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    return@IconButton
+                                }
+                                
+                                // Collapse all previous phases
+                                expandedPhases = emptySet()
+                            }
+                            
+                            // Add new phase and expand it
+                            phases.add(PhaseDraft())
+                            expandedPhases = setOf(phases.size - 1)
+                        }
+                    ) {
                         Icon(Icons.Default.Add, contentDescription = "Add Phase", tint = Color(0xFF007AFF))
                     }
                 }
 
                 phases.forEachIndexed { index, phaseDraft ->
+                val isExpanded = expandedPhases.contains(index)
+                val isComplete = phaseDraft.phaseName.isNotEmpty() &&
+                        phaseDraft.start != null &&
+                        phaseDraft.end != null &&
+                        phaseDraft.departments.isNotEmpty() &&
+                        phaseDraft.departments.any { it.departmentName.isNotEmpty() }
+                val totalBudget = phaseDraft.departments.sumOf { it.allocatedBudget }
+                
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
@@ -619,8 +886,17 @@ fun NewProjectScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Section Header
+                        // Section Header - Collapsible
                         Row(
+                                modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (isExpanded) {
+                                        expandedPhases = expandedPhases - index
+                                    } else {
+                                        expandedPhases = expandedPhases + index
+                                    }
+                                },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -631,21 +907,88 @@ fun NewProjectScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "PHASE ${index + 1}",
+                                text = "Phase ${index + 1}/${phases.size}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF8E8E93)
                             )
                             Spacer(modifier = Modifier.weight(1f))
+                            
+                            // Budget display in header
+                            if (!isExpanded) {
+                                Text(
+                                    text = "Budget: ${FormatUtils.formatCurrencyWithoutDecimals(totalBudget)}",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
+                            
+                            // Checkmark for complete phase
+                            if (isComplete) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = "Complete",
+                                    tint = Color(0xFF34C759),
+                                    modifier = Modifier.size(20.dp).padding(end = 8.dp)
+                                )
+                            } else {
+                                // Empty circle for incomplete
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .border(
+                                            2.dp,
+                                            Color(0xFF8E8E93),
+                                            CircleShape
+                                        )
+                                        .padding(end = 8.dp)
+                                )
+                            }
+                            
+                            // Expand/Collapse icon
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                tint = Color(0xFF8E8E93),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .rotate(if (isExpanded) 180f else 0f)
+                                    .padding(end = 8.dp)
+                            )
+                            
+                            // Delete button
                             if (phases.size > 1) {
-                                IconButton(onClick = { phases.removeAt(index) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Remove Phase", tint = Color(0xFFD32F2F))
+                                IconButton(
+                                    onClick = {
+                                        phases.removeAt(index)
+                                        // Adjust expanded indices
+                                        val newExpanded = expandedPhases.mapNotNull { i ->
+                                            when {
+                                                i < index -> i
+                                                i > index -> i - 1
+                                                else -> null
+                                            }
+                                        }.toSet()
+                                        expandedPhases = newExpanded
+                                    },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Remove Phase",
+                                        tint = Color(0xFFD32F2F),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
 
-                        // Phase Name
-                        OutlinedTextField(
+                        // Collapsible content
+                        if (isExpanded) {
+                            // Phase Name
+                            OutlinedTextField(
                             value = phaseDraft.phaseName,
                             onValueChange = { newText ->
                                 phases[index] = phases[index].copy(phaseName = newText)
@@ -879,6 +1222,7 @@ fun NewProjectScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1400,6 +1744,7 @@ fun NewProjectScreen(
                                 client,
                                 location,
                                 currency,
+                                plannedStartDate,
                                 phases,
                                 selectedApprover,
                                 selectedTeamMembers
@@ -1456,6 +1801,19 @@ fun NewProjectScreen(
                 Spacer(modifier = Modifier.height(32.dp))
             }
         }
+    }
+    
+    // Planned Start Date Picker
+    if (showPlannedStartDatePicker) {
+        DatePickerDialog(
+            onDateSelected = { selectedDate ->
+                plannedStartDate = selectedDate
+                showPlannedStartDatePicker = false
+            },
+            onDismiss = { showPlannedStartDatePicker = false },
+            datePickerState = plannedStartDatePickerState,
+            title = "Select Planned Start Date"
+        )
     }
     
     // Start Date Picker (per-phase)

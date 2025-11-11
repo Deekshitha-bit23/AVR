@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.User
+import com.deeksha.avr.model.PhaseDraft
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.viewmodel.ProductionHeadViewModel
 import java.text.SimpleDateFormat
@@ -37,6 +38,7 @@ fun ReviewProjectScreen(
     client: String,
     location: String,
     currency: String,
+    plannedStartDate: Date?,
     phases: List<PhaseDraft>,
     selectedApprover: User?,
     selectedTeamMembers: List<User>,
@@ -140,7 +142,7 @@ fun ReviewProjectScreen(
                                 client = client,
                                 location = location,
                                 currency = currency,
-                                startDate = com.google.firebase.Timestamp.now(),
+                                startDate = plannedStartDate?.let { com.google.firebase.Timestamp(it) } ?: com.google.firebase.Timestamp.now(),
                                 endDate = null,
                                 totalBudget = calculatedBudget, // Use calculated budget from phases
                                 managerId = selectedApprover!!.phone,
@@ -215,6 +217,11 @@ fun ReviewProjectScreen(
                         KeyValueRow("Location", location.ifEmpty { "Not specified" })
                         HorizontalDivider(color = Color(0xFFE5E5E5), thickness = 1.dp)
                         KeyValueRow("Currency", "$currencySymbol $currency")
+                        HorizontalDivider(color = Color(0xFFE5E5E5), thickness = 1.dp)
+                        KeyValueRow("Planned Start Date", plannedStartDate?.let { 
+                            val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                            dateFormatter.format(it)
+                        } ?: "Not specified")
                         HorizontalDivider(color = Color(0xFFE5E5E5), thickness = 1.dp)
                         KeyValueRow("Total Budget", "$currencySymbol ${String.format("%.0f", totalBudget)}")
                     }

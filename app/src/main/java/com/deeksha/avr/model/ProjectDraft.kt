@@ -1,0 +1,34 @@
+package com.deeksha.avr.model
+
+import java.util.Date
+
+/**
+ * Data class to hold draft project data for autosave functionality
+ */
+data class ProjectDraft(
+    val projectName: String = "",
+    val description: String = "",
+    val client: String = "",
+    val location: String = "",
+    val currency: String = "INR",
+    val plannedStartDate: Long? = null, // Stored as timestamp
+    val startDate: Long? = null, // Stored as timestamp
+    val endDate: Long? = null, // Stored as timestamp
+    val approverUid: String? = null, // Store UID to reconstruct User object
+    val teamMemberUids: List<String> = emptyList(), // Store UIDs to reconstruct User objects
+    val phases: List<PhaseDraftSerializable> = emptyList(),
+    val projectCategories: List<String> = emptyList(),
+    val lastSaved: Long = System.currentTimeMillis() // Track when draft was last saved
+)
+
+/**
+ * Serializable version of PhaseDraft for storage
+ */
+data class PhaseDraftSerializable(
+    val phaseName: String = "",
+    val startDate: Long? = null, // Stored as timestamp
+    val endDate: Long? = null, // Stored as timestamp
+    val departments: List<DepartmentBudget> = emptyList(),
+    val categories: List<String> = emptyList()
+)
+

@@ -70,6 +70,89 @@ import java.util.Date
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.Calendar
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+// Reusable composable for truncated text with popup
+@Composable
+private fun TruncatedTextWithPopup(
+    text: String,
+    maxLength: Int = 10,
+    fontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    color: Color = Color.Black,
+    modifier: Modifier = Modifier
+) {
+    var showPopup by remember { mutableStateOf(false) }
+    val shouldTruncate = text.length > maxLength
+    val displayText = if (shouldTruncate) text.take(maxLength) else text
+    
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = displayText,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            color = color
+        )
+        if (shouldTruncate) {
+            Text(
+                text = "...",
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                color = color,
+                modifier = Modifier
+                    .clickable { showPopup = true }
+                    .padding(start = 2.dp)
+            )
+        }
+    }
+    
+    // Popup dialog to show full text
+    if (showPopup) {
+        Dialog(
+            onDismissRequest = { showPopup = false },
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = text,
+                        fontSize = 16.sp,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showPopup = false }) {
+                            Text(
+                                text = "Close",
+                                color = Color(0xFF007AFF),
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -418,12 +501,18 @@ fun DepartmentDetailScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = if (isPhaseSpecificOthers) "Others" else departmentName,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TruncatedTextWithPopup(
+                            text = if (isPhaseSpecificOthers) "Others" else departmentName,
+                            maxLength = 10,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                    }
                     Text(
                         text = "Department Expenses",
                         fontSize = 14.sp,
@@ -1697,48 +1786,119 @@ private fun ModernExpenseCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            // Top row: Status chip (left) and Amount (right)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            // Left side: Amount, Description, Sub Category, Submitted By
+            Column(
+                modifier = Modifier.weight(1f)
             ) {
-                // Status chip - top-left (circle icon + text)
-                        val statusBg: Color
-                        val statusFg: Color
-                        val statusLabel: String
+                // Amount at top left (bold)
+                Text(
+                    text = FormatUtils.formatCurrency(expense.amount),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Description below amount
+                if (expense.description.isNotEmpty()) {
+                    TruncatedTextWithPopup(
+                        text = expense.description,
+                        maxLength = 10,
+                        fontSize = 14.sp,
+                        color = Color.Black,
+                        fontWeight = FontWeight.Normal
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                
+                // Sub Category below description
+                if (expense.category.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Label,
+                            contentDescription = "Sub Category",
+                            tint = Color(0xFF4285F4),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TruncatedTextWithPopup(
+                            text = expense.category,
+                            maxLength = 10,
+                            fontSize = 12.sp,
+                            color = Color(0xFF999999),
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                
+                // Submitted By below sub category
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Submitted By",
+                        tint = Color(0xFF999999),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TruncatedTextWithPopup(
+                        text = expense.by.ifEmpty { "Unknown" },
+                        maxLength = 10,
+                        fontSize = 12.sp,
+                        color = Color(0xFF999999),
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+            }
+            
+            // Right side: Status chip, Chat icon (for pending), Mode of payment, Attachment/Proof icons
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.weight(1f)
+            ) {
+                // Status chip at top right
+                val statusBg: Color
+                val statusFg: Color
+                val statusLabel: String
                 when (expense.status) {
-                            ExpenseStatus.APPROVED -> {
+                    ExpenseStatus.APPROVED -> {
                         statusBg = Color(0xFFE8F5E9); statusFg = Color(0xFF4CAF50); statusLabel = "Approved"
-                            }
-                            ExpenseStatus.PENDING -> {
+                    }
+                    ExpenseStatus.PENDING -> {
                         statusBg = Color(0xFFFFF3E0); statusFg = Color(0xFFFF9800); statusLabel = "Pending"
-                            }
-                            ExpenseStatus.REJECTED -> {
+                    }
+                    ExpenseStatus.REJECTED -> {
                         statusBg = Color(0xFFFFEBEE); statusFg = Color(0xFFD32F2F); statusLabel = "Rejected"
-                            }
-                            ExpenseStatus.DRAFT -> {
+                    }
+                    ExpenseStatus.DRAFT -> {
                         statusBg = Color(0xFFE0E0E0); statusFg = Color(0xFF616161); statusLabel = "Draft"
-                            }
-                        }
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = statusBg),
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                    }
+                }
+                
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = statusBg),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                        // Circle icon for status (orange for Pending, green for Approved, etc.)
-                            Box(
-                                modifier = Modifier
+                    ) {
+                        Box(
+                            modifier = Modifier
                                 .size(8.dp)
-                                    .clip(CircleShape)
+                                .clip(CircleShape)
                                 .background(statusFg)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1747,155 +1907,29 @@ private fun ModernExpenseCard(
                             color = statusFg,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                        
-                // Amount and Chat icon (for pending) - top-right
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Chat icon for pending expenses
-                    if (expense.status == ExpenseStatus.PENDING) {
-                        IconButton(
-                            onClick = { onNavigateToExpenseChat(expense.id) },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Chat,
-                                contentDescription = "Chat",
-                                tint = Color(0xFF007AFF),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        )
                     }
-                    
-                    // Amount - large bold
-                Text(
-                    text = FormatUtils.formatCurrency(expense.amount),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Description - below status chip, bold
-            if (expense.description.isNotEmpty()) {
-                Text(
-                    text = expense.description,
-                    fontSize = 15.sp,
-                    color = Color.Black,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-            
-            // Department - folder icon + text in grey
-            if (expense.category.isNotEmpty() || expense.department.isNotEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Folder,
-                        contentDescription = "Department",
-                        tint = Color(0xFF999999),
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = expense.department.ifEmpty { expense.category },
-                        fontSize = 12.sp,
-                        color = Color(0xFF999999),
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-            
-            // Sub Category
-            if (expense.category.isNotEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Label,
-                        contentDescription = "Sub Category",
-                        tint = Color.Blue,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Sub Category: ${expense.category}",
-                        fontSize = 12.sp,
-                        color = Color(0xFF999999),
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-            
-            // Submitted By
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = "Submitted By",
-                    tint = Color(0xFF999999),
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Submitted by: ${expense.by.ifEmpty { "Unknown" }}",
-                    fontSize = 12.sp,
-                    color = Color(0xFF999999),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            
-            // Date - calendar icon + date with time in grey
-            expense.date?.let {
-                val date = it.toDate()
-                val calendar = java.util.Calendar.getInstance().apply { time = date }
-                val monthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-                val hour = calendar.get(java.util.Calendar.HOUR_OF_DAY)
-                val minute = calendar.get(java.util.Calendar.MINUTE)
-                val amPm = if (hour < 12) "AM" else "PM"
-                val displayHour = if (hour == 0) 12 else if (hour > 12) hour - 12 else hour
-                val formattedTime = String.format("%d:%02d %s", displayHour, minute, amPm)
-                val formattedDate = "${monthNames[calendar.get(java.util.Calendar.MONTH)]} ${calendar.get(java.util.Calendar.DAY_OF_MONTH)}, ${calendar.get(java.util.Calendar.YEAR)} at $formattedTime"
                 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.DateRange,
-                        contentDescription = "Date",
-                        tint = Color(0xFF999999),
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = formattedDate,
-                        fontSize = 14.sp,
-                        color = Color(0xFF999999),
-                        fontWeight = FontWeight.Normal
-                    )
-                }
                 Spacer(modifier = Modifier.height(8.dp))
-            }
                 
-            // Bottom row: Payment method (right-aligned) with dollar icon + blue text + document/image icon
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                // Chat icon for pending expenses
+                if (expense.status == ExpenseStatus.PENDING) {
+                    IconButton(
+                        onClick = { onNavigateToExpenseChat(expense.id) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Chat,
+                            contentDescription = "Chat",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                
+                // Mode of payment with icons
                 if (expense.modeOfPayment.isNotEmpty()) {
                     val paymentLabel = when (expense.modeOfPayment.lowercase()) {
                         "cash" -> "By cash"
@@ -1903,23 +1937,33 @@ private fun ModernExpenseCard(
                         "check", "cheque" -> "By Cheque"
                         else -> "By ${expense.modeOfPayment}"
                     }
+                    
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Dollar sign icon (using Payment icon or create a text-based dollar)
                         Text(
                             text = "$",
-                            fontSize = 14.sp,
+                            fontSize = 12.sp,
                             color = Color(0xFF4285F4),
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
+                        TruncatedTextWithPopup(
                             text = paymentLabel,
+                            maxLength = 10,
                             fontSize = 12.sp,
                             color = Color(0xFF4285F4),
                             fontWeight = FontWeight.Normal
                         )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(6.dp))
+                    
+                    // Attachment and Payment Proof icons
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         // Payment Proof Icon (if exists)
                         if (expense.paymentProofUrl.isNotEmpty()) {
                             val context = LocalContext.current

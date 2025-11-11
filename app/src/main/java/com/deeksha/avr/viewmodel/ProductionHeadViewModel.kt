@@ -7,7 +7,7 @@ import com.deeksha.avr.model.Project
 import com.deeksha.avr.model.Phase
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.UserRole
-import com.deeksha.avr.ui.view.productionhead.PhaseDraft
+import com.deeksha.avr.model.PhaseDraft
 import com.deeksha.avr.repository.AuthRepository
 import com.deeksha.avr.repository.ProjectRepository
 import com.deeksha.avr.repository.NotificationRepository
@@ -70,6 +70,7 @@ class ProductionHeadViewModel @Inject constructor(
         val client: String = "",
         val location: String = "",
         val currency: String = "",
+        val plannedStartDate: java.util.Date? = null,
         val phases: List<PhaseDraft> = emptyList(),
         val approver: User? = null,
         val teamMembers: List<User> = emptyList()
@@ -84,6 +85,7 @@ class ProductionHeadViewModel @Inject constructor(
         client: String,
         location: String,
         currency: String,
+        plannedStartDate: java.util.Date?,
         phases: List<PhaseDraft>,
         approver: User?,
         teamMembers: List<User>
@@ -114,6 +116,7 @@ class ProductionHeadViewModel @Inject constructor(
             client = client,
             location = location,
             currency = currency,
+            plannedStartDate = plannedStartDate,
             phases = phasesCopy, // Use copied phases
             approver = approver,
             teamMembers = teamMembers

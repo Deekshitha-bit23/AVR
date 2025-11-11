@@ -32,6 +32,8 @@ import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.viewmodel.ApprovalViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.utils.ImageUriHelper
+import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -51,6 +53,7 @@ fun ProductionHeadPendingApprovals(
     val isProcessing by approvalViewModel.isProcessing.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val error by approvalViewModel.error.collectAsState()
+    val context = LocalContext.current
     
     // State for filters and selections
     var selectedDate by remember { mutableStateOf("") }
@@ -209,7 +212,23 @@ fun ProductionHeadPendingApprovals(
                             }
                         },
                         onExpenseClick = { onReviewExpense(expense.id) },
-                        onChatClick = { onNavigateToExpenseChat(expense.id) }
+                        onChatClick = { onNavigateToExpenseChat(expense.id) },
+                        onAttachmentClick = { 
+                            expense.attachmentUrl.takeIf { it.isNotEmpty() }?.let { url ->
+                                ImageUriHelper.openFirebaseStorageFile(
+                                    context = context,
+                                    storageUrl = url,
+                                    fileName = expense.attachmentFileName,
+                                    onError = { error ->
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Error: $error",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+                        }
                     )
                 }
                 
@@ -402,7 +421,8 @@ fun ExpenseCard(
     isSelected: Boolean,
     onSelectionChange: (Boolean) -> Unit,
     onExpenseClick: () -> Unit,
-    onChatClick: () -> Unit = {}
+    onChatClick: () -> Unit = {},
+    onAttachmentClick: () -> Unit = {}
 ) {
     Card(
         modifier = Modifier
@@ -486,13 +506,15 @@ fun ExpenseCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Attachment indicator
+                    // Attachment indicator - clickable
                     if (expense.attachmentUrl.isNotEmpty() || expense.attachmentFileName.isNotEmpty()) {
                         Icon(
                             Icons.Default.AttachFile,
-                            contentDescription = "Has attachment",
+                            contentDescription = "Open attachment",
                             tint = Color(0xFF1976D2),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { onAttachmentClick() }
                         )
                     }
                     

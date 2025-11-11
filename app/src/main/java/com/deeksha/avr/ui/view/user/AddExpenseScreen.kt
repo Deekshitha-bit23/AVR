@@ -58,6 +58,91 @@ import com.deeksha.avr.ui.components.BudgetWarningComponent
 import com.deeksha.avr.ui.components.BudgetExceededDialog
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+
+// Reusable composable for truncated text with popup
+@Composable
+private fun TruncatedTextWithPopup(
+    text: String,
+    maxLength: Int = 10,
+    fontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    color: Color = Color.Black,
+    modifier: Modifier = Modifier
+) {
+    var showPopup by remember { mutableStateOf(false) }
+    val shouldTruncate = text.length > maxLength
+    val displayText = if (shouldTruncate) text.take(maxLength) else text
+    
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = displayText,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            color = color
+        )
+        if (shouldTruncate) {
+            Text(
+                text = "...",
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                color = color,
+                modifier = Modifier
+                    .clickable { showPopup = true }
+                    .padding(start = 2.dp)
+            )
+        }
+    }
+    
+    // Popup dialog to show full text
+    if (showPopup) {
+        Dialog(
+            onDismissRequest = { showPopup = false },
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = text,
+                        fontSize = 16.sp,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showPopup = false }) {
+                            Text(
+                                text = "Close",
+                                color = Color(0xFF007AFF),
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -727,13 +812,32 @@ fun AddExpenseScreen(
                                 onExpandedChange = { showPhaseDropdown = !showPhaseDropdown }
                             ) {
                                 val phaseError = getFieldError("phase")
+                                var showPhasePopup by remember { mutableStateOf(false) }
+                                val shouldTruncatePhase = formData.phaseName.length > 10
+                                val displayPhase = if (shouldTruncatePhase) formData.phaseName.take(10) + "..." else formData.phaseName
+                                
                                 OutlinedTextField(
-                                    value = formData.phaseName.ifEmpty { "" },
+                                    value = displayPhase,
                                     onValueChange = { },
                                     readOnly = true,
                                     placeholder = { Text("Select Phase", color = Color(0xFF999999)) },
                                     trailingIcon = {
-                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (shouldTruncatePhase && formData.phaseName.isNotEmpty()) {
+                                                Text(
+                                                    text = "...",
+                                                    fontSize = 14.sp,
+                                                    color = Color(0xFF4285F4),
+                                                    modifier = Modifier
+                                                        .clickable { showPhasePopup = true }
+                                                        .padding(4.dp)
+                                                )
+                                            }
+                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
+                                        }
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -750,6 +854,49 @@ fun AddExpenseScreen(
                                     ),
                                     shape = RoundedCornerShape(8.dp)
                                 )
+                                
+                                // Popup for full phase name
+                                if (showPhasePopup && formData.phaseName.isNotEmpty()) {
+                                    Dialog(
+                                        onDismissRequest = { showPhasePopup = false },
+                                        properties = DialogProperties(
+                                            dismissOnBackPress = true,
+                                            dismissOnClickOutside = true
+                                        )
+                                    ) {
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                                            shape = RoundedCornerShape(16.dp),
+                                            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(20.dp)
+                                            ) {
+                                                Text(
+                                                    text = formData.phaseName,
+                                                    fontSize = 16.sp,
+                                                    color = Color.Black,
+                                                    modifier = Modifier.padding(bottom = 16.dp)
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.End
+                                                ) {
+                                                    TextButton(onClick = { showPhasePopup = false }) {
+                                                        Text(
+                                                            text = "Close",
+                                                            color = Color(0xFF007AFF),
+                                                            fontSize = 16.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 
                                 ExposedDropdownMenu(
                                     expanded = showPhaseDropdown,
@@ -783,10 +930,12 @@ fun AddExpenseScreen(
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                             modifier = Modifier.weight(1f)
                                                         ) {
-                                                            Text(
+                                                            TruncatedTextWithPopup(
                                                                 text = phaseDisplayName,
-                                                                color = if (isDisabled) Color(0xFF999999) else Color.Black,
-                                                                fontSize = 16.sp
+                                                                maxLength = 10,
+                                                                fontSize = 16.sp,
+                                                                fontWeight = FontWeight.Normal,
+                                                                color = if (isDisabled) Color(0xFF999999) else Color.Black
                                                             )
                                                         }
                                                         if (isDisabled) {
@@ -911,8 +1060,12 @@ fun AddExpenseScreen(
                                 }
                             ) {
                                 val departmentError = getFieldError("department")
+                                var showDepartmentPopup by remember { mutableStateOf(false) }
+                                val shouldTruncateDept = formData.department.length > 10
+                                val displayDepartment = if (shouldTruncateDept) formData.department.take(10) + "..." else formData.department
+                                
                                 OutlinedTextField(
-                                    value = formData.department,
+                                    value = displayDepartment,
                                     onValueChange = { },
                                     readOnly = true,
                                     enabled = isPhaseSelected && isPhaseEnabled,
@@ -923,11 +1076,28 @@ fun AddExpenseScreen(
                                         ) 
                                     },
                                     trailingIcon = {
-                                        Icon(
-                                            Icons.Default.ArrowDropDown, 
-                                            contentDescription = null, 
-                                            tint = if (isPhaseSelected && isPhaseEnabled) Color(0xFF999999) else Color(0xFFCCCCCC)
-                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (shouldTruncateDept && formData.department.isNotEmpty()) {
+                                                Text(
+                                                    text = "...",
+                                                    fontSize = 14.sp,
+                                                    color = if (isPhaseSelected && isPhaseEnabled) Color(0xFF4285F4) else Color(0xFFCCCCCC),
+                                                    modifier = Modifier
+                                                        .clickable(enabled = isPhaseSelected && isPhaseEnabled) { 
+                                                            showDepartmentPopup = true 
+                                                        }
+                                                        .padding(4.dp)
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.Default.ArrowDropDown, 
+                                                contentDescription = null, 
+                                                tint = if (isPhaseSelected && isPhaseEnabled) Color(0xFF999999) else Color(0xFFCCCCCC)
+                                            )
+                                        }
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -947,6 +1117,49 @@ fun AddExpenseScreen(
                                     shape = RoundedCornerShape(8.dp)
                                 )
                                 
+                                // Popup for full department name
+                                if (showDepartmentPopup && formData.department.isNotEmpty()) {
+                                    Dialog(
+                                        onDismissRequest = { showDepartmentPopup = false },
+                                        properties = DialogProperties(
+                                            dismissOnBackPress = true,
+                                            dismissOnClickOutside = true
+                                        )
+                                    ) {
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                                            shape = RoundedCornerShape(16.dp),
+                                            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(20.dp)
+                                            ) {
+                                                Text(
+                                                    text = formData.department,
+                                                    fontSize = 16.sp,
+                                                    color = Color.Black,
+                                                    modifier = Modifier.padding(bottom = 16.dp)
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.End
+                                                ) {
+                                                    TextButton(onClick = { showDepartmentPopup = false }) {
+                                                        Text(
+                                                            text = "Close",
+                                                            color = Color(0xFF007AFF),
+                                                            fontSize = 16.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                
                                 ExposedDropdownMenu(
                                     expanded = showDepartmentDropdown && isPhaseSelected && isPhaseEnabled,
                                     onDismissRequest = { showDepartmentDropdown = false }
@@ -959,7 +1172,15 @@ fun AddExpenseScreen(
                                     } else {
                                         expenseViewModel.departments.forEach { department ->
                                             DropdownMenuItem(
-                                                text = { Text(department) },
+                                                text = { 
+                                                    TruncatedTextWithPopup(
+                                                        text = department,
+                                                        maxLength = 10,
+                                                        fontSize = 16.sp,
+                                                        fontWeight = FontWeight.Normal,
+                                                        color = Color.Black
+                                                    )
+                                                },
                                                 onClick = {
                                                     expenseViewModel.updateFormField("department", department)
                                                     showDepartmentDropdown = false
@@ -1004,14 +1225,22 @@ fun AddExpenseScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     val categoryError = getFieldError("category")
+                                    var showCategoryPopup by remember { mutableStateOf(false) }
+                                    val categoryInteractionSource = remember { MutableInteractionSource() }
+                                    val isCategoryFocused by categoryInteractionSource.collectIsFocusedAsState()
+                                    val shouldTruncateCategory = formData.category.length > 10 && !isCategoryFocused
+                                    val displayCategory = if (shouldTruncateCategory) formData.category.take(10) + "..." else formData.category
+                                    
                                     OutlinedTextField(
-                                        value = formData.category,
+                                        value = if (isCategoryFocused) formData.category else displayCategory,
                                         onValueChange = {
                                             if (isCategoryEnabled) {
                                                 isOtherCategorySelected = false
+                                                // Always update with the full value the user types
                                                 expenseViewModel.updateFormField("category", it)
                                             }
                                         },
+                                        interactionSource = categoryInteractionSource,
                                         enabled = isCategoryEnabled,
                                         readOnly = !isCategoryEnabled,
                                         placeholder = { 
@@ -1024,10 +1253,25 @@ fun AddExpenseScreen(
                                             ) 
                                         },
                                         trailingIcon = {
-                                            if (isCategoryEnabled) {
-                                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
-                                            } else {
-                                                Icon(Icons.Default.Info, contentDescription = "Locked", tint = Color(0xFF999999), modifier = Modifier.size(18.dp))
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (shouldTruncateCategory && formData.category.isNotEmpty() && isCategoryEnabled) {
+                                                    Text(
+                                                        text = "...",
+                                                        fontSize = 14.sp,
+                                                        color = Color(0xFF4285F4),
+                                                        modifier = Modifier
+                                                            .clickable { showCategoryPopup = true }
+                                                            .padding(4.dp)
+                                                    )
+                                                }
+                                                if (isCategoryEnabled) {
+                                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
+                                                } else {
+                                                    Icon(Icons.Default.Info, contentDescription = "Locked", tint = Color(0xFF999999), modifier = Modifier.size(18.dp))
+                                                }
                                             }
                                         },
                                         modifier = Modifier
@@ -1049,6 +1293,49 @@ fun AddExpenseScreen(
                                         singleLine = true
                                     )
                                     
+                                    // Popup for full category name
+                                    if (showCategoryPopup && formData.category.isNotEmpty()) {
+                                        Dialog(
+                                            onDismissRequest = { showCategoryPopup = false },
+                                            properties = DialogProperties(
+                                                dismissOnBackPress = true,
+                                                dismissOnClickOutside = true
+                                            )
+                                        ) {
+                                            Card(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(16.dp),
+                                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                                shape = RoundedCornerShape(16.dp),
+                                                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(20.dp)
+                                                ) {
+                                                    Text(
+                                                        text = formData.category,
+                                                        fontSize = 16.sp,
+                                                        color = Color.Black,
+                                                        modifier = Modifier.padding(bottom = 16.dp)
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.End
+                                                    ) {
+                                                        TextButton(onClick = { showCategoryPopup = false }) {
+                                                            Text(
+                                                                text = "Close",
+                                                                color = Color(0xFF007AFF),
+                                                                fontSize = 16.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    
                                     ExposedDropdownMenu(
                                         expanded = showCategoryDropdown && isCategoryEnabled,
                                         onDismissRequest = { showCategoryDropdown = false }
@@ -1065,7 +1352,15 @@ fun AddExpenseScreen(
                                         } else {
                                             availableCategories.forEach { category ->
                                                 DropdownMenuItem(
-                                                    text = { Text(category) },
+                                                    text = { 
+                                                        TruncatedTextWithPopup(
+                                                            text = category,
+                                                            maxLength = 10,
+                                                            fontSize = 16.sp,
+                                                            fontWeight = FontWeight.Normal,
+                                                            color = Color.Black
+                                                        )
+                                                    },
                                                     onClick = {
                                                         if (category == "Other") {
                                                             isOtherCategorySelected = true
@@ -1641,8 +1936,9 @@ fun ProjectDetailsCard(project: Project) {
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            Text(
+            TruncatedTextWithPopup(
                 text = project.name,
+                maxLength = 10,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black

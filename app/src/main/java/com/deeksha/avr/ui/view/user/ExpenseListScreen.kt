@@ -28,6 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,6 +66,95 @@ import androidx.compose.material3.DatePickerState
 import androidx.compose.ui.platform.LocalContext
 import java.util.Date
 import com.deeksha.avr.ui.view.user.RequestStatusBottomSheet
+import com.deeksha.avr.repository.AuthRepository
+import com.deeksha.avr.model.User
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import android.util.Log
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+// Reusable composable for truncated text with popup
+@Composable
+private fun TruncatedTextWithPopup(
+    text: String,
+    maxLength: Int = 10,
+    fontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    color: Color = Color.Black,
+    modifier: Modifier = Modifier
+) {
+    var showPopup by remember { mutableStateOf(false) }
+    val shouldTruncate = text.length > maxLength
+    val displayText = if (shouldTruncate) text.take(maxLength) else text
+    
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = displayText,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            color = color
+        )
+        if (shouldTruncate) {
+            Text(
+                text = "...",
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                color = color,
+                modifier = Modifier
+                    .clickable { showPopup = true }
+                    .padding(start = 2.dp)
+            )
+        }
+    }
+    
+    // Popup dialog to show full text
+    if (showPopup) {
+        Dialog(
+            onDismissRequest = { showPopup = false },
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = text,
+                        fontSize = 16.sp,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showPopup = false }) {
+                            Text(
+                                text = "Close",
+                                color = Color(0xFF007AFF),
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -191,7 +283,7 @@ fun ExpenseListScreen(
             ) {
             // Project Header Card
             item {
-                ProjectHeaderCard(project = project)
+                ProjectHeaderCard(project = project, expenses = expenses)
             }
             
             // Key Information Section
@@ -277,7 +369,25 @@ fun ExpenseListScreen(
 }
 
 @Composable
-fun ProjectHeaderCard(project: Project) {
+fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
+    val scope = rememberCoroutineScope()
+    var approverUser by remember { mutableStateOf<User?>(null) }
+    val authRepository = remember { AuthRepository(FirebaseFirestore.getInstance()) }
+    
+    // Fetch approver user details
+    LaunchedEffect(project.managerId, project.managerIds) {
+        val managerId = project.managerId ?: project.managerIds.firstOrNull()
+        if (managerId != null && managerId.isNotEmpty()) {
+            scope.launch {
+                try {
+                    approverUser = authRepository.getUserByPhoneNumber(managerId)
+                } catch (e: Exception) {
+                    Log.e("ProjectHeaderCard", "Error loading approver: ${e.message}")
+                }
+            }
+        }
+    }
+    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -301,8 +411,9 @@ fun ProjectHeaderCard(project: Project) {
                     color = Color.Black
                 )
                 
-                // Status badge (green for ACTIVE, orange for DRAFT)
-                val isDraft = project.status == "DRAFT"
+                // Status badge: Show Draft if no expenses have been added, otherwise use project status
+                val hasNoExpenses = expenses.isEmpty()
+                val isDraft = hasNoExpenses || project.status == "DRAFT"
                 val statusColor = if (isDraft) Color(0xFFFF9800) else Color(0xFF34C759)
                 val statusBgColor = if (isDraft) Color(0xFFFFF3E0) else Color(0xFFE8F5E9)
                 val statusText = if (isDraft) "Draft" else "Active"
@@ -331,21 +442,143 @@ fun ProjectHeaderCard(project: Project) {
                 }
             }
             
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             
-            Text(
-                text = "Tracura",
-                fontSize = 15.sp,
-                color = Color.Gray
-            )
+            // First row: PROJECT MANAGER label on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(modifier = Modifier.width(0.dp))
+                
+                // PROJECT MANAGER label on the right
+                Text(
+                    text = "PROJECT MANAGER",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.Gray,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                )
+            }
             
             Spacer(modifier = Modifier.height(4.dp))
             
-            Text(
-                text = project.description.ifEmpty { "Construction" },
-                fontSize = 15.sp,
-                color = Color.Gray
-            )
+            // Second row: Location icon + name on left, Project Manager name on right (aligned horizontally)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Location icon + name on the left
+                if (project.location.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = Color.Gray,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = project.location,
+                            fontSize = 15.sp,
+                            color = Color.Gray
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                
+                // Project Manager name on the right
+                if (approverUser != null) {
+                    Text(
+                        text = approverUser!!.name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End
+                    )
+                } else {
+                    val managerId = project.managerId ?: project.managerIds.firstOrNull()
+                    if (managerId != null && managerId.isNotEmpty()) {
+                        Text(
+                            text = managerId,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End
+                        )
+                    } else {
+                        Text(
+                            text = "Not assigned",
+                            fontSize = 15.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End
+                        )
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            // Third row: Client icon + name on left, Project Manager phone on right (aligned horizontally)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Client icon + name on the left
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Business,
+                        contentDescription = null,
+                        tint = Color.Gray,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = project.client.ifEmpty { "Not specified" },
+                        fontSize = 15.sp,
+                        color = Color.Gray
+                    )
+                }
+                
+                // Project Manager phone on the right
+                if (approverUser != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        Icon(
+                            imageVector = Icons.Default.Phone,
+                            contentDescription = null,
+                            tint = Color.Gray,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = approverUser!!.phone,
+                            fontSize = 14.sp,
+                            color = Color.Gray
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -1230,12 +1463,30 @@ private fun PhaseBudgetItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    TruncatedTextWithPopup(
                         text = phase.phaseName.ifEmpty { "Phase ${phase.phaseNumber}" },
+                        maxLength = 10,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
                     )
+                    
+                    // Active chip if phase is enabled and current
+                    if (phase.isEnabled && isCurrent) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Text(
+                                text = "Active",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.Black,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     
                     // Extended chip if phase has approved request
                     if (hasApprovedRequest) {
@@ -1503,7 +1754,7 @@ private fun PhaseBudgetItem(
                     
                     Card(
                         modifier = Modifier
-                            .width(140.dp),
+                            .width(230.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8)),
                         shape = RoundedCornerShape(8.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -1535,32 +1786,59 @@ private fun PhaseBudgetItem(
                             
                             Spacer(modifier = Modifier.height(8.dp))
                             
-                            // Values only, right-aligned (no labels)
-                            Column(
+                            // Total Budget row
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.End
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // ALLOCATED value
+                                Text(
+                                    text = "Total Budget",
+                                    fontSize = 11.sp,
+                                    color = Color.Gray
+                                )
                                 Text(
                                     text = FormatUtils.formatCurrency(budget),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Black
                                 )
-                                
-                                Spacer(modifier = Modifier.height(6.dp))
-                                
-                                // APPROVED value
+                            }
+                            
+                            Spacer(modifier = Modifier.height(6.dp))
+                            
+                            // Approved row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Approved",
+                                    fontSize = 11.sp,
+                                    color = Color.Gray
+                                )
                                 Text(
                                     text = FormatUtils.formatCurrency(deptSpent),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF007AFF)
                                 )
-                                
-                                Spacer(modifier = Modifier.height(6.dp))
-                                
-                                // REMAINING value
+                            }
+                            
+                            Spacer(modifier = Modifier.height(6.dp))
+                            
+                            // Remaining row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Remaining",
+                                    fontSize = 11.sp,
+                                    color = Color.Gray
+                                )
                                 Text(
                                     text = FormatUtils.formatCurrency(deptRemaining),
                                     fontSize = 11.sp,
@@ -1686,24 +1964,26 @@ private fun PhaseBudgetItemForModal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    TruncatedTextWithPopup(
                         text = phase.phaseName.ifEmpty { "Phase ${phase.phaseNumber}" },
+                        maxLength = 10,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
                     )
-                    // In Progress chip for current phases
+                    
+                    // Active chip if phase is enabled and current
                     if (isCurrent && phase.isEnabled) {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF007AFF)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
                             shape = RoundedCornerShape(16.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
                             Text(
-                                text = "In Progress",
+                                text = "Active",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.Black,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -1917,7 +2197,7 @@ private fun PhaseBudgetItemForModal(
                             
                             Card(
                                 modifier = Modifier
-                                    .width(140.dp),
+                                    .width(230.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8)),
                                 shape = RoundedCornerShape(8.dp),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -1949,32 +2229,59 @@ private fun PhaseBudgetItemForModal(
                                     
                                     Spacer(modifier = Modifier.height(8.dp))
                                     
-                                    // Values only, right-aligned (no labels)
-                                    Column(
+                                    // Total Budget row
+                                    Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.End
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // ALLOCATED value
+                                        Text(
+                                            text = "Total Budget",
+                                            fontSize = 11.sp,
+                                            color = Color.Gray
+                                        )
                                         Text(
                                             text = FormatUtils.formatCurrency(budget),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.Black
                                         )
-                                        
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        
-                                        // APPROVED value
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    
+                                    // Approved row
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Approved",
+                                            fontSize = 11.sp,
+                                            color = Color.Gray
+                                        )
                                         Text(
                                             text = FormatUtils.formatCurrency(deptSpent),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF007AFF)
                                         )
-                                        
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        
-                                        // REMAINING value
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    
+                                    // Remaining row
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Remaining",
+                                            fontSize = 11.sp,
+                                            color = Color.Gray
+                                        )
                                         Text(
                                             text = FormatUtils.formatCurrency(deptRemaining),
                                             fontSize = 11.sp,

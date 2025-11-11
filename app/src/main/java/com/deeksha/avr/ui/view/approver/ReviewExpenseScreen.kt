@@ -56,14 +56,6 @@ fun ReviewExpenseScreen(
     // Track when processing was in progress to detect completion
     var wasProcessing by remember { mutableStateOf(false) }
     
-    // Track edited amount for approval/rejection
-    var editedAmount by remember { mutableStateOf(0.0) }
-    
-    // Update edited amount when expense changes
-    LaunchedEffect(selectedExpense) {
-        selectedExpense?.let { editedAmount = it.amount }
-    }
-    
     // Load the expense when screen opens
     LaunchedEffect(expenseId) {
         approvalViewModel.fetchExpenseById(expenseId)
@@ -99,7 +91,8 @@ fun ReviewExpenseScreen(
     val departmentBudget = 30000.0 // Default budget for demonstration
     val departmentSpent = 0.0 // Current spent amount
     val remaining = departmentBudget - departmentSpent
-    val afterApproval = remaining - editedAmount
+    val expenseAmount = selectedExpense?.amount ?: 0.0
+    val afterApproval = remaining - expenseAmount
 
     Column(
         modifier = Modifier
@@ -209,92 +202,11 @@ fun ReviewExpenseScreen(
                         ExpenseDetailRow(label = "Department", value = selectedExpense?.department ?: "")
                         ExpenseDetailRow(label = "Subcategory", value = selectedExpense?.category ?: "")
                         
-                        // Editable Amount Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Amount",
-                                fontSize = 16.sp,
-                                color = Color.Gray,
-                                modifier = Modifier.weight(1f)
-                            )
-                            
-                            // Amount Input Field
-                            OutlinedTextField(
-                                value = editedAmount.toString(),
-                                onValueChange = { newValue ->
-                                    val amount = newValue.toDoubleOrNull() ?: 0.0
-                                    editedAmount = amount
-                                },
-                                modifier = Modifier.width(120.dp),
-                                textStyle = androidx.compose.ui.text.TextStyle(
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.Black
-                                ),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF1976D2),
-                                    unfocusedBorderColor = Color.Gray,
-                                    focusedLabelColor = Color(0xFF1976D2)
-                                ),
-                                label = { Text("₹") },
-                                singleLine = true,
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                                )
-                            )
-                        }
-                        
-                        // Show amount change indicator and reset button
-                        if (editedAmount != selectedExpense?.amount) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Original: ₹${selectedExpense?.amount} → New: ₹$editedAmount",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF1976D2),
-                                    fontWeight = FontWeight.Medium
-                                )
-                                
-                                TextButton(
-                                    onClick = { selectedExpense?.let { editedAmount = it.amount } },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = Color(0xFF1976D2)
-                                    )
-                                ) {
-                                    Text(
-                                        text = "Reset to Original",
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                        
-                        // Show validation errors
-                        if (editedAmount < 0) {
-                            Text(
-                                text = "Amount cannot be negative",
-                                fontSize = 12.sp,
-                                color = Color.Red,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        
-                        // Show warning for very high amounts (more than 10x original)
-                        if (selectedExpense?.let { editedAmount > it.amount * 10 } == true) {
-                            Text(
-                                text = "Warning: Amount is significantly higher than original",
-                                fontSize = 12.sp,
-                                color = Color(0xFFFF9800), // Orange warning color
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        // Read-only Amount Row
+                        ExpenseDetailRow(
+                            label = "Amount",
+                            value = FormatUtils.formatCurrency(selectedExpense?.amount ?: 0.0)
+                        )
                         
                         ExpenseDetailRow(
                             label = "Date", 
@@ -664,60 +576,6 @@ fun ReviewExpenseScreen(
                             afterApproval,
                             if (afterApproval >= 0) Color(0xFF4CAF50) else Color(0xFFE53935)
                         )
-                        
-                        // Show amount change impact if amount was modified
-                        if (editedAmount != selectedExpense?.amount) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Divider(color = Color.Gray.copy(alpha = 0.3f))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            val originalAfterApproval = remaining - (selectedExpense?.amount ?: 0.0)
-                            val amountDifference = (selectedExpense?.amount ?: 0.0) - editedAmount
-                            val budgetImpact = if (amountDifference > 0) "Savings" else "Additional Cost"
-                            
-                            Text(
-                                text = "Amount Change Impact:",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF1976D2)
-                            )
-                            
-                            Spacer(modifier = Modifier.height(4.dp))
-                            
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Original After Approval:",
-                                    fontSize = 12.sp,
-                                    color = Color.Gray
-                                )
-                                Text(
-                                    text = FormatUtils.formatCurrency(originalAfterApproval),
-                                    fontSize = 12.sp,
-                                    color = if (originalAfterApproval >= 0) Color(0xFF4CAF50) else Color(0xFFE53935),
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Budget Impact:",
-                                    fontSize = 12.sp,
-                                    color = Color.Gray
-                                )
-                                Text(
-                                    text = "${if (amountDifference > 0) "+" else ""}${FormatUtils.formatCurrency(kotlin.math.abs(amountDifference))} $budgetImpact",
-                                    fontSize = 12.sp,
-                                    color = if (amountDifference > 0) Color(0xFF4CAF50) else Color(0xFFE53935),
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -762,26 +620,12 @@ fun ReviewExpenseScreen(
                             val currentUser = authState.user
                             val reviewerName = currentUser?.name?.takeIf { it.isNotEmpty() } ?: "System Approver"
                             
-                            // Check if amount was changed
-                            if (editedAmount != selectedExpense?.amount) {
-                                // Amount was changed, use the new method
-                                selectedExpense?.let { expense ->
-                                    approvalViewModel.approveExpenseWithAmount(
-                                        expense = expense,
-                                        newAmount = editedAmount,
-                                        reviewerName = reviewerName,
-                                        comments = reviewerNote.ifEmpty { "Approved with amount change from ₹${expense.amount} to ₹$editedAmount by $reviewerName" }
-                                    )
-                                }
-                            } else {
-                                // No amount change, use the original method
-                                selectedExpense?.let { expense ->
-                                    approvalViewModel.approveExpense(
-                                        expense = expense,
-                                        reviewerName = reviewerName,
-                                        comments = reviewerNote.ifEmpty { "Approved by $reviewerName" }
-                                    )
-                                }
+                            selectedExpense?.let { expense ->
+                                approvalViewModel.approveExpense(
+                                    expense = expense,
+                                    reviewerName = reviewerName,
+                                    comments = reviewerNote.ifEmpty { "Approved by $reviewerName" }
+                                )
                             }
                         },
                         modifier = Modifier
@@ -791,7 +635,7 @@ fun ReviewExpenseScreen(
                             containerColor = Color(0xFF2196F3), // Blue color matching design
                             disabledContainerColor = Color.Gray
                         ),
-                        enabled = !isProcessing && editedAmount >= 0,
+                        enabled = !isProcessing,
                         shape = RoundedCornerShape(25.dp), // More rounded corners
                         elevation = ButtonDefaults.buttonElevation(0.dp) // No elevation for flat look
                     ) {
@@ -815,7 +659,7 @@ fun ReviewExpenseScreen(
                             }
                         } else {
                             Text(
-                                text = if (editedAmount != selectedExpense?.amount) "Approve (₹$editedAmount)" else "Approve",
+                                text = "Approve",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = Color.White,
@@ -829,26 +673,12 @@ fun ReviewExpenseScreen(
                             val currentUser = authState.user
                             val reviewerName = currentUser?.name?.takeIf { it.isNotEmpty() } ?: "System Reviewer"
                             
-                            // Check if amount was changed
-                            if (editedAmount != selectedExpense?.amount) {
-                                // Amount was changed, use the new method
-                                selectedExpense?.let { expense ->
-                                    approvalViewModel.rejectExpenseWithAmount(
-                                        expense = expense,
-                                        newAmount = editedAmount,
-                                        reviewerName = reviewerName,
-                                        comments = reviewerNote.ifEmpty { "Rejected with amount change from ₹${expense.amount} to ₹$editedAmount by $reviewerName" }
-                                    )
-                                }
-                            } else {
-                                // No amount change, use the original method
-                                selectedExpense?.let { expense ->
-                                    approvalViewModel.rejectExpense(
-                                        expense = expense,
-                                        reviewerName = reviewerName,
-                                        comments = reviewerNote.ifEmpty { "Rejected by $reviewerName" }
-                                    )
-                                }
+                            selectedExpense?.let { expense ->
+                                approvalViewModel.rejectExpense(
+                                    expense = expense,
+                                    reviewerName = reviewerName,
+                                    comments = reviewerNote.ifEmpty { "Rejected by $reviewerName" }
+                                )
                             }
                         },
                         modifier = Modifier
@@ -858,7 +688,7 @@ fun ReviewExpenseScreen(
                             containerColor = Color(0xFFFF5722), // Orange color matching design
                             disabledContainerColor = Color.Gray
                         ),
-                        enabled = !isProcessing && editedAmount >= 0,
+                        enabled = !isProcessing,
                         shape = RoundedCornerShape(25.dp), // More rounded corners
                         elevation = ButtonDefaults.buttonElevation(0.dp) // No elevation for flat look
                     ) {
@@ -882,7 +712,7 @@ fun ReviewExpenseScreen(
                             }
                         } else {
                             Text(
-                                text = if (editedAmount != selectedExpense?.amount) "Reject (₹$editedAmount)" else "Reject",
+                                text = "Reject",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = Color.White,
