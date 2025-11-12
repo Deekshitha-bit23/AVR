@@ -79,6 +79,10 @@ class ProductionHeadViewModel @Inject constructor(
     private val _reviewData = MutableStateFlow(ReviewProjectData())
     val reviewData: StateFlow<ReviewProjectData> = _reviewData.asStateFlow()
     
+    // All existing phases from all projects (for duplicate checking)
+    private val _allExistingPhases = MutableStateFlow<List<Phase>>(emptyList())
+    val allExistingPhases: StateFlow<List<Phase>> = _allExistingPhases.asStateFlow()
+    
     fun setReviewData(
         projectName: String,
         description: String,
@@ -127,6 +131,48 @@ class ProductionHeadViewModel @Inject constructor(
     
     init {
         loadUsers()
+        loadAllExistingPhases()
+    }
+    
+    // Load all existing phases from all projects for duplicate checking
+    fun loadAllExistingPhases() {
+        viewModelScope.launch {
+            try {
+                // Get current user's customer ID (their UID)
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                val currentCustomerId = firebaseUser?.uid
+                
+                if (currentCustomerId == null) {
+                    android.util.Log.e("ProductionHeadViewModel", "❌ No current user found for loading phases")
+                    _allExistingPhases.value = emptyList()
+                    return@launch
+                }
+                
+                android.util.Log.d("ProductionHeadViewModel", "🔄 Loading all existing phases for customer: $currentCustomerId")
+                
+                // Get all projects for this customer
+                val allProjects = projectRepository.getAllProjects()
+                android.util.Log.d("ProductionHeadViewModel", "📊 Found ${allProjects.size} projects")
+                
+                // Load phases from all projects
+                val allPhases = mutableListOf<Phase>()
+                allProjects.forEach { project ->
+                    try {
+                        val phases = projectRepository.getPhasesForProject(project.id ?: "")
+                        allPhases.addAll(phases)
+                        android.util.Log.d("ProductionHeadViewModel", "  Project ${project.name}: ${phases.size} phases")
+                    } catch (e: Exception) {
+                        android.util.Log.e("ProductionHeadViewModel", "❌ Error loading phases for project ${project.id}: ${e.message}")
+                    }
+                }
+                
+                _allExistingPhases.value = allPhases
+                android.util.Log.d("ProductionHeadViewModel", "✅ Loaded ${allPhases.size} total existing phases")
+            } catch (e: Exception) {
+                android.util.Log.e("ProductionHeadViewModel", "❌ Error loading all existing phases: ${e.message}", e)
+                _allExistingPhases.value = emptyList()
+            }
+        }
     }
     
     fun loadUsers() {
@@ -431,6 +477,9 @@ class ProductionHeadViewModel @Inject constructor(
                     if (createdProjectId != null) {
                         sendNewProjectNotifications(projectWithId, managerId, teamMemberIds)
                     }
+                    
+                    // Reload all existing phases to include the newly created project's phases
+                    loadAllExistingPhases()
                     
                     _successMessage.value = "Project created successfully!"
                     clearProjectForm()

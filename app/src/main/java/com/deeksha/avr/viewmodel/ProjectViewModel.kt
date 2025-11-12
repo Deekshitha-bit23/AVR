@@ -31,6 +31,7 @@ class ProjectViewModel @Inject constructor(
     val error: StateFlow<String?> = _error.asStateFlow()
     
     private var currentJob: kotlinx.coroutines.Job? = null
+    private var currentProjectJob: kotlinx.coroutines.Job? = null
     
     fun loadProjects(userId: String? = null) {
         // Cancel previous job if exists
@@ -101,6 +102,36 @@ class ProjectViewModel @Inject constructor(
     
     fun clearError() {
         _error.value = null
+    }
+    
+    // Load a single project by ID - faster than loading all projects
+    fun loadProjectById(projectId: String) {
+        // Cancel previous job if exists
+        currentProjectJob?.cancel()
+        
+        currentProjectJob = viewModelScope.launch {
+            Log.d("ProjectViewModel", "🚀 Loading project by ID: $projectId")
+            _isLoading.value = true
+            _error.value = null
+            _currentProject.value = null
+            
+            try {
+                val project = projectRepository.getProjectById(projectId)
+                if (project != null) {
+                    Log.d("ProjectViewModel", "✅ Found project: ${project.name}")
+                    _currentProject.value = project
+                    _isLoading.value = false
+                } else {
+                    Log.e("ProjectViewModel", "❌ Project not found: $projectId")
+                    _error.value = "Project not found"
+                    _isLoading.value = false
+                }
+            } catch (e: Exception) {
+                Log.e("ProjectViewModel", "❌ Error loading project: ${e.message}", e)
+                _error.value = "Failed to load project: ${e.message}"
+                _isLoading.value = false
+            }
+        }
     }
 
     // Assign approvers and production heads to a project

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import AddExpenseViewModel
 import android.util.Log
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -464,19 +465,35 @@ fun AppNavHost(
             val authViewModel: AuthViewModel = hiltViewModel()
             val authState by authViewModel.authState.collectAsState()
             
-            // Ensure projects are loaded
-            LaunchedEffect(Unit) {
-                projectViewModel.loadProjects()
+            // Load the specific project directly by ID (faster than loading all projects)
+            LaunchedEffect(projectId) {
+                if (projectId.isNotEmpty()) {
+                    projectViewModel.loadProjectById(projectId)
+                }
             }
             
-            // Get the project from the viewmodel
-            val projects by projectViewModel.projects.collectAsState()
-            val selectedProject = projects.find { it.id == projectId }
+            // Get the project and loading state from the viewmodel
+            val currentProject by projectViewModel.currentProject.collectAsState()
+            val isLoading by projectViewModel.isLoading.collectAsState()
+            val error by projectViewModel.error.collectAsState()
             
             when {
-                selectedProject != null -> {
+                isLoading -> {
+                    // Show loading state instead of error
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF007AFF)
+                        )
+                    }
+                }
+                currentProject != null -> {
                     ExpenseListScreen(
-                        project = selectedProject,
+                        project = currentProject!!,
                         onNavigateBack = { navController.popBackStack() },
                         onAddExpense = {
                             navController.navigate(Screen.AddExpense.createRoute(projectId))
@@ -494,7 +511,7 @@ fun AppNavHost(
                     )
                 }
                 else -> {
-                    // Project not found - show error and back button
+                    // Project not found - show error and back button (only after loading completes)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -510,7 +527,7 @@ fun AppNavHost(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "The selected project could not be loaded.",
+                            text = error ?: "The selected project could not be loaded.",
                             color = Color.Gray,
                             textAlign = TextAlign.Center
                         )
@@ -539,40 +556,36 @@ fun AppNavHost(
             val authViewModel: AuthViewModel = hiltViewModel()
             val authState by authViewModel.authState.collectAsState()
             
-            // Load project directly using ProjectRepository (works for all user roles)
-            var selectedProject by remember { mutableStateOf<Project?>(null) }
-            var projectError by remember { mutableStateOf<String?>(null) }
+            // Load project directly using ProjectViewModel (consistent with other routes)
+            val projectViewModel: ProjectViewModel = hiltViewModel()
             
+            // Load the specific project directly by ID (faster than loading all projects)
             LaunchedEffect(projectId) {
                 if (projectId.isNotEmpty()) {
-                    projectError = null
-                    try {
-                        val firestore = FirebaseFirestore.getInstance()
-                        val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
-                        val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
-                        val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
-                        
-                        Log.d("AddExpenseNav", "🔄 Loading project directly: $projectId")
-                        val project = projectRepo.getProjectById(projectId)
-                        
-                        if (project != null) {
-                            selectedProject = project
-                            Log.d("AddExpenseNav", "✅ Project loaded successfully: ${project.name}")
-                        } else {
-                            projectError = "Project not found"
-                            Log.e("AddExpenseNav", "❌ Project not found: $projectId")
-                        }
-                    } catch (e: Exception) {
-                        projectError = "Failed to load project: ${e.message}"
-                        Log.e("AddExpenseNav", "❌ Error loading project: ${e.message}", e)
-                    }
-                } else {
-                    projectError = "Project ID is empty"
+                    projectViewModel.loadProjectById(projectId)
                 }
             }
             
+            // Get the project and loading state from the viewmodel
+            val currentProject by projectViewModel.currentProject.collectAsState()
+            val isLoading by projectViewModel.isLoading.collectAsState()
+            val error by projectViewModel.error.collectAsState()
+            
             when {
-                selectedProject != null && authState.user != null -> {
+                isLoading -> {
+                    // Show loading state instead of error
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF007AFF)
+                        )
+                    }
+                }
+                currentProject != null && authState.user != null -> {
                     // Use user data from AuthViewModel (works for all user roles)
                     val currentUser = authState.user
                     val userName = currentUser?.name ?: ""
@@ -580,7 +593,7 @@ fun AppNavHost(
                     
                     if (userName.isNotEmpty() && userPhone.isNotEmpty()) {
                         AddExpenseScreen(
-                            project = selectedProject!!,
+                            project = currentProject!!,
                             userId = userPhone,   // Phone number as userId
                             userName = userName,
                             expenseId = expenseId?.takeIf { it.isNotEmpty() },
@@ -624,7 +637,7 @@ fun AppNavHost(
                     }
                 }
                 else -> {
-                    // Project not found or error - show error and back button
+                    // Project not found or error - show error and back button (only after loading completes)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -633,14 +646,14 @@ fun AppNavHost(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = if (projectError != null) "❌ Error Loading Project" else "❌ Project Not Found",
+                            text = if (error != null) "❌ Error Loading Project" else "❌ Project Not Found",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Red
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = projectError ?: "The selected project could not be loaded.",
+                            text = error ?: "The selected project could not be loaded.",
                             color = Color.Gray,
                             textAlign = TextAlign.Center
                         )
@@ -668,24 +681,40 @@ fun AppNavHost(
             val authViewModel: AuthViewModel = hiltViewModel()
             val authState by authViewModel.authState.collectAsState()
             
-            // Ensure projects are loaded
-            LaunchedEffect(Unit) {
-                projectViewModel.loadProjects()
+            // Load the specific project directly by ID (faster than loading all projects)
+            LaunchedEffect(projectId) {
+                if (projectId.isNotEmpty()) {
+                    projectViewModel.loadProjectById(projectId)
+                }
             }
             
-            // Get the project from the viewmodel
-            val projects by projectViewModel.projects.collectAsState()
-            val selectedProject = projects.find { it.id == projectId }
+            // Get the project and loading state from the viewmodel
+            val currentProject by projectViewModel.currentProject.collectAsState()
+            val isLoading by projectViewModel.isLoading.collectAsState()
+            val error by projectViewModel.error.collectAsState()
             
             when {
-                selectedProject != null -> {
+                isLoading -> {
+                    // Show loading state instead of error
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF007AFF)
+                        )
+                    }
+                }
+                currentProject != null -> {
                     ExpenseChatScreen(
-                        project = selectedProject,
+                        project = currentProject!!,
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
                 else -> {
-                    // Project not found - show error and back button
+                    // Project not found - show error and back button (only after loading completes)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -702,7 +731,7 @@ fun AppNavHost(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "The requested project could not be found.",
+                            text = error ?: "The requested project could not be found.",
                             fontSize = 14.sp,
                             color = Color.Gray,
                             textAlign = TextAlign.Center
@@ -728,19 +757,35 @@ fun AppNavHost(
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
             val projectViewModel: ProjectViewModel = hiltViewModel()
             
-            // Ensure projects are loaded
-            LaunchedEffect(Unit) {
-                projectViewModel.loadProjects()
+            // Load the specific project directly by ID (faster than loading all projects)
+            LaunchedEffect(projectId) {
+                if (projectId.isNotEmpty()) {
+                    projectViewModel.loadProjectById(projectId)
+                }
             }
             
-            // Get the project from the viewmodel
-            val projects by projectViewModel.projects.collectAsState()
-            val selectedProject = projects.find { it.id == projectId }
+            // Get the project and loading state from the viewmodel
+            val currentProject by projectViewModel.currentProject.collectAsState()
+            val isLoading by projectViewModel.isLoading.collectAsState()
+            val error by projectViewModel.error.collectAsState()
             
             when {
-                selectedProject != null -> {
+                isLoading -> {
+                    // Show loading state instead of error
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF007AFF)
+                        )
+                    }
+                }
+                currentProject != null -> {
                     TrackSubmissionsScreen(
-                        project = selectedProject,
+                        project = currentProject!!,
                         onNavigateBack = { navController.popBackStack() },
                         onNavigateToExpenseChat = { expenseId ->
                             navController.navigate(Screen.UserExpenseChat.createRoute(expenseId))

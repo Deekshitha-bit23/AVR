@@ -164,6 +164,7 @@ fun NewProjectScreen(
     val availableApprovers by viewModel.availableApprovers.collectAsState()
     val availableUsers by viewModel.availableUsers.collectAsState()
     val reviewData by viewModel.reviewData.collectAsState()
+    val allExistingPhases by viewModel.allExistingPhases.collectAsState()
     val phases = remember { mutableStateListOf(PhaseDraft()) }
     var activePhaseIndexForStart by remember { mutableStateOf<Int?>(null) }
     var activePhaseIndexForEnd by remember { mutableStateOf<Int?>(null) }
@@ -418,9 +419,11 @@ fun NewProjectScreen(
                         1 + phases.size + 1
                     }
                     fieldName.startsWith("phaseName_") || 
+                    fieldName.startsWith("phaseNameDuplicate_") ||
                     fieldName.startsWith("startDate_") || 
                     fieldName.startsWith("endDate_") || 
-                    fieldName.startsWith("departments_") -> {
+                    fieldName.startsWith("departments_") ||
+                    fieldName.startsWith("departmentsDuplicate_") -> {
                         // Phase field - find the phase index
                         val phaseIndex = fieldErrorPhaseIndex ?: 0
                         // Index = 1 (PROJECT DETAILS) + phaseIndex + 1 (the phase itself)
@@ -988,12 +991,29 @@ fun NewProjectScreen(
                         // Collapsible content
                         if (isExpanded) {
                             // Phase Name
+                            // Check for duplicate phase names (case-insensitive, ignoring empty names)
+                            // Check both within current project phases and all existing phases from other projects
+                            val currentPhaseName = phaseDraft.phaseName.trim()
+                            val isDuplicateInCurrentProject = currentPhaseName.isNotEmpty() && 
+                                phases.mapIndexedNotNull { idx, phase ->
+                                    if (idx != index) phase.phaseName.trim().lowercase() else null
+                                }.contains(currentPhaseName.lowercase())
+                            
+                            val isDuplicateInExistingPhases = remember(currentPhaseName, allExistingPhases) {
+                                currentPhaseName.isNotEmpty() && 
+                                allExistingPhases.any { existingPhase ->
+                                    existingPhase.phaseName.trim().lowercase() == currentPhaseName.lowercase()
+                                }
+                            }
+                            
+                            val isDuplicatePhaseName = isDuplicateInCurrentProject || isDuplicateInExistingPhases
+                            
                             OutlinedTextField(
                             value = phaseDraft.phaseName,
                             onValueChange = { newText ->
                                 phases[index] = phases[index].copy(phaseName = newText)
                                 // Clear error when user starts typing
-                                if (fieldError == "phaseName_$index") {
+                                if (fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index") {
                                     fieldError = null
                                 }
                             },
@@ -1004,13 +1024,25 @@ fun NewProjectScreen(
                                     fieldPositions["phaseName_$index"] = coordinates.positionInParent().y
                                 },
                             shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "phaseName_$index",
-                            supportingText = if (fieldError == "phaseName_$index") {
-                                { Text("Phase name is required", color = Color(0xFFD32F2F)) }
-                            } else null,
+                            isError = fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName,
+                            supportingText = when {
+                                fieldError == "phaseName_$index" -> {
+                                    { Text("Phase name is required", color = Color(0xFFD32F2F)) }
+                                }
+                                fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> {
+                                    { Text("Phase name must be unique", color = Color(0xFFD32F2F)) }
+                                }
+                                else -> null
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = if (fieldError == "phaseName_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                unfocusedBorderColor = if (fieldError == "phaseName_$index") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                focusedBorderColor = when {
+                                    fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> Color(0xFFD32F2F)
+                                    else -> Color(0xFF007AFF)
+                                },
+                                unfocusedBorderColor = when {
+                                    fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> Color(0xFFD32F2F)
+                                    else -> Color(0xFFE0E0E0)
+                                },
                                 errorBorderColor = Color(0xFFD32F2F)
                             )
                         )
@@ -1114,6 +1146,19 @@ fun NewProjectScreen(
                         // Departments for this phase
                         var deptName by remember(index) { mutableStateOf("") }
                         var deptAmt by remember(index) { mutableStateOf("") }
+                        
+                        // Check for duplicate department names within the same phase (case-insensitive)
+                        val isDuplicateDepartmentName = remember(deptName, phaseDraft.departments) {
+                            val currentDeptName = deptName.trim()
+                            if (currentDeptName.isEmpty()) {
+                                false
+                            } else {
+                                phaseDraft.departments.any { existingDept ->
+                                    existingDept.departmentName.trim().lowercase() == currentDeptName.lowercase()
+                                }
+                            }
+                        }
+                        
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1125,9 +1170,14 @@ fun NewProjectScreen(
                                 label = { Text("DEPARTMENT") },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp),
+                                isError = isDuplicateDepartmentName,
+                                supportingText = if (isDuplicateDepartmentName) {
+                                    { Text("Department name must be unique in this phase", color = Color(0xFFD32F2F), fontSize = 11.sp) }
+                                } else null,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF007AFF),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                                    focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                    unfocusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                    errorBorderColor = Color(0xFFD32F2F)
                                 ),
                                 singleLine = true
                             )
@@ -1148,6 +1198,21 @@ fun NewProjectScreen(
                         }
                         Button(
                             onClick = {
+                                // Check for duplicate department name before adding
+                                val currentDeptName = deptName.trim()
+                                val isDuplicate = phaseDraft.departments.any { existingDept ->
+                                    existingDept.departmentName.trim().lowercase() == currentDeptName.lowercase()
+                                }
+                                
+                                if (isDuplicate) {
+                                    Toast.makeText(
+                                        context,
+                                        "Department name must be unique in this phase",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@Button
+                                }
+                                
                                 // Default to 0 if nothing is provided or if empty
                                 val amt = if (deptAmt.isBlank()) {
                                     0.0
@@ -1162,8 +1227,14 @@ fun NewProjectScreen(
                                     deptAmt = ""
                                 }
                             },
+                            enabled = !isDuplicateDepartmentName && deptName.isNotBlank(),
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007AFF), contentColor = Color.White),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isDuplicateDepartmentName || deptName.isBlank()) Color(0xFFC7C7CC) else Color(0xFF007AFF),
+                                contentColor = Color.White,
+                                disabledContainerColor = Color(0xFFC7C7CC),
+                                disabledContentColor = Color.White
+                            ),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1733,7 +1804,8 @@ fun NewProjectScreen(
                             currency = currency,
                             selectedApprover = selectedApprover,
                             selectedTeamMembers = selectedTeamMembers,
-                            phases = phases
+                            phases = phases,
+                            allExistingPhases = allExistingPhases
                         )
                         
                         if (validationResult.isValid) {
@@ -2447,7 +2519,8 @@ fun validateFormAndSetErrors(
     currency: String,
     selectedApprover: User?,
     selectedTeamMembers: List<User>,
-    phases: List<PhaseDraft>
+    phases: List<PhaseDraft>,
+    allExistingPhases: List<com.deeksha.avr.model.Phase> = emptyList()
 ): ValidationResult {
     // Check project name
     if (projectName.isEmpty()) {
@@ -2496,6 +2569,28 @@ fun validateFormAndSetErrors(
             return ValidationResult(false, "phaseName_$idx", idx)
         }
         
+        // Check for duplicate phase names (case-insensitive)
+        // Check both within current project phases and all existing phases from other projects
+        val currentPhaseName = phase.phaseName.trim().lowercase()
+        
+        // Check duplicates within current project
+        val duplicateIndex = phases.mapIndexedNotNull { index, p ->
+            if (index != idx && p.phaseName.trim().lowercase() == currentPhaseName) index else null
+        }.firstOrNull()
+        
+        if (duplicateIndex != null) {
+            return ValidationResult(false, "phaseNameDuplicate_$idx", idx)
+        }
+        
+        // Check duplicates against all existing phases from other projects
+        val isDuplicateInExistingPhases = allExistingPhases.any { existingPhase ->
+            existingPhase.phaseName.trim().lowercase() == currentPhaseName
+        }
+        
+        if (isDuplicateInExistingPhases) {
+            return ValidationResult(false, "phaseNameDuplicate_$idx", idx)
+        }
+        
         // Check start date
         if (phase.start == null) {
             return ValidationResult(false, "startDate_$idx", idx)
@@ -2514,6 +2609,13 @@ fun validateFormAndSetErrors(
         // Check departments
         if (phase.departments.isEmpty()) {
             return ValidationResult(false, "departments_$idx", idx)
+        }
+        
+        // Check for duplicate department names within the same phase (case-insensitive)
+        val departmentNames = phase.departments.map { it.departmentName.trim().lowercase() }
+        val uniqueDepartmentNames = departmentNames.toSet()
+        if (departmentNames.size != uniqueDepartmentNames.size) {
+            return ValidationResult(false, "departmentsDuplicate_$idx", idx)
         }
     }
     

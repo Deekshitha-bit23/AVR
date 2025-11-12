@@ -2743,7 +2743,19 @@ private fun PhaseBudgetsSection(
             onDismissRequest = { showAddDeptSheet = false },
             containerColor = Color.White,
         ) {
-            val isSaveEnabled = newDeptName.isNotBlank()
+            // Check for duplicate department names within the same phase (case-insensitive)
+            val isDuplicateDepartmentName = remember(newDeptName, departments) {
+                val currentDeptName = newDeptName.trim()
+                if (currentDeptName.isEmpty()) {
+                    false
+                } else {
+                    departments.any { existingDept ->
+                        existingDept.department.trim().lowercase() == currentDeptName.lowercase()
+                    }
+                }
+            }
+            
+            val isSaveEnabled = newDeptName.isNotBlank() && !isDuplicateDepartmentName
             
             Column(
                 modifier = Modifier
@@ -2826,9 +2838,14 @@ private fun PhaseBudgetsSection(
                         label = { Text("Department name") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        isError = isDuplicateDepartmentName,
+                        supportingText = if (isDuplicateDepartmentName) {
+                            { Text("Department name must be unique in this phase", color = Color(0xFFD32F2F), fontSize = 11.sp) }
+                        } else null,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF007AFF),
-                            unfocusedBorderColor = Color(0xFFC7C7CC)
+                            focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
+                            unfocusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFFC7C7CC),
+                            errorBorderColor = Color(0xFFD32F2F)
                         ),
                         shape = RoundedCornerShape(8.dp)
                     )
@@ -3471,6 +3488,21 @@ private fun AddPhaseBottomSheet(
     
     val dateFormatter = remember { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()) }
     
+    // Get existing phases to check for duplicates
+    val existingPhases by approverProjectViewModel.allPhases.collectAsState()
+    
+    // Check for duplicate phase names (case-insensitive)
+    val isDuplicatePhaseName = remember(phaseName, existingPhases) {
+        val currentPhaseName = phaseName.trim()
+        if (currentPhaseName.isEmpty()) {
+            false
+        } else {
+            existingPhases.any { phase ->
+                phase.phaseName.trim().lowercase() == currentPhaseName.lowercase()
+            }
+        }
+    }
+    
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
     ModalBottomSheet(
@@ -3502,6 +3534,7 @@ private fun AddPhaseBottomSheet(
                     color = Color.Black
                 )
                 val isSaveEnabled = phaseName.isNotBlank() && 
+                    !isDuplicatePhaseName &&
                     startDate != null && 
                     endDate != null && 
                     endDate!!.time >= startDate!!.time &&
@@ -3554,9 +3587,14 @@ private fun AddPhaseBottomSheet(
                     label = { Text("Phase Name") },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
+                    isError = isDuplicatePhaseName,
+                    supportingText = if (isDuplicatePhaseName) {
+                        { Text("Phase name must be unique", color = Color(0xFFD32F2F)) }
+                    } else null,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF007AFF),
-                        unfocusedBorderColor = Color(0xFFC7C7CC)
+                        focusedBorderColor = if (isDuplicatePhaseName) Color(0xFFD32F2F) else Color(0xFF007AFF),
+                        unfocusedBorderColor = if (isDuplicatePhaseName) Color(0xFFD32F2F) else Color(0xFFC7C7CC),
+                        errorBorderColor = Color(0xFFD32F2F)
                     )
                 )
                 
