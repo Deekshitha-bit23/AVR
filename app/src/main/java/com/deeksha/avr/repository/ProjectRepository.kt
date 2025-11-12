@@ -1105,6 +1105,79 @@ class ProjectRepository @Inject constructor(
         }
     }
     
+    /**
+     * Complete a phase by setting end date to today and disabling it in a single operation
+     */
+    suspend fun completePhase(
+        projectId: String,
+        phaseId: String,
+        endDate: String
+    ): Result<Unit> {
+        return try {
+            Log.d("ProjectRepository", "🔄 Starting completePhase: projectId=$projectId, phaseId=$phaseId, endDate=$endDate")
+            
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            Log.d("ProjectRepository", "✅ Found customerId: $customerId")
+            
+            val phaseRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+            
+            // Verify document exists before updating
+            val docSnapshot = phaseRef.get().await()
+            if (!docSnapshot.exists()) {
+                Log.e("ProjectRepository", "❌ Phase document does not exist: $phaseId")
+                return Result.failure(Exception("Phase document not found"))
+            }
+            
+            Log.d("ProjectRepository", "📋 Current phase data before update:")
+            Log.d("ProjectRepository", "  - endDate: ${docSnapshot.getString("endDate")}")
+            Log.d("ProjectRepository", "  - isEnabled: ${docSnapshot.getBoolean("isEnabled")}")
+            
+            // Prepare update data
+            val updateData = mapOf(
+                "endDate" to endDate,
+                "isEnabled" to false,
+                "updatedAt" to com.google.firebase.Timestamp.now()
+            )
+            
+            Log.d("ProjectRepository", "📝 Updating phase with data: $updateData")
+            
+            // Update both endDate and isEnabled in a single operation
+            phaseRef.update(updateData).await()
+            
+            // Verify the update was successful
+            val updatedSnapshot = phaseRef.get().await()
+            val updatedEndDate = updatedSnapshot.getString("endDate")
+            val updatedIsEnabled = updatedSnapshot.getBoolean("isEnabled")
+            
+            Log.d("ProjectRepository", "✅ Phase update completed:")
+            Log.d("ProjectRepository", "  - endDate: $updatedEndDate (expected: $endDate)")
+            Log.d("ProjectRepository", "  - isEnabled: $updatedIsEnabled (expected: false)")
+            
+            if (updatedEndDate != endDate) {
+                Log.e("ProjectRepository", "❌ endDate mismatch! Expected: $endDate, Got: $updatedEndDate")
+                return Result.failure(Exception("endDate was not updated correctly"))
+            }
+            
+            Log.d("ProjectRepository", "✅ Phase $phaseId completed successfully: endDate=$endDate, isEnabled=false")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error completing phase: ${e.message}", e)
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+    
     
     // Update phase name, start date, and end date
     suspend fun updatePhaseDetails(
@@ -1115,6 +1188,13 @@ class ProjectRepository @Inject constructor(
         endDate: String?
     ): Result<Unit> {
         return try {
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customer for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
             val updateData = mutableMapOf<String, Any>(
                 "phaseName" to phaseName,
                 "updatedAt" to com.google.firebase.Timestamp.now()
@@ -1126,16 +1206,20 @@ class ProjectRepository @Inject constructor(
             
             if (endDate != null) {
                 updateData["endDate"] = endDate
+                Log.d("ProjectRepository", "📅 Updating phase end date to: $endDate")
             }
             
-            firestore.collection("Project1")
+            // Use the correct path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
+            firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
                 .update(updateData)
                 .await()
             
-            Log.d("ProjectRepository", "✅ Phase details updated successfully")
+            Log.d("ProjectRepository", "✅ Phase details updated successfully (endDate: $endDate)")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error updating phase details: ${e.message}", e)

@@ -34,6 +34,9 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -215,6 +218,7 @@ fun ApproverProjectDashboardScreen(
     val isLoading by approverProjectViewModel.isLoading.collectAsState()
     val error by approverProjectViewModel.error.collectAsState()
     val authState by authViewModel.authState.collectAsState()
+    val selectedProject by approverProjectViewModel.selectedProject.collectAsState()
     
     // State for temporary approver user data
     var temporaryApproverUser by remember { mutableStateOf<User?>(null) }
@@ -571,7 +575,8 @@ fun ApproverProjectDashboardScreen(
                                             userRole = authState.user?.role,
                                             projectId = projectId,
                                             expenseRepository = expenseRepository,
-                                            approverProjectViewModel = approverProjectViewModel
+                                            approverProjectViewModel = approverProjectViewModel,
+                                            plannedStartDate = selectedProject?.startDate // Pass project's planned start date
                                         )
                                         Spacer(modifier = Modifier.height(16.dp))
                                     }
@@ -787,7 +792,8 @@ fun ApproverProjectDashboardScreen(
                                                 showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
                                                 onEditClick = { showEditPhaseSheet = true },
                                                 showDaysRemaining = false,
-                                                approverProjectViewModel = approverProjectViewModel
+                                                approverProjectViewModel = approverProjectViewModel,
+                                                plannedStartDate = selectedProject?.startDate // Pass project's planned start date
                                             )
                                             
                                             // Edit Phase Bottom Sheet
@@ -1998,8 +2004,10 @@ private fun PhaseBudgetsSection(
     showEditButton: Boolean = false,
     onEditClick: () -> Unit = {},
     showDaysRemaining: Boolean = true,
-    approverProjectViewModel: ApproverProjectViewModel? = null
+    approverProjectViewModel: ApproverProjectViewModel? = null,
+    plannedStartDate: String? = null // Project's planned start date
 ) {
+    val context = LocalContext.current
     var showAddDeptSheet by remember { mutableStateOf(false) }
     var newDeptName by remember { mutableStateOf("") }
     var newDeptBudget by remember { mutableStateOf("") }
@@ -2065,6 +2073,60 @@ private fun PhaseBudgetsSection(
     }
     
     val remainingAmount = totalPhaseBudget - phaseExpensesTotal
+    
+    // Check if phase should be in completed state (today > end date)
+    // If today equals end date, toggle should still be enabled (until tomorrow)
+    // If today > end date, toggle should be disabled (completed state)
+    val isPhaseCompleted = remember(endDate) {
+        if (endDate == null) {
+            false // No end date means not completed
+        } else {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val endDateObj = dateFormatter.parse(endDate)
+                val today = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.time
+                
+                // Phase is completed if today > end date (i.e., from tomorrow onwards)
+                endDateObj != null && today.after(endDateObj)
+            } catch (e: Exception) {
+                android.util.Log.e("PhaseBudgetsSection", "Error parsing end date: ${e.message}")
+                false
+            }
+        }
+    }
+    
+    // Toggle should be disabled if phase is completed (today > end date)
+    val isToggleEnabled = !isPhaseCompleted
+    
+    // Check if phase start date is in the future (greater than current date)
+    // Show three dots menu with "Start Now" option if phase start date is in the future
+    val showStartNowOption = remember(startDate) {
+        if (startDate == null) {
+            false
+        } else {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val phaseStartDateObj = dateFormatter.parse(startDate)
+                val today = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.time
+                
+                // Phase start date must be in the future (after today)
+                phaseStartDateObj != null && today.before(phaseStartDateObj)
+            } catch (e: Exception) {
+                android.util.Log.e("PhaseBudgetsSection", "Error parsing dates for Start Now option: ${e.message}")
+                false
+            }
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -2151,6 +2213,7 @@ private fun PhaseBudgetsSection(
                             }
                         }
                     }
+                    
                 }
                 
                 // Right side: Active and Extended chips (vertical), toggle, and plus button
@@ -2159,28 +2222,47 @@ private fun PhaseBudgetsSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Active and Extended chips stacked vertically
+                        // Active, Extended, and Completed chips stacked vertically
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalAlignment = Alignment.End
                         ) {
-                            // Active chip
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                            ) {
-                                Text(
-                                    text = "Active",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF4CAF50),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
+                            // Completed chip - show if phase is completed (today > end date)
+                            if (isPhaseCompleted) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), // Soft red background
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "Completed",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFD32F2F), // Soft red text
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                             
-                            // Extended chip - show if phase has approved request
-                            if (hasApprovedRequest) {
+                            // Active chip - show only if phase is not completed
+                            if (!isPhaseCompleted) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "Active",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF4CAF50),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            
+                            // Extended chip - show if phase has approved request and is not completed
+                            if (hasApprovedRequest && !isPhaseCompleted) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
                                     shape = RoundedCornerShape(16.dp),
@@ -2203,17 +2285,136 @@ private fun PhaseBudgetsSection(
                             Switch(
                                 checked = activeState,
                                 onCheckedChange = { newVal ->
-                                    activeState = newVal
-                                    onToggleActive(newVal)
+                                    if (isToggleEnabled) {
+                                        activeState = newVal
+                                        onToggleActive(newVal)
+                                    }
                                 },
+                                enabled = isToggleEnabled,
                                 modifier = Modifier.scale(0.9f),
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = Color(0xFF007AFF),
                                     uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = Color(0xFFBDBDBD)
+                                    uncheckedTrackColor = Color(0xFFBDBDBD),
+                                    disabledCheckedThumbColor = Color(0xFFCCCCCC),
+                                    disabledCheckedTrackColor = Color(0xFFE0E0E0),
+                                    disabledUncheckedThumbColor = Color(0xFFCCCCCC),
+                                    disabledUncheckedTrackColor = Color(0xFFE0E0E0)
                                 )
                             )
+                        }
+                        
+                        // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
+                        if (showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) {
+                            var showMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(
+                                    onClick = { showMenu = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    // Start Now option - show if phase start date is in the future
+                                    if (showStartNowOption) {
+                                        DropdownMenuItem(
+                                            text = { Text("Start Now") },
+                                            onClick = {
+                                                showMenu = false
+                                                // Update phase start date to today
+                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                    val today = java.util.Calendar.getInstance().apply {
+                                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                        set(java.util.Calendar.MINUTE, 0)
+                                                        set(java.util.Calendar.SECOND, 0)
+                                                        set(java.util.Calendar.MILLISECOND, 0)
+                                                    }.time
+                                                    val todayFormatted = dateFormatter.format(today)
+                                                    
+                                                    // Get phase from ViewModel
+                                                    val allPhasesList = approverProjectViewModel.allPhases.value
+                                                    val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                    if (currentPhase != null) {
+                                                        approverProjectViewModel.updatePhaseDetails(
+                                                            projectId = projectId,
+                                                            phaseId = phaseId,
+                                                            phaseName = currentPhase.phaseName,
+                                                            startDate = todayFormatted,
+                                                            endDate = currentPhase.endDate
+                                                        )
+                                                    } else {
+                                                        // If phase not found in allPhases, just update the start date
+                                                        approverProjectViewModel.updatePhaseDetails(
+                                                            projectId = projectId,
+                                                            phaseId = phaseId,
+                                                            phaseName = title, // Use the title parameter
+                                                            startDate = todayFormatted,
+                                                            endDate = endDate
+                                                        )
+                                                    }
+                                                    
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Phase started. Start date set to today.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                    
+                                    // Complete Phase option - only for Production Head in All Phases view
+                                    // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
+                                    if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                        DropdownMenuItem(
+                                            text = { Text("Complete Phase") },
+                                            onClick = {
+                                                showMenu = false
+                                                // Handle complete phase action
+                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                    // Format today's date as dd/MM/yyyy
+                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                    val calendar = java.util.Calendar.getInstance()
+                                                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    calendar.set(java.util.Calendar.MINUTE, 0)
+                                                    calendar.set(java.util.Calendar.SECOND, 0)
+                                                    calendar.set(java.util.Calendar.MILLISECOND, 0)
+                                                    val today = calendar.time
+                                                    val todayFormatted = dateFormatter.format(today)
+                                                    
+                                                    android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
+                                                    
+                                                    // Complete phase: update both endDate and isEnabled in a single operation
+                                                    approverProjectViewModel.completePhase(
+                                                        projectId = projectId,
+                                                        phaseId = phaseId,
+                                                        endDate = todayFormatted
+                                                    )
+                                                    
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Phase completed. End date set to today.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                         
                         // Plus icon - only for Production Head
@@ -2344,36 +2545,56 @@ private fun PhaseBudgetsSection(
                             }
                         }
                     }
+                    
                 }
                 
                 // Right side: Active and Extended chips (vertical), toggle, and plus button
-                if (isOngoing) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Active and Extended chips stacked vertically
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isOngoing) {
+                        // Active, Extended, and Completed chips stacked vertically
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalAlignment = Alignment.Start
                         ) {
-                            // Active chip
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                            ) {
-                                Text(
-                                    text = "Active",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = Color.Black,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                            // Completed chip - show if phase is completed (today > end date)
+                            if (isPhaseCompleted) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), // Soft red background
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "Completed",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Color(0xFFD32F2F), // Soft red text
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                             
-                            // Extended chip - show if phase has approved request
-                            if (hasApprovedRequest) {
+                            // Active chip - show only if phase is not completed
+                            if (!isPhaseCompleted) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "Active",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Color.Black,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            
+                            // Extended chip - show if phase has approved request and is not completed
+                            if (hasApprovedRequest && !isPhaseCompleted) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
                                     shape = RoundedCornerShape(16.dp),
@@ -2400,36 +2621,156 @@ private fun PhaseBudgetsSection(
                                 Switch(
                                     checked = activeState,
                                     onCheckedChange = { newVal ->
-                                        activeState = newVal
-                                        onToggleActive(newVal)
+                                        if (isToggleEnabled) {
+                                            activeState = newVal
+                                            onToggleActive(newVal)
+                                        }
                                     },
+                                    enabled = isToggleEnabled,
                                     modifier = Modifier.scale(0.75f),
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
                                         checkedTrackColor = Color(0xFF007AFF),
                                         uncheckedThumbColor = Color.White,
-                                        uncheckedTrackColor = Color(0xFFBDBDBD)
+                                        uncheckedTrackColor = Color(0xFFBDBDBD),
+                                        disabledCheckedThumbColor = Color(0xFFCCCCCC),
+                                        disabledCheckedTrackColor = Color(0xFFE0E0E0),
+                                        disabledUncheckedThumbColor = Color(0xFFCCCCCC),
+                                        disabledUncheckedTrackColor = Color(0xFFE0E0E0)
                                     )
                                 )
                             }
                         }
-                        
-                        // Plus icon - only for Production Head
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .background(Color(0xFF007AFF), CircleShape)
-                                    .clickable { showAddDeptSheet = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Add Department",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                    }
+                    
+                    // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
+                    // This should show even if phase is not ongoing (start date in future)
+                    if (showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) {
+                            var showMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(
+                                    onClick = { showMenu = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    // Start Now option - show if phase start date is in the future
+                                    if (showStartNowOption) {
+                                        DropdownMenuItem(
+                                            text = { Text("Start Now") },
+                                            onClick = {
+                                                showMenu = false
+                                                // Update phase start date to today
+                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                    val today = java.util.Calendar.getInstance().apply {
+                                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                        set(java.util.Calendar.MINUTE, 0)
+                                                        set(java.util.Calendar.SECOND, 0)
+                                                        set(java.util.Calendar.MILLISECOND, 0)
+                                                    }.time
+                                                    val todayFormatted = dateFormatter.format(today)
+                                                    
+                                                    // Get phase from ViewModel
+                                                    val allPhasesList = approverProjectViewModel.allPhases.value
+                                                    val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                    if (currentPhase != null) {
+                                                        approverProjectViewModel.updatePhaseDetails(
+                                                            projectId = projectId,
+                                                            phaseId = phaseId,
+                                                            phaseName = currentPhase.phaseName,
+                                                            startDate = todayFormatted,
+                                                            endDate = currentPhase.endDate
+                                                        )
+                                                    } else {
+                                                        // If phase not found in allPhases, just update the start date
+                                                        approverProjectViewModel.updatePhaseDetails(
+                                                            projectId = projectId,
+                                                            phaseId = phaseId,
+                                                            phaseName = title, // Use the title parameter
+                                                            startDate = todayFormatted,
+                                                            endDate = endDate
+                                                        )
+                                                    }
+                                                    
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Phase started. Start date set to today.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                    
+                                    // Complete Phase option - only for Production Head in All Phases view
+                                    // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
+                                    if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                        DropdownMenuItem(
+                                            text = { Text("Complete Phase") },
+                                            onClick = {
+                                                showMenu = false
+                                                // Handle complete phase action
+                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                    // Format today's date as dd/MM/yyyy
+                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                    val calendar = java.util.Calendar.getInstance()
+                                                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    calendar.set(java.util.Calendar.MINUTE, 0)
+                                                    calendar.set(java.util.Calendar.SECOND, 0)
+                                                    calendar.set(java.util.Calendar.MILLISECOND, 0)
+                                                    val today = calendar.time
+                                                    val todayFormatted = dateFormatter.format(today)
+                                                    
+                                                    android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
+                                                    
+                                                    // Complete phase: update both endDate and isEnabled in a single operation
+                                                    approverProjectViewModel.completePhase(
+                                                        projectId = projectId,
+                                                        phaseId = phaseId,
+                                                        endDate = todayFormatted
+                                                    )
+                                                    
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Phase completed. End date set to today.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                             }
+                        }
+                    
+                    // Plus icon - only for Production Head
+                    if (userRole == UserRole.PRODUCTION_HEAD) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(Color(0xFF007AFF), CircleShape)
+                                .clickable { showAddDeptSheet = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Department",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -2445,27 +2786,47 @@ private fun PhaseBudgetsSection(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Chips column (Active and Extended)
+                    // Chips column (Active, Extended, and Completed)
                     Column(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        // Active chip
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                        ) {
-                            Text(
-                                text = "Active",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.Black,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                        // Completed chip - show if phase is completed (today > end date)
+                        if (isPhaseCompleted) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), // Soft red background
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Completed",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color(0xFFD32F2F), // Soft red text
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                         }
-                        // Extended chip - show below Active if phase has approved request
-                        if (hasApprovedRequest) {
+                        
+                        // Active chip - show only if phase is not completed
+                        if (!isPhaseCompleted) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Active",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        
+                        // Extended chip - show if phase has approved request and is not completed
+                        if (hasApprovedRequest && !isPhaseCompleted) {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
                                 shape = RoundedCornerShape(16.dp),
@@ -2492,17 +2853,137 @@ private fun PhaseBudgetsSection(
                             Switch(
                                 checked = activeState,
                                 onCheckedChange = { newVal ->
-                                    activeState = newVal
-                                    onToggleActive(newVal)
+                                    if (isToggleEnabled) {
+                                        activeState = newVal
+                                        onToggleActive(newVal)
+                                    }
                                 },
+                                enabled = isToggleEnabled,
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = Color(0xFF007AFF),
                                     uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = Color(0xFFBDBDBD)
+                                    uncheckedTrackColor = Color(0xFFBDBDBD),
+                                    disabledCheckedThumbColor = Color(0xFFCCCCCC),
+                                    disabledCheckedTrackColor = Color(0xFFE0E0E0),
+                                    disabledUncheckedThumbColor = Color(0xFFCCCCCC),
+                                    disabledUncheckedTrackColor = Color(0xFFE0E0E0)
                                 )
                             )
                         }
+                        
+                        // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
+                        if (showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) {
+                            var showMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(
+                                    onClick = { showMenu = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    // Start Now option - show if phase start date is in the future
+                                    if (showStartNowOption) {
+                                        DropdownMenuItem(
+                                            text = { Text("Start Now") },
+                                            onClick = {
+                                                showMenu = false
+                                                // Update phase start date to today
+                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                    val today = java.util.Calendar.getInstance().apply {
+                                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                        set(java.util.Calendar.MINUTE, 0)
+                                                        set(java.util.Calendar.SECOND, 0)
+                                                        set(java.util.Calendar.MILLISECOND, 0)
+                                                    }.time
+                                                    val todayFormatted = dateFormatter.format(today)
+                                                    
+                                                    // Get phase from ViewModel
+                                                    val allPhasesList = approverProjectViewModel.allPhases.value
+                                                    val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                    if (currentPhase != null) {
+                                                        approverProjectViewModel.updatePhaseDetails(
+                                                            projectId = projectId,
+                                                            phaseId = phaseId,
+                                                            phaseName = currentPhase.phaseName,
+                                                            startDate = todayFormatted,
+                                                            endDate = currentPhase.endDate
+                                                        )
+                                                    } else {
+                                                        // If phase not found in allPhases, just update the start date
+                                                        approverProjectViewModel.updatePhaseDetails(
+                                                            projectId = projectId,
+                                                            phaseId = phaseId,
+                                                            phaseName = title, // Use the title parameter
+                                                            startDate = todayFormatted,
+                                                            endDate = endDate
+                                                        )
+                                                    }
+                                                    
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Phase started. Start date set to today.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                    
+                                    // Complete Phase option - only for Production Head in All Phases view
+                                    // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
+                                    if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                        DropdownMenuItem(
+                                            text = { Text("Complete Phase") },
+                                            onClick = {
+                                                showMenu = false
+                                                // Handle complete phase action
+                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                    // Format today's date as dd/MM/yyyy
+                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                    val calendar = java.util.Calendar.getInstance()
+                                                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    calendar.set(java.util.Calendar.MINUTE, 0)
+                                                    calendar.set(java.util.Calendar.SECOND, 0)
+                                                    calendar.set(java.util.Calendar.MILLISECOND, 0)
+                                                    val today = calendar.time
+                                                    val todayFormatted = dateFormatter.format(today)
+                                                    
+                                                    android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
+                                                    android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
+                                                    
+                                                    // Complete phase: update both endDate and isEnabled in a single operation
+                                                    approverProjectViewModel.completePhase(
+                                                        projectId = projectId,
+                                                        phaseId = phaseId,
+                                                        endDate = todayFormatted
+                                                    )
+                                                    
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        "Phase completed. End date set to today.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        
                         // Plus icon - only for Production Head
                         if (userRole == UserRole.PRODUCTION_HEAD) {
                             Box(
@@ -2840,7 +3321,10 @@ private fun PhaseBudgetsSection(
                         singleLine = true,
                         isError = isDuplicateDepartmentName,
                         supportingText = if (isDuplicateDepartmentName) {
-                            { Text("Department name must be unique in this phase", color = Color(0xFFD32F2F), fontSize = 11.sp) }
+                            { 
+                                val duplicateName = newDeptName.trim().ifEmpty { "This department name" }
+                                Text("$duplicateName already exists in this phase. Enter a unique department name.", color = Color(0xFFD32F2F), fontSize = 11.sp) 
+                            }
                         } else null,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
@@ -3589,7 +4073,10 @@ private fun AddPhaseBottomSheet(
                     shape = RoundedCornerShape(8.dp),
                     isError = isDuplicatePhaseName,
                     supportingText = if (isDuplicatePhaseName) {
-                        { Text("Phase name must be unique", color = Color(0xFFD32F2F)) }
+                        { 
+                            val duplicateName = phaseName.trim().ifEmpty { "This phase name" }
+                            Text("$duplicateName already exists in this project. Enter a unique phase name.", color = Color(0xFFD32F2F)) 
+                        }
                     } else null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = if (isDuplicatePhaseName) Color(0xFFD32F2F) else Color(0xFF007AFF),

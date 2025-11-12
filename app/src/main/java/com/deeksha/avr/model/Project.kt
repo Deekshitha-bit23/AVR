@@ -99,7 +99,7 @@ data class Project(
 data class DepartmentBudget(
     val departmentName: String = "",
     val allocatedBudget: Double = 0.0
-)
+) 
 
 // Draft model for building phases in the UI before saving
 data class PhaseDraft(

@@ -54,6 +54,10 @@ import java.text.SimpleDateFormat
 import java.util.*
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ArrowForward
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +65,8 @@ fun NewProjectScreen(
     onNavigateBack: () -> Unit,
     onProjectCreated: () -> Unit,
     onNavigateToReview: (String, String, String, String, String, Date?, List<PhaseDraft>, User?, List<User>) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onNavigateToDraftProjects: () -> Unit = {},
+    selectedDraftId: String? = null,
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     var projectName by remember { mutableStateOf("") }
@@ -86,6 +92,15 @@ fun NewProjectScreen(
     // Autosave manager
     val draftManager = remember { ProjectDraftManager(context) }
     var isDraftLoaded by remember { mutableStateOf(false) }
+    var selectedDraftIdState by remember { mutableStateOf<String?>(selectedDraftId) }
+    
+    // Update selectedDraftIdState when prop changes (from navigation)
+    LaunchedEffect(selectedDraftId) {
+        if (selectedDraftId != null && selectedDraftId != selectedDraftIdState) {
+            selectedDraftIdState = selectedDraftId
+            android.util.Log.d("NewProjectScreen", "📥 Draft ID received from navigation: $selectedDraftId")
+        }
+    }
     
     // Team Assignment
     var selectedApprover by remember { mutableStateOf<User?>(null) }
@@ -186,8 +201,97 @@ fun NewProjectScreen(
     var loadedReviewDataKey by remember { mutableStateOf<String?>(null) }
     
     // Load draft data on screen initialization (only if reviewData is empty)
+    // Load draft by ID if selected from DraftProjectsScreen
+    // This effect runs whenever selectedDraftIdState changes or when approvers/users become available
+    LaunchedEffect(selectedDraftIdState) {
+        selectedDraftIdState?.let { draftId ->
+            android.util.Log.d("NewProjectScreen", "🔄 Starting to load draft: $draftId")
+            val draft = draftManager.loadDraftById(draftId)
+            if (draft != null) {
+                android.util.Log.d("NewProjectScreen", "📥 Loading selected draft: $draftId")
+                
+                // Immediately populate form fields from draft (don't wait for approvers/users)
+                projectName = draft.projectName
+                description = draft.description
+                client = draft.client
+                location = draft.location
+                currency = draft.currency.ifEmpty { "INR" }
+                plannedStartDate = draft.plannedStartDate?.let { Date(it) }
+                startDate = draft.startDate?.let { Date(it) }
+                endDate = draft.endDate?.let { Date(it) }
+                
+                // Update date picker states
+                plannedStartDate?.let {
+                    plannedStartDatePickerState.selectedDateMillis = it.time
+                }
+                startDate?.let {
+                    startDatePickerState.selectedDateMillis = it.time
+                }
+                endDate?.let {
+                    endDatePickerState.selectedDateMillis = it.time
+                }
+                
+                // Reconstruct phases immediately
+                phases.clear()
+                if (draft.phases.isNotEmpty()) {
+                    draft.phases.forEach { serializablePhase ->
+                        phases.add(draftManager.fromSerializable(serializablePhase))
+                    }
+                    android.util.Log.d("NewProjectScreen", "✅ Phases loaded: ${draft.phases.size}")
+                } else {
+                    phases.add(PhaseDraft())
+                }
+                
+                projectCategories = draft.projectCategories.toMutableList()
+                
+                // Mark as loaded
+                isDraftLoaded = true
+                android.util.Log.d("NewProjectScreen", "✅ Draft form fields loaded - waiting for approvers/users")
+            } else {
+                android.util.Log.e("NewProjectScreen", "❌ Draft not found: $draftId")
+                selectedDraftIdState = null
+            }
+        }
+    }
+    
+    // Reconstruct approver and team members when they become available
+    LaunchedEffect(selectedDraftIdState, availableApprovers, availableUsers) {
+        selectedDraftIdState?.let { draftId ->
+            val draft = draftManager.loadDraftById(draftId)
+            if (draft != null) {
+                // Reconstruct approver from UID (when approvers are loaded)
+                if (draft.approverUid != null && availableApprovers.isNotEmpty() && selectedApprover == null) {
+                    val approver = availableApprovers.find { it.uid == draft.approverUid }
+                    if (approver != null) {
+                        selectedApprover = approver
+                        android.util.Log.d("NewProjectScreen", "✅ Approver loaded: ${approver.name}")
+                    }
+                }
+                
+                // Reconstruct team members from UIDs (when users are loaded)
+                if (draft.teamMemberUids.isNotEmpty() && availableUsers.isNotEmpty() && selectedTeamMembers.isEmpty()) {
+                    val teamMembers = draft.teamMemberUids.mapNotNull { uid ->
+                        availableUsers.find { it.uid == uid }
+                    }
+                    if (teamMembers.isNotEmpty()) {
+                        selectedTeamMembers = teamMembers
+                        android.util.Log.d("NewProjectScreen", "✅ Team members loaded: ${teamMembers.size}")
+                    }
+                }
+                
+                // Clear the draft ID after everything is loaded
+                if (availableApprovers.isNotEmpty() && availableUsers.isNotEmpty()) {
+                    selectedDraftIdState = null
+                    android.util.Log.d("NewProjectScreen", "✅ Selected draft fully loaded - Form ready for editing")
+                    Toast.makeText(context, "Draft loaded. Continue editing your project.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    
     LaunchedEffect(Unit) {
-        if (reviewData.projectName.isEmpty() && !isDraftLoaded) {
+        // Only load autosave draft if no selected draft is being loaded and form is empty
+        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null) {
             val draft = draftManager.loadDraft()
             if (draft != null) {
                 android.util.Log.d("NewProjectScreen", "📥 Loading draft data")
@@ -487,34 +591,90 @@ fun NewProjectScreen(
                             )
                         }
                         
-                        Text(
-                            text = "New Project",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        // Center-aligned title
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "New Project",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         
-                        // Refresh button for users
+                        // Refresh/Clear icon
                         IconButton(
                             onClick = { 
-                                viewModel.refreshUsers()
-                                Toast.makeText(context, "Refreshing users...", Toast.LENGTH_SHORT).show()
+                                // Clear all fields
+                                projectName = ""
+                                description = ""
+                                client = ""
+                                location = ""
+                                currency = "INR"
+                                plannedStartDate = null
+                                startDate = null
+                                endDate = null
+                                selectedApprover = null
+                                selectedTeamMembers = emptyList()
+                                phases.clear()
+                                phases.add(PhaseDraft())
+                                projectCategories = emptyList()
+                                
+                                // Clear UI states
+                                showApproverSearch = false
+                                showTeamMemberSearch = false
+                                approverSearchQuery = ""
+                                teamMemberSearchQuery = ""
+                                showPlannedStartDatePicker = false
+                                showStartDatePicker = false
+                                showEndDatePicker = false
+                                
+                                // Clear draft
+                                draftManager.clearDraft()
+                                
+                                // Reset date picker states
+                                plannedStartDatePickerState.selectedDateMillis = null
+                                startDatePickerState.selectedDateMillis = null
+                                endDatePickerState.selectedDateMillis = null
+                                
+                                Toast.makeText(context, "All fields cleared", Toast.LENGTH_SHORT).show()
                             }
                         ) {
                             Icon(
                                 Icons.Default.Refresh,
-                                contentDescription = "Refresh Users",
+                                contentDescription = "Clear All Fields",
                                 tint = Color(0xFF4285F4)
                             )
                         }
                         
-                        TextButton(
-                            onClick = { /* Handle Cancel */ },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = Color(0xFF4285F4)
-                            )
+                        // Download/Save icon - Save current form as draft
+                        IconButton(
+                            onClick = { 
+                                // Save current form state as draft
+                                val draft = ProjectDraft(
+                                    projectName = projectName,
+                                    description = description,
+                                    client = client,
+                                    location = location,
+                                    currency = currency,
+                                    plannedStartDate = plannedStartDate?.time,
+                                    startDate = startDate?.time,
+                                    endDate = endDate?.time,
+                                    approverUid = selectedApprover?.uid,
+                                    teamMemberUids = selectedTeamMembers.map { it.uid },
+                                    phases = phases.map { draftManager.toSerializable(it) },
+                                    projectCategories = projectCategories
+                                )
+                                draftManager.saveDraftToList(draft)
+                                Toast.makeText(context, "Draft saved successfully", Toast.LENGTH_SHORT).show()
+                            }
                         ) {
-                            Text("Cancel")
+                            Icon(
+                                Icons.Default.FileDownload,
+                                contentDescription = "Save Draft",
+                                tint = Color(0xFF4285F4)
+                            )
                         }
                     }
             }
@@ -524,6 +684,51 @@ fun NewProjectScreen(
             Column(
                 modifier = Modifier.padding(16.dp)
             ) {
+                // View Draft Project Creations Banner
+                if (draftManager.hasDrafts()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateToDraftProjects() }
+                            .padding(bottom = 16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)), // Light blue background
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp), // Reduced vertical padding
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = Color(0xFF007AFF), // Blue icon to match text
+                                    modifier = Modifier.size(20.dp) // Slightly smaller icon
+                                )
+                                Text(
+                                    text = "View Draft Project Creations",
+                                    fontSize = 15.sp, // Slightly smaller font
+                                    fontWeight = FontWeight.Normal, // Regular weight instead of Medium
+                                    color = Color(0xFF007AFF) // Blue text color
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ArrowForward,
+                                contentDescription = null,
+                                tint = Color(0xFF007AFF), // Blue arrow to match
+                                modifier = Modifier.size(18.dp) // Slightly smaller arrow
+                            )
+                        }
+                    }
+                }
+                
                 // PROJECT DETAILS Section - iOS White Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -1030,7 +1235,10 @@ fun NewProjectScreen(
                                     { Text("Phase name is required", color = Color(0xFFD32F2F)) }
                                 }
                                 fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> {
-                                    { Text("Phase name must be unique", color = Color(0xFFD32F2F)) }
+                                    { 
+                                        val duplicateName = currentPhaseName.ifEmpty { phaseDraft.phaseName }
+                                        Text("$duplicateName already exists in this project. Enter a unique phase name.", color = Color(0xFFD32F2F)) 
+                                    }
                                 }
                                 else -> null
                             },

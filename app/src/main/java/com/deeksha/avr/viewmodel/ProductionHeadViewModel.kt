@@ -430,7 +430,7 @@ class ProductionHeadViewModel @Inject constructor(
                     location = location,
                     currency = currency,
                     budget = totalBudget,
-                    status = "DRAFT", // Projects start as DRAFT until first expense is added
+                    status = "ACTIVE", // Projects start as ACTIVE when created
                     startDate = startDateString,
                     endDate = endDateString,
                     teamMembers = teamMemberIds,

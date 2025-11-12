@@ -6,6 +6,7 @@ import java.util.Date
  * Data class to hold draft project data for autosave functionality
  */
 data class ProjectDraft(
+    val id: String = java.util.UUID.randomUUID().toString(), // Unique ID for each draft
     val projectName: String = "",
     val description: String = "",
     val client: String = "",

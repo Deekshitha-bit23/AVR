@@ -485,11 +485,11 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                             tint = Color.Gray,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
-                            text = project.location,
-                            fontSize = 15.sp,
+                    Text(
+                        text = project.location,
+                        fontSize = 15.sp,
                             color = Color.Gray
-                        )
+                    )
                     }
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
@@ -548,11 +548,11 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                         tint = Color.Gray,
                         modifier = Modifier.size(16.dp)
                     )
-                    Text(
-                        text = project.client.ifEmpty { "Not specified" },
-                        fontSize = 15.sp,
+                Text(
+                    text = project.client.ifEmpty { "Not specified" },
+                    fontSize = 15.sp,
                         color = Color.Gray
-                    )
+                )
                 }
                 
                 // Project Manager phone on the right
@@ -1804,9 +1804,9 @@ private fun PhaseBudgetItem(
                                     color = Color.Black
                                 )
                             }
-                            
-                            Spacer(modifier = Modifier.height(6.dp))
-                            
+                                
+                                Spacer(modifier = Modifier.height(6.dp))
+                                
                             // Approved row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1825,9 +1825,9 @@ private fun PhaseBudgetItem(
                                     color = Color(0xFF007AFF)
                                 )
                             }
-                            
-                            Spacer(modifier = Modifier.height(6.dp))
-                            
+                                
+                                Spacer(modifier = Modifier.height(6.dp))
+                                
                             // Remaining row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2247,9 +2247,9 @@ private fun PhaseBudgetItemForModal(
                                             color = Color.Black
                                         )
                                     }
-                                    
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    
+                                        
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        
                                     // Approved row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -2268,9 +2268,9 @@ private fun PhaseBudgetItemForModal(
                                             color = Color(0xFF007AFF)
                                         )
                                     }
-                                    
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    
+                                        
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        
                                     // Remaining row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

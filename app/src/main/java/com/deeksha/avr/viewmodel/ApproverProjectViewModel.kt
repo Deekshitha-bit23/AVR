@@ -760,6 +760,30 @@ class ApproverProjectViewModel @Inject constructor(
         }
     }
     
+    /**
+     * Complete a phase by setting end date to today and disabling it
+     */
+    fun completePhase(projectId: String, phaseId: String, endDate: String) {
+        viewModelScope.launch {
+            try {
+                Log.d("ApproverProjectVM", "🔄 Calling completePhase: projectId=$projectId, phaseId=$phaseId, endDate=$endDate")
+                val result = projectRepository.completePhase(projectId, phaseId, endDate)
+                if (result.isSuccess) {
+                    Log.d("ApproverProjectVM", "✅ Phase completed successfully, refreshing UI...")
+                    // Refresh project data to show updated end date
+                    loadProjectBudgetSummary(projectId)
+                } else {
+                    val error = result.exceptionOrNull()
+                    Log.e("ApproverProjectVM", "❌ Failed to complete phase: ${error?.message}")
+                    error?.printStackTrace()
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectVM", "❌ Error completing phase: ${e.message}", e)
+                e.printStackTrace()
+            }
+        }
+    }
+    
     fun addPhase(
         customerId: String,
         projectId: String,

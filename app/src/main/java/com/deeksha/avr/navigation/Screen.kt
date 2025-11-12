@@ -87,6 +87,7 @@ sealed class Screen(val route: String) {
     object ViewAllUsers : Screen("view_all_users")
     object RoleManagement : Screen("role_management")
     object NewProject : Screen("new_project")
+    object DraftProjects : Screen("draft_projects")
     object ReviewProject : Screen("review_project")
     object EditProject : Screen("edit_project/{projectId}") {
         fun createRoute(projectId: String) = "edit_project/$projectId"

@@ -67,6 +67,7 @@ import com.deeksha.avr.ui.view.productionhead.ProductionHeadProjectSelectionScre
 import com.deeksha.avr.ui.view.productionhead.CreateUserScreen
 import com.deeksha.avr.ui.view.productionhead.NewProjectScreen
 import com.deeksha.avr.ui.view.productionhead.ReviewProjectScreen
+import com.deeksha.avr.ui.view.productionhead.DraftProjectsScreen
 import com.deeksha.avr.ui.view.productionhead.EditProjectScreen
 import com.deeksha.avr.ui.view.productionhead.ProductionHeadMainScreen
 import com.deeksha.avr.ui.view.productionhead.ViewAllUsersScreen
@@ -1402,12 +1403,43 @@ fun AppNavHost(
             )
         }
         
-        composable(Screen.NewProject.route) {
+        composable(Screen.NewProject.route) { backStackEntry ->
             // This ViewModel instance will be the source of truth for review data.
             val viewModel: ProductionHeadViewModel = hiltViewModel()
+            val savedStateHandle = backStackEntry.savedStateHandle
+            
+            // Observe loadDraftId from savedStateHandle - use a key to force recomposition
+            var loadDraftId by remember { mutableStateOf<String?>(null) }
+            
+            // Check for draft ID when screen becomes visible or recomposes
+            LaunchedEffect(backStackEntry) {
+                // Check immediately when composable is created
+                val draftId = savedStateHandle.get<String>("loadDraftId")
+                if (draftId != null) {
+                    loadDraftId = draftId
+                    android.util.Log.d("AppNavHost", "📥 Found draft ID in savedStateHandle: $draftId")
+                    // Don't remove immediately - let NewProjectScreen handle it after loading
+                }
+            }
+            
+            // Also check when savedStateHandle might have changed (e.g., when returning from DraftProjects)
+            LaunchedEffect(Unit) {
+                // Re-check savedStateHandle periodically to catch updates
+                kotlinx.coroutines.delay(100) // Small delay to ensure savedStateHandle is updated
+                val draftId = savedStateHandle.get<String>("loadDraftId")
+                if (draftId != null && draftId != loadDraftId) {
+                    loadDraftId = draftId
+                    android.util.Log.d("AppNavHost", "📥 Draft ID updated after delay: $draftId")
+                }
+            }
+            
             NewProjectScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onProjectCreated = { navController.popBackStack() },
+                onNavigateToDraftProjects = {
+                    navController.navigate(Screen.DraftProjects.route)
+                },
+                selectedDraftId = loadDraftId,
                 onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, phases, approver, teamMembers ->
                     // Debug logging before storing
                     android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases")
@@ -1421,6 +1453,46 @@ fun AppNavHost(
                     navController.navigate(Screen.ReviewProject.route)
                 },
                 viewModel = viewModel
+            )
+        }
+        
+        composable(Screen.DraftProjects.route) {
+            DraftProjectsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onDraftSelected = { draft ->
+                    // Navigate directly to NewProject screen
+                    android.util.Log.d("AppNavHost", "🚀 Navigating to NewProject with draft ID: ${draft.id}")
+                    
+                    // Navigate to NewProject screen
+                    navController.navigate(Screen.NewProject.route) {
+                        // Clear back stack up to and including NewProject if it exists
+                        popUpTo(Screen.NewProject.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    
+                    // Set draft ID in savedStateHandle after navigation
+                    // Use a coroutine to ensure the entry exists
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                        // Wait a bit for navigation to complete
+                        kotlinx.coroutines.delay(100)
+                        try {
+                            val entry = navController.getBackStackEntry(Screen.NewProject.route)
+                            entry.savedStateHandle.set("loadDraftId", draft.id)
+                            android.util.Log.d("AppNavHost", "✅ Draft ID ${draft.id} set in NewProject savedStateHandle")
+                        } catch (e: Exception) {
+                            android.util.Log.e("AppNavHost", "❌ Error setting draft ID: ${e.message}", e)
+                            // Retry once more
+                            kotlinx.coroutines.delay(100)
+                            try {
+                                val entry = navController.getBackStackEntry(Screen.NewProject.route)
+                                entry.savedStateHandle.set("loadDraftId", draft.id)
+                                android.util.Log.d("AppNavHost", "✅ Draft ID ${draft.id} set on retry")
+                            } catch (e2: Exception) {
+                                android.util.Log.e("AppNavHost", "❌ Error setting draft ID on retry: ${e2.message}", e2)
+                            }
+                        }
+                    }
+                }
             )
         }
         
