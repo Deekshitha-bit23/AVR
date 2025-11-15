@@ -64,6 +64,23 @@ android {
     }
 }
 
+// Create testClasses task for compatibility (Android projects don't have this by default)
+// Register after evaluation to ensure Android tasks are available
+afterEvaluate {
+    tasks.register("testClasses") {
+        group = "verification"
+        description = "Compiles test classes (compatibility task for Android)"
+        // Depend on the compilation task that creates test classes
+        val compileTask = tasks.findByName("compileDebugUnitTestKotlin")
+        if (compileTask != null) {
+            dependsOn(compileTask)
+        }
+        doLast {
+            // Task exists for compatibility - compiles test classes
+        }
+    }
+}
+
 dependencies {
 
     implementation(libs.androidx.core.ktx)

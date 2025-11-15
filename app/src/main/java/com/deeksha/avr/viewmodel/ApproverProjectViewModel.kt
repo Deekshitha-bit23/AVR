@@ -164,86 +164,57 @@ class ApproverProjectViewModel @Inject constructor(
             try {
                 Log.d("ApproverProjectVM", "🔄 Loading project budget summary for ID: $projectId")
                 
-                // First, try to find project in cached list
-                var project = _projects.value.find { it.id == projectId }
-                
+                // Always load project from repository to ensure status check runs
                 // Load project and phases in parallel for faster loading
-                var phases: List<Phase> = emptyList()
+                var project: Project?
+                var phases: List<Phase>
+                
+                coroutineScope {
+                    val projectDeferred = async { projectRepository.getProjectById(projectId) }
+                    val phasesDeferred = async { projectRepository.getPhasesForProject(projectId) }
+                    
+                    project = projectDeferred.await()
+                    phases = phasesDeferred.await()
+                }
                 
                 if (project == null) {
-                    Log.d("ApproverProjectVM", "🔍 Project not in cache, loading from repository...")
-                    
-                    // Load project and phases in parallel
-                    coroutineScope {
-                        val projectDeferred = async { projectRepository.getProjectById(projectId) }
-                        val phasesDeferred = async { projectRepository.getPhasesForProject(projectId) }
-                        
-                        project = projectDeferred.await()
-                        phases = phasesDeferred.await()
-                    }
-                    
-                    if (project == null) {
-                        Log.e("ApproverProjectVM", "❌ Project not found in repository for ID: $projectId")
-                        _error.value = "Project not found"
-                        _isLoading.value = false
-                        return@launch
-                    }
-                    
-                    Log.d("ApproverProjectVM", "✅ Found project: ${project.name}")
-                    _selectedProject.value = project
-                    
-                    // Store all phases (unfiltered) for "View All Phases"
-                    _allPhases.value = phases
-                    
-                    // Use first() to get initial data quickly, then set up real-time listener separately
-                    val initialExpenses = expenseRepository.getProjectExpenses(projectId).first()
-                    Log.d("ApproverProjectVM", "✅ Loaded ${initialExpenses.size} initial expenses")
-                    _projectExpenses.value = initialExpenses
-                    
-                    // Calculate and update summary with initial data (filtered by isEnabled)
-                    updateBudgetSummary(project, phases, initialExpenses)
-                    
-                    // Set up real-time listener for ongoing updates (non-blocking)
-                    launch {
-                        expenseRepository.getProjectExpenses(projectId)
-                            .collect { expenses ->
-                                _projectExpenses.value = expenses
-                                // Reload phases to get latest isEnabled status
-                                val updatedPhases = projectRepository.getPhasesForProject(projectId)
+                    Log.e("ApproverProjectVM", "❌ Project not found in repository for ID: $projectId")
+                    _error.value = "Project not found"
+                    _isLoading.value = false
+                    return@launch
+                }
+                
+                Log.d("ApproverProjectVM", "✅ Found project: ${project.name} with status: ${project.status}")
+                _selectedProject.value = project
+                
+                // Store all phases (unfiltered) for "View All Phases"
+                _allPhases.value = phases
+                
+                // Use first() to get initial data quickly, then set up real-time listener separately
+                val initialExpenses = expenseRepository.getProjectExpenses(projectId).first()
+                Log.d("ApproverProjectVM", "✅ Loaded ${initialExpenses.size} initial expenses")
+                _projectExpenses.value = initialExpenses
+                
+                // Calculate and update summary with initial data (filtered by isEnabled)
+                updateBudgetSummary(project, phases, initialExpenses)
+                
+                // Set up real-time listener for ongoing updates (non-blocking)
+                launch {
+                    expenseRepository.getProjectExpenses(projectId)
+                        .collect { expenses ->
+                            _projectExpenses.value = expenses
+                            // Reload project and phases to get latest status and isEnabled status
+                            val updatedProject = projectRepository.getProjectById(projectId)
+                            val updatedPhases = projectRepository.getPhasesForProject(projectId)
+                            if (updatedProject != null) {
+                                _selectedProject.value = updatedProject
                                 _allPhases.value = updatedPhases
-                                updateBudgetSummary(project!!, updatedPhases, expenses)
-                            }
-                    }
-                } else {
-                    Log.d("ApproverProjectVM", "📊 Using cached project: ${project.name}")
-                    
-                    // Load phases and expenses in parallel
-                    coroutineScope {
-                        val phasesDeferred = async { projectRepository.getPhasesForProject(projectId) }
-                        val initialExpenses = expenseRepository.getProjectExpenses(projectId).first()
-                        phases = phasesDeferred.await()
-                        
-                        // Store all phases (unfiltered) for "View All Phases"
-                        _allPhases.value = phases
-                        
-                        Log.d("ApproverProjectVM", "✅ Loaded ${initialExpenses.size} initial expenses")
-                        _projectExpenses.value = initialExpenses
-                        
-                        // Calculate and update summary with initial data (filtered by isEnabled)
-                        updateBudgetSummary(project, phases, initialExpenses)
-                    }
-                    
-                    // Set up real-time listener for ongoing updates (non-blocking)
-                    launch {
-                        expenseRepository.getProjectExpenses(projectId)
-                            .collect { expenses ->
-                                _projectExpenses.value = expenses
-                                // Reload phases to get latest isEnabled status
-                                val updatedPhases = projectRepository.getPhasesForProject(projectId)
+                                updateBudgetSummary(updatedProject, updatedPhases, expenses)
+                            } else {
                                 _allPhases.value = updatedPhases
                                 updateBudgetSummary(project, updatedPhases, expenses)
                             }
-                    }
+                        }
                 }
                 
                 _isLoading.value = false
@@ -968,6 +939,23 @@ class ApproverProjectViewModel @Inject constructor(
         } catch (e: Exception) {
             Log.e("ApproverProjectVM", "Error checking approved phase request: ${e.message}", e)
             false
+        }
+    }
+    
+    /**
+     * Update project status (e.g., for approval/rejection)
+     */
+    suspend fun updateProjectStatus(projectId: String, newStatus: String, rejectionReason: String? = null): Result<Unit> {
+        return try {
+            val result = projectRepository.updateProjectStatus(projectId, newStatus, rejectionReason)
+            if (result.isSuccess) {
+                // Reload project data to reflect status change
+                loadProjectBudgetSummary(projectId)
+            }
+            result
+        } catch (e: Exception) {
+            Log.e("ApproverProjectVM", "Error updating project status: ${e.message}", e)
+            Result.failure(e)
         }
     }
 } 

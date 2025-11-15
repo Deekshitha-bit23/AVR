@@ -43,6 +43,7 @@ fun ProductionHeadProjectSelectionScreen(
     onCreateUser: () -> Unit,
     onNewProject: () -> Unit,
     onEditProject: (String) -> Unit = {},
+    onNavigateToNewProjectForResubmission: (String) -> Unit,
     onNavigateToDashboard: () -> Unit = {},
     onNavigateToOverallReports: () -> Unit = {},
     onNavigateToAllPendingApprovals: () -> Unit = {},
@@ -202,7 +203,16 @@ fun ProductionHeadProjectSelectionScreen(
                 items(projects) { project ->
                     ProductionHeadProjectCard(
                         project = project,
-                        onClick = { project.id?.let { onProjectSelected(it) } },
+                        onClick = { 
+                            project.id?.let { projectId ->
+                                // If project is REVIEW REJECTED, navigate to NewProject screen for resubmission
+                                if (project.status == "REVIEW REJECTED") {
+                                    onNavigateToNewProjectForResubmission(projectId)
+                                } else {
+                                    onProjectSelected(projectId)
+                                }
+                            }
+                        },
                         onEditClick = { project.id?.let { onEditProject(it) } }
                     )
                 }

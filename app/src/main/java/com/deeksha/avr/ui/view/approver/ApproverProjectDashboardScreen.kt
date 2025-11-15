@@ -75,7 +75,6 @@ import com.deeksha.avr.model.ProjectBudgetSummary
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.model.TemporaryApprover
-import com.deeksha.avr.repository.AuthRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -228,9 +227,6 @@ fun ApproverProjectDashboardScreen(
     val temporaryApprovers by temporaryApproverViewModel.temporaryApprovers.collectAsState()
     val currentTemporaryApprover = temporaryApprovers.firstOrNull()
     
-    // Create AuthRepository instance
-    val authRepository = remember { AuthRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance()) }
-    
     // State for phase requests modal
     var showPhaseRequestsModal by remember { mutableStateOf(false) }
     
@@ -274,7 +270,7 @@ fun ApproverProjectDashboardScreen(
             isLoadingTemporaryApprover = true
             scope.launch {
                 try {
-                    val user = authRepository.getUserByPhoneNumber(currentTemporaryApprover.approverPhone)
+                    val user = authViewModel.getUserByPhoneNumber(currentTemporaryApprover.approverPhone)
                     temporaryApproverUser = user
                 } catch (e: Exception) {
                     Log.e("ApproverProjectDashboard", "Error loading temporary approver user: ${e.message}")
@@ -360,8 +356,72 @@ fun ApproverProjectDashboardScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(2.dp))
+                            
+                            // Check maintenance date to determine badge status
+                            val project = projectBudgetSummary.project
+                            android.util.Log.d("ApproverDashboard", "🔍 TopBar - Project: ${project?.name}, Status: ${project?.status}, MaintenanceDate: ${project?.maintenanceDate}, StartDate: ${project?.startDate}, HandoverDate: ${project?.handoverDate}")
+                            val maintenanceStatus = remember(project?.maintenanceDate) {
+                                android.util.Log.d("ApproverDashboard", "🔍 TopBar - Remember block triggered, maintenanceDate: ${project?.maintenanceDate}")
+                                // Check if maintenance date is set
+                                if (project?.maintenanceDate.isNullOrBlank()) {
+                                    android.util.Log.d("ApproverDashboard", "❌ TopBar - Maintenance check: No maintenance date set (isNullOrBlank: ${project?.maintenanceDate.isNullOrBlank()})")
+                                    null // No maintenance date, use project status
+                                } else {
+                                    try {
+                                        val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                        dateFormatter.isLenient = false
+                                        val maintenanceDate = dateFormatter.parse(project?.maintenanceDate)
+                                        
+                                        android.util.Log.d("ApproverDashboard", "Maintenance check - maintenanceDate: ${project?.maintenanceDate}")
+                                        
+                                        if (maintenanceDate != null) {
+                                            val today = java.util.Calendar.getInstance().apply {
+                                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                set(java.util.Calendar.MINUTE, 0)
+                                                set(java.util.Calendar.SECOND, 0)
+                                                set(java.util.Calendar.MILLISECOND, 0)
+                                            }.time
+                                            
+                                            val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                                time = maintenanceDate
+                                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                set(java.util.Calendar.MINUTE, 0)
+                                                set(java.util.Calendar.SECOND, 0)
+                                                set(java.util.Calendar.MILLISECOND, 0)
+                                            }.time
+                                            
+                                            // Compare dates: if today > maintenance date, it has passed
+                                            val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                                            // If today == maintenance date, it's still maintenance (not passed yet)
+                                            val isMaintenanceDateToday = today.time == maintenanceDateAtMidnight.time
+                                            
+                                            android.util.Log.d("ApproverDashboard", "Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
+                                            android.util.Log.d("ApproverDashboard", "Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed, IsToday: $isMaintenanceDateToday")
+                                            
+                                            // If maintenance date has passed (today > maintenance date), show COMPLETED
+                                            // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
+                                            if (isMaintenanceDatePassed) {
+                                                android.util.Log.d("ApproverDashboard", "✅ Showing COMPLETED (maintenance date has passed)")
+                                                "COMPLETED"
+                                            } else {
+                                                android.util.Log.d("ApproverDashboard", "✅ Showing MAINTENANCE (maintenance date is today or future)")
+                                                "MAINTENANCE"
+                                            }
+                                        } else {
+                                            android.util.Log.d("ApproverDashboard", "Maintenance check: Failed to parse maintenance date")
+                                            null
+                                        }
+                                    } catch (e: Exception) {
+                                        android.util.Log.e("ApproverDashboard", "Maintenance check error: ${e.message}", e)
+                                        null
+                                    }
+                                }
+                            }
+                            
+                            val displayStatus = maintenanceStatus ?: (project?.status ?: "ACTIVE")
+                            android.util.Log.d("ApproverDashboard", "Display status: $displayStatus (project status: ${project?.status}, maintenanceStatus: $maintenanceStatus)")
                             Text(
-                                text = projectBudgetSummary.project?.status ?: "ACTIVE",
+                                text = displayStatus,
                                 fontSize = 12.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center
@@ -541,13 +601,8 @@ fun ApproverProjectDashboardScreen(
                                     } catch (_: Exception) { true }
                                 }
 
-                                val expenseRepository = remember {
-                                    val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                                    val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
-                                    val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
-                                    val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
-                                    com.deeksha.avr.repository.ExpenseRepository(firestore, projectRepo)
-                                }
+                                // Use ViewModel's expense data instead of creating repository
+                                val projectExpenses by approverProjectViewModel.projectExpenses.collectAsState()
                                 
                                 if (ongoing.isNotEmpty()) {
                                     ongoing.forEachIndexed { idx, pb ->
@@ -574,7 +629,7 @@ fun ApproverProjectDashboardScreen(
                                             },
                                             userRole = authState.user?.role,
                                             projectId = projectId,
-                                            expenseRepository = expenseRepository,
+                                            expenseRepository = null, // Using ViewModel's expense data instead
                                             approverProjectViewModel = approverProjectViewModel,
                                             plannedStartDate = selectedProject?.startDate // Pass project's planned start date
                                         )
@@ -708,13 +763,6 @@ fun ApproverProjectDashboardScreen(
                                                 Spacer(modifier = Modifier.size(48.dp))
                                             }
                                         }
-                                        val expenseRepositoryAllPhases = remember {
-                                            val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                                            val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
-                                            val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
-                                            val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
-                                            com.deeksha.avr.repository.ExpenseRepository(firestore, projectRepo)
-                                        }
                                         val projectExpenses by approverProjectViewModel.projectExpenses.collectAsState()
                                         
                                         // Use allPhases for "View All Phases" - show ALL phases regardless of isEnabled
@@ -788,7 +836,7 @@ fun ApproverProjectDashboardScreen(
                                                 },
                                                 userRole = authState.user?.role,
                                                 projectId = projectId,
-                                                expenseRepository = expenseRepositoryAllPhases,
+                                                expenseRepository = null, // Using ViewModel's expense data instead
                                                 showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
                                                 onEditClick = { showEditPhaseSheet = true },
                                                 showDaysRemaining = false,
@@ -1395,13 +1443,170 @@ private fun ProjectOverviewSection(
                         .fillMaxSize()
                         .padding(16.dp)
                 ) {
-                    // Status circle indicator (green for ACTIVE, orange for DRAFT)
-                    val isDraft = projectBudgetSummary.project?.status == "DRAFT"
+                    // Check if planned start date has passed
+                    val project = projectBudgetSummary.project
+                    val hasPlannedStartDatePassed = remember(project?.startDate) {
+                        if (project?.startDate.isNullOrBlank()) {
+                            false
+                        } else {
+                            try {
+                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                val plannedStartDate = dateFormatter.parse(project?.startDate)
+                                if (plannedStartDate != null) {
+                                    val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val plannedStartDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = plannedStartDate
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    today.time >= plannedStartDateAtMidnight.time
+                                } else {
+                                    false
+                                }
+                            } catch (e: Exception) {
+                                false
+                            }
+                        }
+                    }
+                    
+                    // Check maintenance date to determine badge status
+                    android.util.Log.d("ApproverDashboard", "🔍 StatusCard - Project: ${project?.name}, Status: ${project?.status}, MaintenanceDate: ${project?.maintenanceDate}, StartDate: ${project?.startDate}, HandoverDate: ${project?.handoverDate}")
+                    val maintenanceStatus = remember(project?.maintenanceDate) {
+                        android.util.Log.d("ApproverDashboard", "🔍 StatusCard - Remember block triggered, maintenanceDate: ${project?.maintenanceDate}")
+                        // Check if maintenance date is set
+                        if (project?.maintenanceDate.isNullOrBlank()) {
+                            android.util.Log.d("ApproverDashboard", "❌ StatusCard - Maintenance check: No maintenance date set (isNullOrBlank: ${project?.maintenanceDate.isNullOrBlank()})")
+                            null // No maintenance date, use project status
+                        } else {
+                            try {
+                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                dateFormatter.isLenient = false
+                                val maintenanceDate = dateFormatter.parse(project?.maintenanceDate)
+                                
+                                android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - maintenanceDate: ${project?.maintenanceDate}")
+                                
+                                if (maintenanceDate != null) {
+                                    val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = maintenanceDate
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    // Compare dates: if today > maintenance date, it has passed
+                                    val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                                    // If today == maintenance date, it's still maintenance (not passed yet)
+                                    val isMaintenanceDateToday = today.time == maintenanceDateAtMidnight.time
+                                    
+                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
+                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed, IsToday: $isMaintenanceDateToday")
+                                    
+                                    // If maintenance date has passed (today > maintenance date), show COMPLETED
+                                    // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
+                                    if (isMaintenanceDatePassed) {
+                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing COMPLETED (maintenance date has passed)")
+                                        "COMPLETED"
+                                } else {
+                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing MAINTENANCE (maintenance date is today or future)")
+                                        "MAINTENANCE"
+                                    }
+                                } else {
+                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check: Failed to parse maintenance date")
+                                    null
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.e("ApproverDashboard", "StatusCard Maintenance check error: ${e.message}", e)
+                                null
+                            }
+                        }
+                    }
+                    
+                    // Check suspension status from backend
+                    val suspensionStatus = remember(project?.isSuspended, project?.suspensionDate) {
+                        if (project?.isSuspended == true && !project?.suspensionDate.isNullOrBlank()) {
+                            try {
+                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                dateFormatter.isLenient = false
+                                val suspensionDate = dateFormatter.parse(project?.suspensionDate)
+                                
+                                if (suspensionDate != null) {
+                                    val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = suspensionDate
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    // If suspension date hasn't passed, show SUSPENDED
+                                    if (today.time <= suspensionDateAtMidnight.time) {
+                                        "SUSPENDED"
+                                    } else {
+                                        null // Suspension date has passed, use project status
+                                    }
+                                } else {
+                                    null
+                                }
+                            } catch (e: Exception) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    
+                    // Status circle indicator (green for ACTIVE, orange for DRAFT, red-orange for SUSPENDED, purple for LOCKED/IN REVIEW, red for REVIEW REJECTED, amber for MAINTENANCE, gray for COMPLETED)
+                    val status = project?.status ?: "ACTIVE"
+                    // Priority: Suspension > Maintenance > Project Status
+                    val displayStatus = suspensionStatus ?: maintenanceStatus ?: status
+                    val isDraft = displayStatus == "DRAFT"
+                    val isLocked = displayStatus == "LOCKED"
+                    val isInReview = displayStatus == "IN REVIEW"
+                    val isReviewRejected = displayStatus == "REVIEW REJECTED"
+                    val isCompleted = displayStatus == "COMPLETED"
+                    // Suspended: check backend suspension fields
+                    val isSuspended = displayStatus == "SUSPENDED" && project?.isSuspended == true
+                    // Maintenance: maintenance date is set and hasn't passed yet
+                    val isMaintenance = displayStatus == "MAINTENANCE"
+                    val statusColor = when {
+                        isLocked -> Color(0xFF9C27B0)
+                        isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
+                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
+                        isDraft -> Color(0xFFFF9800)
+                        isSuspended -> Color(0xFFFF5722)
+                        isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
+                        isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
+                        else -> Color(0xFF4CAF50)
+                    }
                     Box(
                         modifier = Modifier
                             .size(12.dp)
                             .background(
-                                if (isDraft) Color(0xFFFF9800) else Color(0xFF4CAF50),
+                                statusColor,
                                 CircleShape
                             )
                     )
@@ -1410,7 +1615,7 @@ private fun ProjectOverviewSection(
                     
                     // Status text - matching other cards' main value size
                     Text(
-                        text = projectBudgetSummary.project?.status ?: "ACTIVE",
+                        text = displayStatus,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -2074,10 +2279,17 @@ private fun PhaseBudgetsSection(
     
     val remainingAmount = totalPhaseBudget - phaseExpensesTotal
     
-    // Check if phase should be in completed state (today > end date)
-    // If today equals end date, toggle should still be enabled (until tomorrow)
-    // If today > end date, toggle should be disabled (completed state)
-    val isPhaseCompleted = remember(endDate) {
+    // Check if phase should be in completed state
+    // Phase is completed if:
+    // 1. isEnabled is false (manually completed via "Complete Phase" action), OR
+    // 2. today > end date (end date has passed)
+    val isPhaseCompleted = remember(endDate, currentPhase?.isEnabled) {
+        // First check if phase is disabled (manually completed)
+        if (currentPhase?.isEnabled == false) {
+            return@remember true
+        }
+        
+        // Then check if end date has passed
         if (endDate == null) {
             false // No end date means not completed
         } else {
@@ -2091,8 +2303,10 @@ private fun PhaseBudgetsSection(
                     set(java.util.Calendar.MILLISECOND, 0)
                 }.time
                 
-                // Phase is completed if today > end date (i.e., from tomorrow onwards)
-                endDateObj != null && today.after(endDateObj)
+                // Phase is completed if today >= end date (today equals or after end date)
+                // This handles the case where "Complete Phase" sets end date to today
+                // Compare using timeInMillis since both dates are normalized to midnight
+                endDateObj != null && today.time >= endDateObj.time
             } catch (e: Exception) {
                 android.util.Log.e("PhaseBudgetsSection", "Error parsing end date: ${e.message}")
                 false

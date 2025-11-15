@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,15 +59,18 @@ import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewProjectScreen(
     onNavigateBack: () -> Unit,
     onProjectCreated: () -> Unit,
-    onNavigateToReview: (String, String, String, String, String, Date?, List<PhaseDraft>, User?, List<User>) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onNavigateToReview: (String, String, String, String, String, Date?, Date?, Date?, List<PhaseDraft>, User?, List<User>) -> Unit = { _: String, _: String, _: String, _: String, _: String, _: Date?, _: Date?, _: Date?, _: List<PhaseDraft>, _: User?, _: List<User> -> },
     onNavigateToDraftProjects: () -> Unit = {},
     selectedDraftId: String? = null,
+    projectIdForResubmission: String? = null, // For resubmitting REVIEW REJECTED projects
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     var projectName by remember { mutableStateOf("") }
@@ -75,7 +79,11 @@ fun NewProjectScreen(
     var location by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf("INR") }
     var plannedStartDate by remember { mutableStateOf<Date?>(null) }
+    var handoverDate by remember { mutableStateOf<Date?>(null) }
+    var maintenanceDate by remember { mutableStateOf<Date?>(null) }
     var showPlannedStartDatePicker by remember { mutableStateOf(false) }
+    var showHandoverDatePicker by remember { mutableStateOf(false) }
+    var showMaintenanceDatePicker by remember { mutableStateOf(false) }
     var startDate by remember { mutableStateOf<Date?>(null) }
     var endDate by remember { mutableStateOf<Date?>(null) }
     var showStartDatePicker by remember { mutableStateOf(false) }
@@ -83,22 +91,46 @@ fun NewProjectScreen(
     
     // Date picker states
     val plannedStartDatePickerState = rememberDatePickerState()
+    val handoverDatePickerState = rememberDatePickerState()
+    val maintenanceDatePickerState = rememberDatePickerState()
     val startDatePickerState = rememberDatePickerState()
     val endDatePickerState = rememberDatePickerState()
     
+    // Date validation errors
+    var handoverDateError by remember { mutableStateOf<String?>(null) }
+    var maintenanceDateError by remember { mutableStateOf<String?>(null) }
+    
+    // Maintenance Date dropdown state
+    var showMaintenanceDateDropdown by remember { mutableStateOf(false) }
+    var selectedMaintenanceOption by remember { mutableStateOf<String?>(null) } // "1 Month", "2 Months", etc., or "Custom Date"
+    
     // Toast context
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     
     // Autosave manager
     val draftManager = remember { ProjectDraftManager(context) }
     var isDraftLoaded by remember { mutableStateOf(false) }
-    var selectedDraftIdState by remember { mutableStateOf<String?>(selectedDraftId) }
+    var selectedDraftIdState by remember { mutableStateOf<String?>(null) } // Start with null, will be set by LaunchedEffect
+    // Track the last loaded draft ID to prevent reloading the same draft
+    var lastLoadedDraftId by remember { mutableStateOf<String?>(null) }
     
-    // Update selectedDraftIdState when prop changes (from navigation)
+    // Update selectedDraftIdState when prop changes (from navigation) - this is critical for draft loading
     LaunchedEffect(selectedDraftId) {
-        if (selectedDraftId != null && selectedDraftId != selectedDraftIdState) {
-            selectedDraftIdState = selectedDraftId
+        android.util.Log.d("NewProjectScreen", "🔄 LaunchedEffect(selectedDraftId) triggered - selectedDraftId: $selectedDraftId, current selectedDraftIdState: $selectedDraftIdState")
+        if (selectedDraftId != null) {
             android.util.Log.d("NewProjectScreen", "📥 Draft ID received from navigation: $selectedDraftId")
+            // Reset states to allow fresh loading
+            isDraftLoaded = false
+            lastLoadedDraftId = null
+            // Set the draft ID state - this will trigger the loading LaunchedEffect
+            selectedDraftIdState = selectedDraftId
+            android.util.Log.d("NewProjectScreen", "✅ Set selectedDraftIdState to: $selectedDraftId")
+        } else {
+            // If selectedDraftId becomes null, reset states
+            android.util.Log.d("NewProjectScreen", "ℹ️ selectedDraftId is null, resetting states")
+            selectedDraftIdState = null
+            lastLoadedDraftId = null
         }
     }
     
@@ -187,6 +219,135 @@ fun NewProjectScreen(
     // Track which phases are expanded
     var expandedPhases by remember { mutableStateOf(setOf<Int>(0)) } // First phase expanded by default
     
+    // For resubmitting REVIEW REJECTED projects
+    val editingProject by viewModel.editingProject.collectAsState()
+    var isProjectLoaded by remember { mutableStateOf(false) }
+    
+    // Load project data if projectIdForResubmission is provided
+    LaunchedEffect(projectIdForResubmission) {
+        if (projectIdForResubmission != null && projectIdForResubmission.isNotBlank() && !isProjectLoaded) {
+            android.util.Log.d("NewProjectScreen", "🔄 Loading project for resubmission: $projectIdForResubmission")
+            viewModel.loadProjectForEdit(projectIdForResubmission)
+            isProjectLoaded = true
+        }
+    }
+    
+    // Track if project data has been loaded to prevent re-loading
+    var isProjectDataLoaded by remember { mutableStateOf(false) }
+    
+    // Populate form fields when project is loaded
+    LaunchedEffect(editingProject, projectIdForResubmission, availableApprovers, availableUsers) {
+        editingProject?.let { project ->
+            if (projectIdForResubmission != null && project.id == projectIdForResubmission && !isProjectDataLoaded) {
+                android.util.Log.d("NewProjectScreen", "📥 Populating form with project data: ${project.name}")
+                
+                // Populate basic fields
+                projectName = project.name
+                description = project.description
+                client = project.client
+                location = project.location
+                currency = project.currency.ifEmpty { "INR" }
+                
+                // Parse dates
+                val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                
+                project.startDate?.let { start ->
+                    try {
+                        plannedStartDate = inputFormat.parse(start)
+                        plannedStartDate?.let {
+                            plannedStartDatePickerState.selectedDateMillis = it.time
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("NewProjectScreen", "Error parsing start date: ${e.message}")
+                    }
+                }
+                
+                project.handoverDate?.let { handover ->
+                    try {
+                        handoverDate = inputFormat.parse(handover)
+                        handoverDate?.let {
+                            handoverDatePickerState.selectedDateMillis = it.time
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("NewProjectScreen", "Error parsing handover date: ${e.message}")
+                    }
+                }
+                
+                project.maintenanceDate?.let { maintenance ->
+                    try {
+                        maintenanceDate = inputFormat.parse(maintenance)
+                        maintenanceDate?.let {
+                            maintenanceDatePickerState.selectedDateMillis = it.time
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("NewProjectScreen", "Error parsing maintenance date: ${e.message}")
+                    }
+                }
+                
+                // Load approver and team members (wait for available lists)
+                val managerId = project.managerId ?: project.managerIds.firstOrNull()
+                if (managerId != null && availableApprovers.isNotEmpty()) {
+                    val approver = availableApprovers.find { it.phone == managerId }
+                    if (approver != null) {
+                        selectedApprover = approver
+                    }
+                }
+                
+                // Load team members (wait for available users)
+                val teamMemberPhones = project.teamMembers
+                if (availableUsers.isNotEmpty()) {
+                    selectedTeamMembers = availableUsers.filter { it.phone in teamMemberPhones }
+                }
+                
+                // Load phases from repository
+                scope.launch {
+                    try {
+                        val projectPhases = viewModel.getPhasesForProject(projectIdForResubmission)
+                        android.util.Log.d("NewProjectScreen", "📥 Loaded ${projectPhases.size} phases for resubmission")
+                        
+                        // Convert Phase to PhaseDraft
+                        phases.clear()
+                        if (projectPhases.isNotEmpty()) {
+                            projectPhases.forEach { phase ->
+                                val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                val startDate = phase.startDate?.let { dateFormat.parse(it) }
+                                val endDate = phase.endDate?.let { dateFormat.parse(it) }
+                                
+                                val departments = phase.departments.map { (deptName, budget) ->
+                                    DepartmentBudget(deptName, budget)
+                                }.toMutableList()
+                                
+                                phases.add(
+                                    PhaseDraft(
+                                        phaseName = phase.phaseName,
+                                        start = startDate,
+                                        end = endDate,
+                                        departments = departments,
+                                        categories = phase.categories.toMutableList()
+                                    )
+                                )
+                            }
+                            android.util.Log.d("NewProjectScreen", "✅ Converted ${phases.size} phases to PhaseDraft")
+                        } else {
+                            // If no phases, add at least one empty phase
+                            phases.add(PhaseDraft())
+                        }
+                        
+                        isProjectDataLoaded = true
+                        android.util.Log.d("NewProjectScreen", "✅ Form populated with project data")
+                    } catch (e: Exception) {
+                        android.util.Log.e("NewProjectScreen", "❌ Error loading phases: ${e.message}", e)
+                        // Add at least one empty phase if loading fails
+                        if (phases.isEmpty()) {
+                            phases.add(PhaseDraft())
+                        }
+                        isProjectDataLoaded = true
+                    }
+                }
+            }
+        }
+    }
+    
     // Field error tracking for auto-scroll
     var fieldError by remember { mutableStateOf<String?>(null) }
     var fieldErrorPhaseIndex by remember { mutableStateOf<Int?>(null) }
@@ -202,55 +363,124 @@ fun NewProjectScreen(
     
     // Load draft data on screen initialization (only if reviewData is empty)
     // Load draft by ID if selected from DraftProjectsScreen
-    // This effect runs whenever selectedDraftIdState changes or when approvers/users become available
+    // This effect runs whenever selectedDraftIdState changes - loads draft data immediately
     LaunchedEffect(selectedDraftIdState) {
-        selectedDraftIdState?.let { draftId ->
-            android.util.Log.d("NewProjectScreen", "🔄 Starting to load draft: $draftId")
-            val draft = draftManager.loadDraftById(draftId)
-            if (draft != null) {
-                android.util.Log.d("NewProjectScreen", "📥 Loading selected draft: $draftId")
+        android.util.Log.d("NewProjectScreen", "🔄 LaunchedEffect(selectedDraftIdState) triggered - selectedDraftIdState: $selectedDraftIdState, lastLoadedDraftId: $lastLoadedDraftId")
+        if (selectedDraftIdState != null) {
+            val draftId = selectedDraftIdState!!
+            // Only load if this is a different draft than the one already loaded
+            if (draftId != lastLoadedDraftId) {
+                android.util.Log.d("NewProjectScreen", "🔄 Starting to load draft: $draftId (lastLoaded: $lastLoadedDraftId)")
                 
-                // Immediately populate form fields from draft (don't wait for approvers/users)
-                projectName = draft.projectName
-                description = draft.description
-                client = draft.client
-                location = draft.location
-                currency = draft.currency.ifEmpty { "INR" }
-                plannedStartDate = draft.plannedStartDate?.let { Date(it) }
-                startDate = draft.startDate?.let { Date(it) }
-                endDate = draft.endDate?.let { Date(it) }
+                // Small delay to ensure UI is ready
+                kotlinx.coroutines.delay(50)
                 
-                // Update date picker states
-                plannedStartDate?.let {
-                    plannedStartDatePickerState.selectedDateMillis = it.time
-                }
-                startDate?.let {
-                    startDatePickerState.selectedDateMillis = it.time
-                }
-                endDate?.let {
-                    endDatePickerState.selectedDateMillis = it.time
-                }
-                
-                // Reconstruct phases immediately
+                // Clear form first before loading new draft
+                projectName = ""
+                description = ""
+                client = ""
+                location = ""
+                currency = "INR"
+                plannedStartDate = null
+                startDate = null
+                endDate = null
+                handoverDate = null
+                maintenanceDate = null
+                selectedApprover = null
+                selectedTeamMembers = emptyList()
                 phases.clear()
-                if (draft.phases.isNotEmpty()) {
-                    draft.phases.forEach { serializablePhase ->
-                        phases.add(draftManager.fromSerializable(serializablePhase))
+                projectCategories = emptyList()
+                
+                // Clear UI states
+                showApproverSearch = false
+                showTeamMemberSearch = false
+                approverSearchQuery = ""
+                teamMemberSearchQuery = ""
+                showPlannedStartDatePicker = false
+                showStartDatePicker = false
+                showEndDatePicker = false
+                showHandoverDatePicker = false
+                showMaintenanceDatePicker = false
+                showMaintenanceDateDropdown = false
+                selectedMaintenanceOption = null
+                
+                // Reset date picker states
+                plannedStartDatePickerState.selectedDateMillis = null
+                startDatePickerState.selectedDateMillis = null
+                endDatePickerState.selectedDateMillis = null
+                handoverDatePickerState.selectedDateMillis = null
+                maintenanceDatePickerState.selectedDateMillis = null
+                
+                // Clear autosave draft
+                draftManager.clearDraft()
+                
+                val draft = draftManager.loadDraftById(draftId)
+                if (draft != null) {
+                    android.util.Log.d("NewProjectScreen", "📥 Loading selected draft: $draftId")
+                    android.util.Log.d("NewProjectScreen", "📋 Draft data - Name: ${draft.projectName}, Client: ${draft.client}, Location: ${draft.location}")
+                    android.util.Log.d("NewProjectScreen", "📋 Draft phases: ${draft.phases.size}, Categories: ${draft.projectCategories.size}")
+                    
+                    // Immediately populate form fields from draft (don't wait for approvers/users)
+                    projectName = draft.projectName
+                    description = draft.description
+                    client = draft.client
+                    location = draft.location
+                    currency = draft.currency.ifEmpty { "INR" }
+                    plannedStartDate = draft.plannedStartDate?.let { Date(it) }
+                    startDate = draft.startDate?.let { Date(it) }
+                    endDate = draft.endDate?.let { Date(it) }
+                    handoverDate = draft.handoverDate?.let { Date(it) }
+                    maintenanceDate = draft.maintenanceDate?.let { Date(it) }
+                    
+                    android.util.Log.d("NewProjectScreen", "✅ Form fields populated - Name: $projectName, Client: $client")
+                    
+                    // Update date picker states
+                    plannedStartDate?.let {
+                        plannedStartDatePickerState.selectedDateMillis = it.time
                     }
-                    android.util.Log.d("NewProjectScreen", "✅ Phases loaded: ${draft.phases.size}")
+                    startDate?.let {
+                        startDatePickerState.selectedDateMillis = it.time
+                    }
+                    endDate?.let {
+                        endDatePickerState.selectedDateMillis = it.time
+                    }
+                    handoverDate?.let {
+                        handoverDatePickerState.selectedDateMillis = it.time
+                    }
+                    maintenanceDate?.let {
+                        maintenanceDatePickerState.selectedDateMillis = it.time
+                    }
+                    
+                    // Reconstruct phases immediately
+                    phases.clear() // Clear any existing phases first
+                    if (draft.phases.isNotEmpty()) {
+                        draft.phases.forEach { serializablePhase ->
+                            phases.add(draftManager.fromSerializable(serializablePhase))
+                        }
+                        android.util.Log.d("NewProjectScreen", "✅ Phases loaded: ${draft.phases.size}")
+                    } else {
+                        phases.add(PhaseDraft())
+                    }
+                    
+                    projectCategories = draft.projectCategories.toMutableList()
+                    
+                    // Mark as loaded and track the loaded draft ID
+                    isDraftLoaded = true
+                    lastLoadedDraftId = draftId
+                    android.util.Log.d("NewProjectScreen", "✅ Draft form fields loaded - waiting for approvers/users")
+                    
+                    // Show toast to user
+                    Toast.makeText(context, "Draft loaded successfully", Toast.LENGTH_SHORT).show()
                 } else {
-                    phases.add(PhaseDraft())
+                    android.util.Log.e("NewProjectScreen", "❌ Draft not found: $draftId")
+                    selectedDraftIdState = null
+                    lastLoadedDraftId = null
+                    Toast.makeText(context, "Draft not found", Toast.LENGTH_SHORT).show()
                 }
-                
-                projectCategories = draft.projectCategories.toMutableList()
-                
-                // Mark as loaded
-                isDraftLoaded = true
-                android.util.Log.d("NewProjectScreen", "✅ Draft form fields loaded - waiting for approvers/users")
-            } else {
-                android.util.Log.e("NewProjectScreen", "❌ Draft not found: $draftId")
-                selectedDraftIdState = null
             }
+        } else {
+            // If selectedDraftIdState becomes null, reset the last loaded draft ID
+            lastLoadedDraftId = null
         }
     }
     
@@ -279,11 +509,10 @@ fun NewProjectScreen(
                     }
                 }
                 
-                // Clear the draft ID after everything is loaded
+                // Clear the draft ID after everything is loaded (don't show duplicate toast)
                 if (availableApprovers.isNotEmpty() && availableUsers.isNotEmpty()) {
                     selectedDraftIdState = null
                     android.util.Log.d("NewProjectScreen", "✅ Selected draft fully loaded - Form ready for editing")
-                    Toast.makeText(context, "Draft loaded. Continue editing your project.", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -291,7 +520,11 @@ fun NewProjectScreen(
     
     LaunchedEffect(Unit) {
         // Only load autosave draft if no selected draft is being loaded and form is empty
-        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null) {
+        // Wait a bit to ensure selectedDraftId is processed first
+        kotlinx.coroutines.delay(300) // Increased delay to ensure draft loading happens first
+        // Don't load autosave if we have a selected draft ID to load
+        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null) {
+            android.util.Log.d("NewProjectScreen", "📥 Loading autosave draft (no selected draft ID)")
             val draft = draftManager.loadDraft()
             if (draft != null) {
                 android.util.Log.d("NewProjectScreen", "📥 Loading draft data")
@@ -305,6 +538,16 @@ fun NewProjectScreen(
                 plannedStartDate = draft.plannedStartDate?.let { Date(it) }
                 startDate = draft.startDate?.let { Date(it) }
                 endDate = draft.endDate?.let { Date(it) }
+                handoverDate = draft.handoverDate?.let { Date(it) }
+                maintenanceDate = draft.maintenanceDate?.let { Date(it) }
+                
+                // Update date picker states
+                handoverDate?.let {
+                    handoverDatePickerState.selectedDateMillis = it.time
+                }
+                maintenanceDate?.let {
+                    maintenanceDatePickerState.selectedDateMillis = it.time
+                }
                 
                 // Reconstruct approver from UID
                 if (draft.approverUid != null) {
@@ -438,7 +681,7 @@ fun NewProjectScreen(
     LaunchedEffect(successMessage) {
         if (successMessage != null) {
             // Clear review data after successful project creation
-            viewModel.setReviewData("", "", "", "", "", null, emptyList(), null, emptyList())
+            viewModel.setReviewData("", "", "", "", "", null, null, null, emptyList(), null, emptyList())
             loadedReviewDataKey = null
             // Clear draft data after successful project creation
             draftManager.clearDraft()
@@ -467,6 +710,8 @@ fun NewProjectScreen(
                 plannedStartDate = plannedStartDate?.time,
                 startDate = startDate?.time,
                 endDate = endDate?.time,
+                handoverDate = handoverDate?.time,
+                maintenanceDate = maintenanceDate?.time,
                 approverUid = selectedApprover?.uid,
                 teamMemberUids = selectedTeamMembers.map { it.uid },
                 phases = phases.map { draftManager.toSerializable(it) },
@@ -488,6 +733,8 @@ fun NewProjectScreen(
                 plannedStartDate = plannedStartDate?.time,
                 startDate = startDate?.time,
                 endDate = endDate?.time,
+                handoverDate = handoverDate?.time,
+                maintenanceDate = maintenanceDate?.time,
                 approverUid = selectedApprover?.uid,
                 teamMemberUids = selectedTeamMembers.map { it.uid },
                 phases = phases.map { draftManager.toSerializable(it) },
@@ -597,7 +844,7 @@ fun NewProjectScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "New Project",
+                                text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -661,13 +908,60 @@ fun NewProjectScreen(
                                     plannedStartDate = plannedStartDate?.time,
                                     startDate = startDate?.time,
                                     endDate = endDate?.time,
+                                    handoverDate = handoverDate?.time,
+                                    maintenanceDate = maintenanceDate?.time,
                                     approverUid = selectedApprover?.uid,
                                     teamMemberUids = selectedTeamMembers.map { it.uid },
                                     phases = phases.map { draftManager.toSerializable(it) },
                                     projectCategories = projectCategories
                                 )
                                 draftManager.saveDraftToList(draft)
-                                Toast.makeText(context, "Draft saved successfully", Toast.LENGTH_SHORT).show()
+                                
+                                // Clear all fields after saving draft
+                                projectName = ""
+                                description = ""
+                                client = ""
+                                location = ""
+                                currency = "INR"
+                                plannedStartDate = null
+                                startDate = null
+                                endDate = null
+                                handoverDate = null
+                                maintenanceDate = null
+                                selectedApprover = null
+                                selectedTeamMembers = emptyList()
+                                phases.clear()
+                                phases.add(PhaseDraft())
+                                projectCategories = emptyList()
+                                
+                                // Clear UI states
+                                showApproverSearch = false
+                                showTeamMemberSearch = false
+                                approverSearchQuery = ""
+                                teamMemberSearchQuery = ""
+                                showPlannedStartDatePicker = false
+                                showStartDatePicker = false
+                                showEndDatePicker = false
+                                showHandoverDatePicker = false
+                                showMaintenanceDatePicker = false
+                                showMaintenanceDateDropdown = false
+                                selectedMaintenanceOption = null
+                                
+                                // Clear autosave draft
+                                draftManager.clearDraft()
+                                
+                                // Reset date picker states
+                                plannedStartDatePickerState.selectedDateMillis = null
+                                startDatePickerState.selectedDateMillis = null
+                                endDatePickerState.selectedDateMillis = null
+                                handoverDatePickerState.selectedDateMillis = null
+                                maintenanceDatePickerState.selectedDateMillis = null
+                                
+                                // Reset draft loaded state
+                                isDraftLoaded = false
+                                selectedDraftIdState = null
+                                
+                                Toast.makeText(context, "Draft saved successfully. All fields cleared.", Toast.LENGTH_SHORT).show()
                             }
                         ) {
                             Icon(
@@ -677,6 +971,59 @@ fun NewProjectScreen(
                             )
                         }
                     }
+            }
+        }
+        
+        // Rejection Reason Display (if project is REVIEW REJECTED)
+        editingProject?.let { project ->
+            if (project.status == "REVIEW REJECTED" && !project.rejectionReason.isNullOrBlank() && projectIdForResubmission != null) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF44336),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Text(
+                                    text = "Rejection Reason",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF44336)
+                                )
+                            }
+                            Text(
+                                text = project.rejectionReason ?: "",
+                                fontSize = 14.sp,
+                                color = Color.Black,
+                                lineHeight = 20.sp
+                            )
+                            Text(
+                                text = "Please review and update the project details, then resubmit for approval.",
+                                fontSize = 12.sp,
+                                color = Color(0xFF666666),
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                            )
+                        }
+                    }
+                }
             }
         }
         
@@ -1292,7 +1639,15 @@ fun NewProjectScreen(
                             shape = RoundedCornerShape(8.dp),
                             isError = fieldError == "startDate_$index",
                             supportingText = if (fieldError == "startDate_$index") {
-                                { Text("Start date is required", color = Color(0xFFD32F2F)) }
+                                { 
+                                    val currentPlannedStartDate = plannedStartDate
+                                    val errorText = if (currentPlannedStartDate != null) {
+                                        "Phase start date must be on or after Planned Start Date (${dateFormatter.format(currentPlannedStartDate)})"
+                                    } else {
+                                        "Start date is required"
+                                    }
+                                    Text(errorText, color = Color(0xFFD32F2F))
+                                }
                             } else null,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
@@ -2013,7 +2368,8 @@ fun NewProjectScreen(
                             selectedApprover = selectedApprover,
                             selectedTeamMembers = selectedTeamMembers,
                             phases = phases,
-                            allExistingPhases = allExistingPhases
+                            allExistingPhases = allExistingPhases,
+                            plannedStartDate = plannedStartDate
                         )
                         
                         if (validationResult.isValid) {
@@ -2025,6 +2381,8 @@ fun NewProjectScreen(
                                 location,
                                 currency,
                                 plannedStartDate,
+                                null, // handoverDate - removed from UI
+                                null, // maintenanceDate - removed from UI
                                 phases,
                                 selectedApprover,
                                 selectedTeamMembers
@@ -2086,8 +2444,9 @@ fun NewProjectScreen(
     // Planned Start Date Picker
     if (showPlannedStartDatePicker) {
         DatePickerDialog(
-            onDateSelected = { selectedDate ->
+            onDateSelected = { selectedDate: Date ->
                 plannedStartDate = selectedDate
+                plannedStartDatePickerState.selectedDateMillis = selectedDate.time
                 showPlannedStartDatePicker = false
             },
             onDismiss = { showPlannedStartDatePicker = false },
@@ -2098,17 +2457,70 @@ fun NewProjectScreen(
     
     // Start Date Picker (per-phase)
     if (showStartDatePicker) {
-        DatePickerDialog(
-            onDateSelected = { selectedDate ->
-                activePhaseIndexForStart?.let { idx ->
-                    phases[idx] = phases[idx].copy(start = selectedDate)
+        activePhaseIndexForStart?.let { idx ->
+            // Get planned start date as minimum date
+            val minDateMillis = plannedStartDate?.time ?: System.currentTimeMillis()
+            
+            // Update date picker state with minimum date
+            LaunchedEffect(showStartDatePicker, plannedStartDate) {
+                if (showStartDatePicker) {
+                    // Set initial date to current phase start date or planned start date
+                    val initialDate = phases[idx].start?.time ?: minDateMillis
+                    startDatePickerState.selectedDateMillis = maxOf(initialDate, minDateMillis)
                 }
-                showStartDatePicker = false
-            },
-            onDismiss = { showStartDatePicker = false },
-            datePickerState = startDatePickerState,
-            title = "Select Start Date"
-        )
+            }
+            
+            DatePickerDialog(
+                onDateSelected = { selectedDate ->
+                    // Validate: Phase start date must be >= Planned start date
+                    val currentPlannedStartDate = plannedStartDate
+                    if (currentPlannedStartDate != null && selectedDate.time < currentPlannedStartDate.time) {
+                        // Normalize dates to 12:00 AM for comparison
+                        val calendarSelected = java.util.Calendar.getInstance().apply {
+                            time = selectedDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        val calendarPlanned = java.util.Calendar.getInstance().apply {
+                            time = currentPlannedStartDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (calendarSelected.time < calendarPlanned.time) {
+                            Toast.makeText(
+                                context,
+                                "Phase start date must be on or after Planned Start Date (${dateFormatter.format(currentPlannedStartDate)})",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            // Set error for this phase
+                            fieldError = "startDate_$idx"
+                            fieldErrorPhaseIndex = idx
+                            showStartDatePicker = false
+                            return@DatePickerDialog
+                        }
+                    }
+                    
+                    // Date is valid, update phase
+                    phases[idx] = phases[idx].copy(start = selectedDate)
+                    // Clear error if it was set
+                    if (fieldError == "startDate_$idx") {
+                        fieldError = null
+                        fieldErrorPhaseIndex = null
+                    }
+                    showStartDatePicker = false
+                },
+                onDismiss = { showStartDatePicker = false },
+                datePickerState = startDatePickerState,
+                title = "Select Start Date",
+                minimumDateMillis = minDateMillis
+            )
+        }
     }
     
     // End Date Picker (per-phase)
@@ -2207,14 +2619,20 @@ fun DatePickerDialog(
     onDateSelected: (Date) -> Unit,
     onDismiss: () -> Unit,
     datePickerState: DatePickerState,
-    title: String
+    title: String,
+    minimumDateMillis: Long? = null
 ) {
-    DatePickerDialog(
+    androidx.compose.material3.DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
                 onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
+                        // Validate minimum date if set
+                        if (minimumDateMillis != null && millis < minimumDateMillis) {
+                            // Don't allow selection of date before minimum
+                            return@TextButton
+                        }
                         onDateSelected(Date(millis))
                     }
                 }
@@ -2228,17 +2646,31 @@ fun DatePickerDialog(
             }
         }
     ) {
-        DatePicker(
-            state = datePickerState,
-            modifier = Modifier.padding(16.dp),
-            title = {
+        Column {
+            // Show warning if minimum date is set
+            if (minimumDateMillis != null) {
+                val minimumDate = Date(minimumDateMillis)
+                val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                 Text(
-                    text = title,
-                    modifier = Modifier.padding(16.dp)
+                    text = "Please select a date on or after ${dateFormatter.format(minimumDate)}",
+                    fontSize = 12.sp,
+                    color = Color(0xFF007AFF),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
-            },
-            showModeToggle = false
-        )
+            }
+            
+            DatePicker(
+                state = datePickerState,
+                modifier = Modifier.padding(16.dp),
+                title = {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                },
+                showModeToggle = false
+            )
+        }
     }
 }
 
@@ -2728,7 +3160,8 @@ fun validateFormAndSetErrors(
     selectedApprover: User?,
     selectedTeamMembers: List<User>,
     phases: List<PhaseDraft>,
-    allExistingPhases: List<com.deeksha.avr.model.Phase> = emptyList()
+    allExistingPhases: List<com.deeksha.avr.model.Phase> = emptyList(),
+    plannedStartDate: Date? = null
 ): ValidationResult {
     // Check project name
     if (projectName.isEmpty()) {
@@ -2802,6 +3235,30 @@ fun validateFormAndSetErrors(
         // Check start date
         if (phase.start == null) {
             return ValidationResult(false, "startDate_$idx", idx)
+        }
+        
+        // Check phase start date is >= planned start date
+        if (plannedStartDate != null) {
+            // Normalize dates to 12:00 AM for comparison
+            val calendarPhaseStart = java.util.Calendar.getInstance().apply {
+                time = phase.start!!
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            val calendarPlanned = java.util.Calendar.getInstance().apply {
+                time = plannedStartDate
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            if (calendarPhaseStart.time < calendarPlanned.time) {
+                return ValidationResult(false, "startDate_$idx", idx)
+            }
         }
         
         // Check end date

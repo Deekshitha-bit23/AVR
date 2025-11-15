@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun ApproverProjectSelectionScreen(
     onProjectSelected: (String) -> Unit,
+    onProjectReview: (String) -> Unit = {}, // Navigation for IN REVIEW projects
     onNavigateToOverallReports: () -> Unit = {},
     onNavigateToAllPendingApprovals: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
@@ -418,7 +419,16 @@ fun ApproverProjectSelectionScreen(
                         items(projects) { project ->
                             NewProjectCard(
                                 project = project,
-                                onProjectClick = { project.id?.let { onProjectSelected(it) } },
+                                onProjectClick = { 
+                                    project.id?.let { projectId ->
+                                        // Check if project is IN REVIEW status
+                                        if (project.status == "IN REVIEW") {
+                                            onProjectReview(projectId)
+                                        } else {
+                                            onProjectSelected(projectId)
+                                        }
+                                    }
+                                },
                                 onChatClick = {},
                                 projectNotifications = notifications.filter { it.projectId == project.id },
                                 showChatIcon = false

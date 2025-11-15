@@ -26,11 +26,13 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -66,12 +68,11 @@ import androidx.compose.material3.DatePickerState
 import androidx.compose.ui.platform.LocalContext
 import java.util.Date
 import com.deeksha.avr.ui.view.user.RequestStatusBottomSheet
-import com.deeksha.avr.repository.AuthRepository
 import com.deeksha.avr.model.User
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.util.Log
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -221,6 +222,43 @@ fun ExpenseListScreen(
         }
     }
     
+    // Check if project is suspended
+    val isProjectSuspended = remember(project.isSuspended, project.suspensionDate) {
+        if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                dateFormatter.isLenient = false
+                val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                
+                if (suspensionDate != null) {
+                    val today = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val suspensionDateAtMidnight = Calendar.getInstance().apply {
+                        time = suspensionDate
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    // If suspension date hasn't passed, project is suspended
+                    today.time <= suspensionDateAtMidnight.time
+                } else {
+                    false
+                }
+            } catch (e: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+    }
+    
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -265,6 +303,36 @@ fun ExpenseListScreen(
                         contentDescription = "Notifications",
                         tint = Color.Black
                     )
+                }
+            }
+            
+            // Project Suspended Banner (blue bar with pause icon)
+            if (isProjectSuspended) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF007AFF)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Pause,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Project Suspended",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White
+                        )
+                    }
                 }
             }
             
@@ -331,16 +399,16 @@ fun ExpenseListScreen(
         }
         }
         
-        // Floating Action Button - Full width
+        // Floating Action Button - Full width (disabled if project is suspended)
         Surface(
-            onClick = onAddExpense,
+            onClick = { if (!isProjectSuspended) onAddExpense() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            color = Color(0xFF007AFF),
+            color = if (isProjectSuspended) Color(0xFFCCCCCC) else Color(0xFF007AFF),
             shape = RoundedCornerShape(16.dp),
-            shadowElevation = 8.dp
+            shadowElevation = if (isProjectSuspended) 0.dp else 8.dp
         ) {
             Row(
                 modifier = Modifier
@@ -353,7 +421,7 @@ fun ExpenseListScreen(
                 Icon(
                     Icons.Default.Notifications,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = if (isProjectSuspended) Color(0xFF999999) else Color.White,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -361,7 +429,7 @@ fun ExpenseListScreen(
                     text = "Add New Expense",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White
+                    color = if (isProjectSuspended) Color(0xFF999999) else Color.White
                 )
             }
         }
@@ -372,7 +440,7 @@ fun ExpenseListScreen(
 fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
     val scope = rememberCoroutineScope()
     var approverUser by remember { mutableStateOf<User?>(null) }
-    val authRepository = remember { AuthRepository(FirebaseFirestore.getInstance()) }
+    val authViewModel: AuthViewModel = hiltViewModel()
     
     // Fetch approver user details
     LaunchedEffect(project.managerId, project.managerIds) {
@@ -380,7 +448,7 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
         if (managerId != null && managerId.isNotEmpty()) {
             scope.launch {
                 try {
-                    approverUser = authRepository.getUserByPhoneNumber(managerId)
+                    approverUser = authViewModel.getUserByPhoneNumber(managerId)
                 } catch (e: Exception) {
                     Log.e("ProjectHeaderCard", "Error loading approver: ${e.message}")
                 }
@@ -399,6 +467,43 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                 .fillMaxWidth()
                 .padding(20.dp)
         ) {
+            // Check if project is suspended (using same logic as ExpenseListScreen)
+            val isProjectSuspended = remember(project.isSuspended, project.suspensionDate) {
+                if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+                    try {
+                        val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                        dateFormatter.isLenient = false
+                        val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                        
+                        if (suspensionDate != null) {
+                            val today = Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            val suspensionDateAtMidnight = Calendar.getInstance().apply {
+                                time = suspensionDate
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            // If suspension date hasn't passed, project is suspended
+                            today.time <= suspensionDateAtMidnight.time
+                        } else {
+                            false
+                        }
+                    } catch (e: Exception) {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+            
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -411,34 +516,193 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                     color = Color.Black
                 )
                 
+                // Check if planned start date has passed
+                val hasPlannedStartDatePassed = remember(project.startDate) {
+                    if (project.startDate.isNullOrBlank()) {
+                        false
+                    } else {
+                        try {
+                            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                            val plannedStartDate = dateFormatter.parse(project.startDate)
+                            if (plannedStartDate != null) {
+                                val today = java.util.Calendar.getInstance().apply {
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                val plannedStartDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                    time = plannedStartDate
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                today.time >= plannedStartDateAtMidnight.time
+                            } else {
+                                false
+                            }
+                        } catch (e: Exception) {
+                            false
+                        }
+                    }
+                }
+                
+                // Check maintenance date to determine badge status
+                val maintenanceStatus = remember(project.maintenanceDate) {
+                    // Check if maintenance date is set
+                    if (project.maintenanceDate.isNullOrBlank()) {
+                        null // No maintenance date, use project status
+                    } else {
+                        try {
+                            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                            dateFormatter.isLenient = false
+                            val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                            
+                            if (maintenanceDate != null) {
+                                val today = java.util.Calendar.getInstance().apply {
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                    time = maintenanceDate
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                // Compare dates: if today > maintenance date, it has passed
+                                val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                                
+                                // If maintenance date has passed (today > maintenance date), show COMPLETED
+                                // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
+                                if (isMaintenanceDatePassed) {
+                                    "COMPLETED"
+                            } else {
+                                    "MAINTENANCE"
+                                }
+                            } else {
+                                null
+                            }
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
+                }
+                
                 // Status badge: Show Draft if no expenses have been added, otherwise use project status
                 val hasNoExpenses = expenses.isEmpty()
-                val isDraft = hasNoExpenses || project.status == "DRAFT"
-                val statusColor = if (isDraft) Color(0xFFFF9800) else Color(0xFF34C759)
-                val statusBgColor = if (isDraft) Color(0xFFFFF3E0) else Color(0xFFE8F5E9)
-                val statusText = if (isDraft) "Draft" else "Active"
+                val baseStatus = if (hasNoExpenses) "DRAFT" else (maintenanceStatus ?: project.status)
+                val isDraft = baseStatus == "DRAFT"
+                val isLocked = baseStatus == "LOCKED"
+                val isInReview = baseStatus == "IN REVIEW"
+                val isReviewRejected = baseStatus == "REVIEW REJECTED"
+                val isCompleted = baseStatus == "COMPLETED"
+                // Use isProjectSuspended for suspended status
+                val isSuspended = isProjectSuspended
+                // Maintenance: maintenance date is set and hasn't passed yet
+                val isMaintenance = baseStatus == "MAINTENANCE"
                 
-                Surface(
-                    color = statusBgColor,
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                // For suspended projects, show light red chip with white text
+                if (isSuspended) {
+                    Column(
+                        horizontalAlignment = Alignment.End
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(statusColor, CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = statusText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = statusColor
-                        )
+                        Surface(
+                            color = Color(0xFFEF5350), // Light red background
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = "SUSPENDED",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                     }
+                } else {
+                    val statusColor = when {
+                        isDraft -> Color(0xFFFF9800)
+                        isLocked -> Color(0xFF9C27B0)
+                        isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
+                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
+                        isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
+                        isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
+                        else -> Color(0xFF34C759)
+                    }
+                    val statusBgColor = when {
+                        isDraft -> Color(0xFFFFF3E0)
+                        isLocked -> Color(0xFFF3E5F5)
+                        isInReview -> Color(0xFFF3E5F5) // Purple background for IN REVIEW
+                        isReviewRejected -> Color(0xFFFFEBEE) // Red background for REVIEW REJECTED
+                        isCompleted -> Color(0xFFF5F5F5) // Light gray background for Completed
+                        isMaintenance -> Color(0xFFFFF8E1) // Light amber background for Maintenance
+                        else -> Color(0xFFE8F5E9)
+                    }
+                    val statusText = when {
+                        isDraft -> "Draft"
+                        isLocked -> "Locked"
+                        isInReview -> "IN REVIEW"
+                        isReviewRejected -> "REVIEW REJECTED"
+                        isCompleted -> "Completed"
+                        isMaintenance -> "Maintenance"
+                        else -> "Active"
+                    }
+                    
+                    Surface(
+                        color = statusBgColor,
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(statusColor, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = statusText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = statusColor
+                            )
+                        }
+                    }
+                }
+            }
+            
+            // Show suspension reason with yellow warning icon below the chip if suspended (right aligned)
+            if (isProjectSuspended && !project.suspensionReason.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFFFC107), // Yellow color
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = project.suspensionReason,
+                        fontSize = 12.sp,
+                        color = Color(0xFF424242),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             

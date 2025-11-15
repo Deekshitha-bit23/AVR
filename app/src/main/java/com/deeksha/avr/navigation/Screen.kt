@@ -61,6 +61,9 @@ sealed class Screen(val route: String) {
     object ApproverProjectDashboard : Screen("approver_project_dashboard/{projectId}") {
         fun createRoute(projectId: String) = "approver_project_dashboard/$projectId"
     }
+    object ApproverProjectReview : Screen("approver_project_review/{projectId}") {
+        fun createRoute(projectId: String) = "approver_project_review/$projectId"
+    }
     object ApproverReports : Screen("approver_reports/{projectId}") {
         fun createRoute(projectId: String) = "approver_reports/$projectId"
     }
@@ -87,6 +90,12 @@ sealed class Screen(val route: String) {
     object ViewAllUsers : Screen("view_all_users")
     object RoleManagement : Screen("role_management")
     object NewProject : Screen("new_project")
+    object NewProjectWithDraft : Screen("new_project/draft/{draftId}") {
+        fun createRoute(draftId: String) = "new_project/draft/$draftId"
+    }
+    object NewProjectWithId : Screen("new_project/{projectId}") {
+        fun createRoute(projectId: String) = "new_project/$projectId"
+    }
     object DraftProjects : Screen("draft_projects")
     object ReviewProject : Screen("review_project")
     object EditProject : Screen("edit_project/{projectId}") {

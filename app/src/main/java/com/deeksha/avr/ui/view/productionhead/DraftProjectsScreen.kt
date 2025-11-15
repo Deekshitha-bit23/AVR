@@ -115,8 +115,9 @@ fun DraftProjectsScreen(
                     DraftProjectCard(
                         draft = draft,
                         onDraftClick = {
+                            android.util.Log.d("DraftProjectsScreen", "🖱️ Draft clicked: ${draft.id}, Name: ${draft.projectName}")
                             onDraftSelected(draft)
-                            onNavigateBack()
+                            // Don't call onNavigateBack() here - let navigation handle it
                         },
                         onDeleteClick = {
                             deleteDraft(draft.id)

@@ -37,6 +37,9 @@ import com.deeksha.avr.viewmodel.TemporaryApproverViewModel
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.DatePickerDefaults
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,10 +73,29 @@ fun EditProjectScreen(
     var currency by remember { mutableStateOf("INR") }
     var selectedManagerId by remember { mutableStateOf("") }
     var selectedTeamMembers by remember { mutableStateOf(setOf<String>()) }
-    var startDate by remember { mutableStateOf<Date?>(null) }
+    var startDate by remember { mutableStateOf<Date?>(null) } // Planned Start Date
+    var handoverDate by remember { mutableStateOf<Date?>(null) }
+    var maintenanceDate by remember { mutableStateOf<Date?>(null) }
     var endDate by remember { mutableStateOf<Date?>(null) }
     var newDepartmentName by remember { mutableStateOf("") }
     var newDepartmentBudget by remember { mutableStateOf("") }
+    
+    // Date picker states
+    var showPlannedStartDatePicker by remember { mutableStateOf(false) }
+    var showHandoverDatePicker by remember { mutableStateOf(false) }
+    var showMaintenanceDatePicker by remember { mutableStateOf(false) }
+    val plannedStartDatePickerState = rememberDatePickerState()
+    val handoverDatePickerState = rememberDatePickerState()
+    val maintenanceDatePickerState = rememberDatePickerState()
+    
+    // Date validation errors
+    var handoverDateError by remember { mutableStateOf<String?>(null) }
+    var maintenanceDateError by remember { mutableStateOf<String?>(null) }
+    
+    // Edit states for date fields
+    var isEditingPlannedStartDate by remember { mutableStateOf(false) }
+    var isEditingHandoverDate by remember { mutableStateOf(false) }
+    var isEditingMaintenanceDate by remember { mutableStateOf(false) }
     
     // Delete dialog state
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -81,10 +103,37 @@ fun EditProjectScreen(
     val canDeleteProject by viewModel.canDeleteProject.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     
+    // Status change confirmation dialog state
+    var showStatusChangeConfirmation by remember { mutableStateOf(false) }
+    var pendingStatusChange by remember { mutableStateOf<String?>(null) }
+    var originalStatus by remember { mutableStateOf<String?>(null) }
+    
     // Project status
     var projectStatus by remember { mutableStateOf("DRAFT") }
     var showStatusDropdown by remember { mutableStateOf(false) }
     val statusOptions = listOf("DRAFT", "ACTIVE", "INACTIVE", "COMPLETED", "HANDOVER")
+    
+    // Project Suspension states
+    var enableSuspension by remember { mutableStateOf(false) }
+    var suspendedUntil by remember { mutableStateOf<Date?>(null) }
+    var selectedSuspensionReason by remember { mutableStateOf<String?>(null) }
+    var showSuspensionReasonDropdown by remember { mutableStateOf(false) }
+    var suspensionNotes by remember { mutableStateOf("") }
+    var showSuspendedUntilDatePicker by remember { mutableStateOf(false) }
+    var suspensionReasonError by remember { mutableStateOf<String?>(null) }
+    var suspensionNotesError by remember { mutableStateOf<String?>(null) }
+    val suspendedUntilDatePickerState = rememberDatePickerState()
+    val suspensionReasons = listOf(
+        "Payment Milestone Delay",
+        "Site Access/Permit Hold",
+        "Design Approval Pending",
+        "Vendor/Material Shortage",
+        "Safety Non-Compliance",
+        "Regulatory Pending",
+        "Resource Reallocation",
+        "Weather/Force Majeure",
+        "Other"
+    )
     
     // Edit states for each field
     var isEditingProjectName by remember { mutableStateOf(false) }
@@ -111,9 +160,11 @@ fun EditProjectScreen(
         tempApproverViewModel.loadTemporaryApprovers(projectId)
     }
     
-    // Update form when project is loaded
-    LaunchedEffect(editingProject) {
+    // Update form when project is loaded - use project ID and suspension state as key to ensure updates
+    LaunchedEffect(editingProject?.id, editingProject?.isSuspended, editingProject?.suspensionDate, editingProject?.suspensionReason) {
         editingProject?.let { project ->
+            try {
+                android.util.Log.d("EditProjectScreen", "Loading project for edit: ${project.name}, status: ${project.status}, maintenanceDate: ${project.maintenanceDate}")
             projectName = project.name
             description = project.description
             client = project.client
@@ -122,15 +173,108 @@ fun EditProjectScreen(
             selectedManagerId = project.managerId ?: project.managerIds.firstOrNull() ?: ""
             selectedTeamMembers = project.teamMembers.toSet()
             projectStatus = project.status
+            originalStatus = project.status
             
             project.startDate?.let { start ->
+                try {
                 val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    inputFormat.isLenient = false
                 startDate = inputFormat.parse(start)
+                startDate?.let {
+                    plannedStartDatePickerState.selectedDateMillis = it.time
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("EditProjectScreen", "Error parsing startDate: $start - ${e.message}", e)
+                    startDate = null
+                }
+            }
+            
+            project.handoverDate?.let { handover ->
+                try {
+                val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    inputFormat.isLenient = false
+                handoverDate = inputFormat.parse(handover)
+                handoverDate?.let {
+                    handoverDatePickerState.selectedDateMillis = it.time
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("EditProjectScreen", "Error parsing handoverDate: $handover - ${e.message}", e)
+                    handoverDate = null
+                }
+            }
+            
+            project.maintenanceDate?.let { maintenance ->
+                try {
+                val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    inputFormat.isLenient = false
+                maintenanceDate = inputFormat.parse(maintenance)
+                maintenanceDate?.let {
+                    maintenanceDatePickerState.selectedDateMillis = it.time
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("EditProjectScreen", "Error parsing maintenanceDate: $maintenance - ${e.message}", e)
+                    maintenanceDate = null
+                }
             }
             
             project.endDate?.let { end ->
+                try {
                 val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    inputFormat.isLenient = false
                 endDate = inputFormat.parse(end)
+                } catch (e: Exception) {
+                    android.util.Log.e("EditProjectScreen", "Error parsing endDate: $end - ${e.message}", e)
+                    endDate = null
+                }
+            }
+            
+            // Load suspension data - toggle should be enabled if isSuspended is true
+            val wasSuspensionEnabled = enableSuspension
+            enableSuspension = project.isSuspended == true
+            android.util.Log.d("EditProjectScreen", "🔄 Loading suspension state - isSuspended: ${project.isSuspended}, enableSuspension: $enableSuspension, wasEnabled: $wasSuspensionEnabled")
+            
+            if (enableSuspension) {
+                // Load suspension date if present
+                if (!project.suspensionDate.isNullOrBlank()) {
+                    try {
+                        val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                        inputFormat.isLenient = false
+                        suspendedUntil = inputFormat.parse(project.suspensionDate)
+                        suspendedUntil?.let {
+                            suspendedUntilDatePickerState.selectedDateMillis = it.time
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("EditProjectScreen", "Error parsing suspensionDate: ${project.suspensionDate} - ${e.message}", e)
+                        suspendedUntil = null
+                    }
+                } else {
+                    suspendedUntil = null
+                }
+                
+                // Load suspension reason if present
+                if (!project.suspensionReason.isNullOrBlank()) {
+                    val reason = project.suspensionReason
+                    // Check if reason matches any of the predefined reasons
+                    if (reason in suspensionReasons) {
+                        selectedSuspensionReason = reason
+                        suspensionNotes = ""
+                    } else {
+                        // It's a custom note (from "Other")
+                        selectedSuspensionReason = "Other"
+                        suspensionNotes = reason
+                    }
+                } else {
+                    selectedSuspensionReason = null
+                    suspensionNotes = ""
+                }
+            } else {
+                suspendedUntil = null
+                selectedSuspensionReason = null
+                suspensionNotes = ""
+            }
+            } catch (e: Exception) {
+                android.util.Log.e("EditProjectScreen", "❌ Error loading project data: ${e.message}", e)
+                // Don't crash - just log the error
             }
         }
     }
@@ -304,6 +448,59 @@ fun EditProjectScreen(
                                 color = Color(0xFFD32F2F),
                                 modifier = Modifier.padding(16.dp)
                             )
+                        }
+                    }
+                }
+                
+                // Rejection Reason Display (if project is REVIEW REJECTED)
+                editingProject?.let { project ->
+                    if (project.status == "REVIEW REJECTED" && !project.rejectionReason.isNullOrBlank()) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = null,
+                                            tint = Color(0xFFF44336),
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Text(
+                                            text = "Rejection Reason",
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFF44336)
+                                        )
+                                    }
+                                    Text(
+                                        text = project.rejectionReason ?: "",
+                                        fontSize = 14.sp,
+                                        color = Color.Black,
+                                        lineHeight = 20.sp
+                                    )
+                                    Text(
+                                        text = "Please review and update the project details, then resubmit for approval.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF666666),
+                                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -482,6 +679,130 @@ fun EditProjectScreen(
                     )
                 }
                 
+                // Planned Start Date Card
+                item {
+                    DateFieldCard(
+                        icon = Icons.Default.DateRange,
+                        iconColor = Color(0xFF4285F4),
+                        title = "Planned Start Date",
+                        date = startDate,
+                        isEditing = isEditingPlannedStartDate,
+                        onEditClick = { isEditingPlannedStartDate = !isEditingPlannedStartDate },
+                        onDateClick = { showPlannedStartDatePicker = true },
+                        onSave = {
+                            isEditingPlannedStartDate = false
+                        },
+                        minDate = null, // No minimum for planned start date
+                        errorMessage = null
+                    )
+                }
+                
+                // Handover Date Card
+                item {
+                    DateFieldCard(
+                        icon = Icons.Default.CheckCircle,
+                        iconColor = Color(0xFF4285F4),
+                        title = "Handover Date",
+                        date = handoverDate,
+                        isEditing = isEditingHandoverDate,
+                        onEditClick = { isEditingHandoverDate = !isEditingHandoverDate },
+                        onDateClick = { showHandoverDatePicker = true },
+                        onSave = {
+                            // Validate handover date >= planned start date
+                            val currentStartDate = startDate
+                            if (currentStartDate != null && handoverDate != null) {
+                                val calendarHandover = java.util.Calendar.getInstance().apply {
+                                    time = handoverDate!!
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                val calendarPlanned = java.util.Calendar.getInstance().apply {
+                                    time = currentStartDate
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                if (calendarHandover.time < calendarPlanned.time) {
+                                    handoverDateError = "Handover date must be on or after Planned Start Date"
+                                    return@DateFieldCard
+                                }
+                            }
+                            handoverDateError = null
+                            isEditingHandoverDate = false
+                        },
+                        minDate = startDate,
+                        errorMessage = handoverDateError
+                    )
+                }
+                
+                // Maintenance Date Card
+                item {
+                    val maintenanceInfoText = remember(handoverDate, maintenanceDate) {
+                        if (handoverDate != null && maintenanceDate != null) {
+                            val calendar = java.util.Calendar.getInstance()
+                            calendar.time = handoverDate!!
+                            val handoverYear = calendar.get(java.util.Calendar.YEAR)
+                            val handoverMonth = calendar.get(java.util.Calendar.MONTH)
+                            
+                            calendar.time = maintenanceDate!!
+                            val maintenanceYear = calendar.get(java.util.Calendar.YEAR)
+                            val maintenanceMonth = calendar.get(java.util.Calendar.MONTH)
+                            
+                            val monthsDiff = (maintenanceYear - handoverYear) * 12 + (maintenanceMonth - handoverMonth)
+                            if (monthsDiff > 0) {
+                                "$monthsDiff ${if (monthsDiff == 1) "month" else "months"} from handover"
+                            } else null
+                        } else null
+                    }
+                    
+                    DateFieldCard(
+                        icon = Icons.Default.Build,
+                        iconColor = Color(0xFFFF9800),
+                        title = "Maintenance Date",
+                        date = maintenanceDate,
+                        isEditing = isEditingMaintenanceDate,
+                        onEditClick = { isEditingMaintenanceDate = !isEditingMaintenanceDate },
+                        onDateClick = { showMaintenanceDatePicker = true },
+                        onSave = {
+                            // Validate maintenance date >= handover date (or planned start date if no handover)
+                            val minDateForMaintenance = handoverDate ?: startDate
+                            if (minDateForMaintenance != null && maintenanceDate != null) {
+                                val calendarMaintenance = java.util.Calendar.getInstance().apply {
+                                    time = maintenanceDate!!
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                val calendarMin = java.util.Calendar.getInstance().apply {
+                                    time = minDateForMaintenance
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                if (calendarMaintenance.time < calendarMin.time) {
+                                    val minDateName = if (handoverDate != null) "Handover Date" else "Planned Start Date"
+                                    maintenanceDateError = "Maintenance date must be on or after $minDateName"
+                                    return@DateFieldCard
+                                }
+                            }
+                            maintenanceDateError = null
+                            isEditingMaintenanceDate = false
+                        },
+                        minDate = handoverDate ?: startDate,
+                        errorMessage = maintenanceDateError,
+                        infoText = maintenanceInfoText
+                    )
+                }
+                
                 // Project Status Card
                 item {
                     Card(
@@ -588,6 +909,286 @@ fun EditProjectScreen(
                     }
                 }
                 
+                // Project Suspension Card
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Stop,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF44336),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Text(
+                                        text = "Project Suspension",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFC107),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            
+                            // Enable Suspension toggle
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Enable Suspension",
+                                    fontSize = 16.sp,
+                                    color = Color.Black
+                                )
+                                Switch(
+                                    checked = enableSuspension,
+                                    onCheckedChange = { enableSuspension = it },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF4CAF50),
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = Color(0xFFBDBDBD)
+                                    )
+                                )
+                            }
+                            
+                            if (enableSuspension) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                
+                                // Suspended Until date field
+                                Column {
+                                    Text(
+                                        text = "Suspended Until",
+                                        fontSize = 14.sp,
+                                        color = Color(0xFF8E8E93),
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showSuspendedUntilDatePicker = true },
+                                        color = Color(0xFFF5F5F5),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = suspendedUntil?.let {
+                                                    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(it)
+                                                } ?: "Select date",
+                                                fontSize = 16.sp,
+                                                color = if (suspendedUntil != null) Color.Black else Color(0xFF8E8E93)
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Default.DateRange,
+                                                contentDescription = null,
+                                                tint = Color(0xFF8E8E93),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                
+                                Spacer(modifier = Modifier.height(16.dp))
+                                
+                                // Reason for Suspension dropdown
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Reason for Suspension",
+                                            fontSize = 14.sp,
+                                            color = Color(0xFF8E8E93),
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                        Text(
+                                            text = " *",
+                                            fontSize = 14.sp,
+                                            color = Color(0xFFF44336),
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                    }
+                                    Box {
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showSuspensionReasonDropdown = true },
+                                            color = Color(0xFFF5F5F5),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = selectedSuspensionReason ?: "Select reason",
+                                                    fontSize = 16.sp,
+                                                    color = if (selectedSuspensionReason != null) Color.Black else Color(0xFF8E8E93)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF8E8E93),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = showSuspensionReasonDropdown,
+                                            onDismissRequest = { showSuspensionReasonDropdown = false },
+                                            modifier = Modifier
+                                                .background(Color.White, RoundedCornerShape(8.dp))
+                                                .fillMaxWidth()
+                                        ) {
+                                            suspensionReasons.forEach { reason ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = reason,
+                                                                fontSize = 16.sp,
+                                                                color = Color.Black
+                                                            )
+                                                            if (reason == selectedSuspensionReason) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.Check,
+                                                                    contentDescription = null,
+                                                                    tint = Color(0xFF4285F4),
+                                                                    modifier = Modifier.size(20.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        selectedSuspensionReason = reason
+                                                        showSuspensionReasonDropdown = false
+                                                        suspensionReasonError = null
+                                                        // Clear suspension notes if not "Other"
+                                                        if (reason != "Other") {
+                                                            suspensionNotes = ""
+                                                            suspensionNotesError = null
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (suspensionReasonError != null) {
+                                        Text(
+                                            text = suspensionReasonError!!,
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFF44336),
+                                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                        )
+                                    }
+                                }
+                                
+                                // Suspension Notes field (only shown when "Other" is selected)
+                                if (selectedSuspensionReason == "Other") {
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Column {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Suspension Notes",
+                                                fontSize = 14.sp,
+                                                color = Color(0xFF8E8E93),
+                                                modifier = Modifier.padding(bottom = 8.dp)
+                                            )
+                                            Text(
+                                                text = " *",
+                                                fontSize = 14.sp,
+                                                color = Color(0xFFF44336),
+                                                modifier = Modifier.padding(bottom = 8.dp)
+                                            )
+                                        }
+                                        OutlinedTextField(
+                                            value = suspensionNotes,
+                                            onValueChange = { 
+                                                suspensionNotes = it
+                                                if (it.isNotBlank()) {
+                                                    suspensionNotesError = null
+                                                } else if (enableSuspension && selectedSuspensionReason == "Other") {
+                                                    suspensionNotesError = "Suspension notes are required"
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(100.dp),
+                                            placeholder = {
+                                                Text(
+                                                    text = "Enter suspension notes (required)",
+                                                    color = Color(0xFF8E8E93)
+                                                )
+                                            },
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = if (suspensionNotesError != null) Color(0xFFF44336) else Color(0xFF4285F4),
+                                                unfocusedBorderColor = if (suspensionNotesError != null) Color(0xFFF44336) else Color(0xFFBDBDBD),
+                                                errorBorderColor = Color(0xFFF44336)
+                                            ),
+                                            shape = RoundedCornerShape(8.dp),
+                                            maxLines = 4,
+                                            isError = suspensionNotesError != null
+                                        )
+                                        if (suspensionNotesError != null) {
+                                            Text(
+                                                text = suspensionNotesError!!,
+                                                fontSize = 12.sp,
+                                                color = Color(0xFFF44336),
+                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "${suspensionNotes.length} characters",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF8E8E93),
+                                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                
                 // Team Management Card
                 item {
                     TeamManagementCard(
@@ -635,10 +1236,81 @@ fun EditProjectScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = {
+                            // Validate suspension reason if suspension is enabled
+                            if (enableSuspension) {
+                                if (suspendedUntil == null) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Please select a suspension date",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@Button
+                                }
+                                
+                                if (selectedSuspensionReason == null) {
+                                    suspensionReasonError = "Reason is required"
+                                    return@Button
+                                } else {
+                                    suspensionReasonError = null
+                                }
+                                
+                                // Validate suspension notes if "Other" is selected
+                                if (selectedSuspensionReason == "Other" && suspensionNotes.isBlank()) {
+                                    suspensionNotesError = "Suspension notes are required"
+                                    return@Button
+                                } else {
+                                    suspensionNotesError = null
+                                }
+                            }
+                            
                             if (projectName.isNotBlank() && selectedManagerId.isNotBlank() && selectedTeamMembers.isNotEmpty()) {
                                 val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
                                 val endTimestamp = endDate?.let { Timestamp(it) }
                                 
+                                // Format dates for storage (dd/MM/yyyy format)
+                                val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                val handoverDateString = handoverDate?.let { dateFormat.format(it) }
+                                val maintenanceDateString = maintenanceDate?.let { dateFormat.format(it) }
+                                
+                                // Format suspension date if suspension is enabled
+                                val suspensionDateString = if (enableSuspension && suspendedUntil != null) {
+                                    dateFormat.format(suspendedUntil)
+                                } else {
+                                    null
+                                }
+                                
+                                // Get suspension reason (use notes if "Other" is selected)
+                                val finalSuspensionReason = if (enableSuspension && selectedSuspensionReason != null) {
+                                    if (selectedSuspensionReason == "Other") {
+                                        suspensionNotes
+                                    } else {
+                                        selectedSuspensionReason
+                                    }
+                                } else {
+                                    null
+                                }
+                                
+                                // If project is REVIEW REJECTED, set status to IN REVIEW when resubmitting
+                                // Otherwise, let ViewModel handle status based on suspension logic
+                                val newStatus = if (editingProject?.status == "REVIEW REJECTED") {
+                                    "IN REVIEW"
+                                } else {
+                                    projectStatus
+                                }
+                                
+                                // Check if status has changed to ACTIVE, MAINTENANCE, or COMPLETED
+                                // and show confirmation dialog if dates will be updated
+                                val statusChanged = originalStatus != null && originalStatus != newStatus
+                                val willUpdateDates = statusChanged && (newStatus == "ACTIVE" || newStatus == "MAINTENANCE" || newStatus == "COMPLETED")
+                                
+                                if (willUpdateDates) {
+                                    // Show confirmation dialog before saving
+                                    pendingStatusChange = newStatus
+                                    showStatusChangeConfirmation = true
+                                    return@Button
+                                }
+                                
+                                // Proceed with save if no date updates needed
                                 viewModel.updateProject(
                                     projectId = projectId,
                                     projectName = projectName,
@@ -648,11 +1320,16 @@ fun EditProjectScreen(
                                     currency = currency,
                                     startDate = startTimestamp,
                                     endDate = endTimestamp,
+                                    handoverDate = handoverDateString,
+                                    maintenanceDate = maintenanceDateString,
                                     totalBudget = totalBudget,
                                     managerId = selectedManagerId,
                                     teamMemberIds = selectedTeamMembers.toList(),
                                     departmentBudgets = departmentBudgets,
-                                    status = projectStatus
+                                    status = newStatus,
+                                    isSuspended = enableSuspension,
+                                    suspensionDate = suspensionDateString,
+                                    suspensionReason = finalSuspensionReason
                                 )
                             }
                         },
@@ -670,7 +1347,7 @@ fun EditProjectScreen(
                             )
                         } else {
                             Text(
-                                text = "Save Changes",
+                                text = if (editingProject?.status == "REVIEW REJECTED") "Resubmit for Review" else "Save Changes",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -691,6 +1368,115 @@ fun EditProjectScreen(
             }
         }
         
+        // Status Change Confirmation Dialog
+        if (showStatusChangeConfirmation && pendingStatusChange != null) {
+            val dateChangeMessage = when (pendingStatusChange) {
+                "ACTIVE" -> "Planned Start Date will be updated to today's date if it's in the future."
+                "MAINTENANCE" -> "Handover Date will be updated to today's date if it's in the future."
+                "COMPLETED" -> "Handover Date and Maintenance Date will be updated to today's date if they're in the future."
+                else -> ""
+            }
+            
+            AlertDialog(
+                onDismissRequest = {
+                    showStatusChangeConfirmation = false
+                    pendingStatusChange = null
+                },
+                title = {
+                    Text(
+                        text = "Confirm Status Change",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                },
+                text = {
+                    Column {
+                        Text(
+                            text = "Are you sure you want to save changes and update the project status to ${pendingStatusChange}?",
+                            fontSize = 16.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        if (dateChangeMessage.isNotEmpty()) {
+                            Text(
+                                text = dateChangeMessage,
+                                fontSize = 14.sp,
+                                color = Color(0xFFFF9800),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
+                            val endTimestamp = endDate?.let { Timestamp(it) }
+                            
+                            // Format dates for storage (dd/MM/yyyy format)
+                            val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                            val handoverDateString = handoverDate?.let { dateFormat.format(it) }
+                            val maintenanceDateString = maintenanceDate?.let { dateFormat.format(it) }
+                            
+                            // Format suspension date if suspension is enabled
+                            val suspensionDateString = if (enableSuspension && suspendedUntil != null) {
+                                dateFormat.format(suspendedUntil)
+                            } else {
+                                null
+                            }
+                            
+                            // Get suspension reason (use notes if "Other" is selected)
+                            val finalSuspensionReason = if (enableSuspension && selectedSuspensionReason != null) {
+                                if (selectedSuspensionReason == "Other") {
+                                    suspensionNotes
+                                } else {
+                                    selectedSuspensionReason
+                                }
+                            } else {
+                                null
+                            }
+                            
+                            viewModel.updateProject(
+                                projectId = projectId,
+                                projectName = projectName,
+                                description = description,
+                                client = client,
+                                location = location,
+                                currency = currency,
+                                startDate = startTimestamp,
+                                endDate = endTimestamp,
+                                handoverDate = handoverDateString,
+                                maintenanceDate = maintenanceDateString,
+                                totalBudget = totalBudget,
+                                managerId = selectedManagerId,
+                                teamMemberIds = selectedTeamMembers.toList(),
+                                departmentBudgets = departmentBudgets,
+                                status = pendingStatusChange!!,
+                                isSuspended = enableSuspension,
+                                suspensionDate = suspensionDateString,
+                                suspensionReason = finalSuspensionReason
+                            )
+                            
+                            showStatusChangeConfirmation = false
+                            pendingStatusChange = null
+                        }
+                    ) {
+                        Text("Confirm", color = Color(0xFF4285F4))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showStatusChangeConfirmation = false
+                            pendingStatusChange = null
+                        }
+                    ) {
+                        Text("Cancel", color = Color.Gray)
+                    }
+                }
+            )
+        }
+        
         // View All Team Members Sheet
         if (showViewAllTeamMembersSheet && editingProject != null) {
             val selectedTeamMembersList = availableUsers.filter { it.phone in selectedTeamMembers }
@@ -708,6 +1494,27 @@ fun EditProjectScreen(
                     val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
                     val endTimestamp = endDate?.let { Timestamp(it) }
                     
+                    // Format dates for storage (dd/MM/yyyy format)
+                    val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                    val handoverDateString = handoverDate?.let { dateFormat.format(it) }
+                    val maintenanceDateString = maintenanceDate?.let { dateFormat.format(it) }
+                    
+                    // Format suspension data
+                    val suspensionDateString = if (enableSuspension && suspendedUntil != null) {
+                        dateFormat.format(suspendedUntil)
+                    } else {
+                        null
+                    }
+                    val finalSuspensionReason = if (enableSuspension && selectedSuspensionReason != null) {
+                        if (selectedSuspensionReason == "Other") {
+                            suspensionNotes
+                        } else {
+                            selectedSuspensionReason
+                        }
+                    } else {
+                        null
+                    }
+                    
                     viewModel.updateProject(
                         projectId = projectId,
                         projectName = projectName,
@@ -717,11 +1524,16 @@ fun EditProjectScreen(
                         currency = currency,
                         startDate = startTimestamp,
                         endDate = endTimestamp,
+                        handoverDate = handoverDateString,
+                        maintenanceDate = maintenanceDateString,
                         totalBudget = totalBudget,
                         managerId = selectedManagerId,
                         teamMemberIds = updatedTeamMembers.toList(),
                         departmentBudgets = departmentBudgets,
-                        status = projectStatus
+                        status = projectStatus,
+                        isSuspended = enableSuspension,
+                        suspensionDate = suspensionDateString,
+                        suspensionReason = finalSuspensionReason
                     )
                     
                     // Reload project to get updated data
@@ -762,6 +1574,23 @@ fun EditProjectScreen(
                     val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
                     val endTimestamp = endDate?.let { Timestamp(it) }
                     
+                    // Format suspension data
+                    val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                    val suspensionDateString = if (enableSuspension && suspendedUntil != null) {
+                        dateFormat.format(suspendedUntil)
+                    } else {
+                        null
+                    }
+                    val finalSuspensionReason = if (enableSuspension && selectedSuspensionReason != null) {
+                        if (selectedSuspensionReason == "Other") {
+                            suspensionNotes
+                        } else {
+                            selectedSuspensionReason
+                        }
+                    } else {
+                        null
+                    }
+                    
                     viewModel.updateProject(
                         projectId = projectId,
                         projectName = projectName,
@@ -775,7 +1604,10 @@ fun EditProjectScreen(
                         managerId = selectedManagerId,
                         teamMemberIds = updatedTeamMembers.toList(),
                         departmentBudgets = departmentBudgets,
-                        status = projectStatus
+                        status = projectStatus,
+                        isSuspended = enableSuspension,
+                        suspensionDate = suspensionDateString,
+                        suspensionReason = finalSuspensionReason
                     )
                     
                     // Reload project to get updated data
@@ -783,8 +1615,210 @@ fun EditProjectScreen(
                 }
             )
         }
+        
+        // Suspended Until Date Picker
+        if (showSuspendedUntilDatePicker) {
+            EditProjectDatePickerDialog(
+                onDateSelected = { date ->
+                    suspendedUntil = date
+                    suspendedUntilDatePickerState.selectedDateMillis = date.time
+                    showSuspendedUntilDatePicker = false
+                },
+                onDismiss = { showSuspendedUntilDatePicker = false },
+                datePickerState = suspendedUntilDatePickerState,
+                title = "Select Suspended Until Date"
+            )
+        }
+        
+        // Planned Start Date Picker
+        if (showPlannedStartDatePicker) {
+            EditProjectDatePickerDialog(
+                onDateSelected = { selectedDate: Date ->
+                    startDate = selectedDate
+                    plannedStartDatePickerState.selectedDateMillis = selectedDate.time
+                    showPlannedStartDatePicker = false
+                },
+                onDismiss = { showPlannedStartDatePicker = false },
+                datePickerState = plannedStartDatePickerState,
+                title = "Select Planned Start Date"
+            )
+        }
+        
+        // Handover Date Picker
+        if (showHandoverDatePicker) {
+            val minDateMillis = startDate?.time
+            if (minDateMillis != null) {
+                LaunchedEffect(showHandoverDatePicker) {
+                    if (handoverDate != null) {
+                        handoverDatePickerState.selectedDateMillis = maxOf(handoverDate!!.time, minDateMillis)
+                    } else {
+                        handoverDatePickerState.selectedDateMillis = minDateMillis
+                    }
+                }
+            }
+            
+            EditProjectDatePickerDialog(
+                onDateSelected = { selectedDate: Date ->
+                    // Validate: Handover date must be >= Planned Start Date
+                    val currentStartDate = startDate
+                    if (currentStartDate != null) {
+                        val calendarSelected = java.util.Calendar.getInstance().apply {
+                            time = selectedDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        val calendarPlanned = java.util.Calendar.getInstance().apply {
+                            time = currentStartDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (calendarSelected.time < calendarPlanned.time) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Handover date must be on or after Planned Start Date",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return@EditProjectDatePickerDialog
+                        }
+                    }
+                    handoverDate = selectedDate
+                    handoverDatePickerState.selectedDateMillis = selectedDate.time
+                    handoverDateError = null
+                    showHandoverDatePicker = false
+                },
+                onDismiss = { showHandoverDatePicker = false },
+                datePickerState = handoverDatePickerState,
+                title = "Select Handover Date",
+                minimumDateMillis = minDateMillis
+            )
+        }
+        
+        // Maintenance Date Picker
+        if (showMaintenanceDatePicker) {
+            val minDateForMaintenance = handoverDate ?: startDate
+            val minDateMillis = minDateForMaintenance?.time
+            if (minDateMillis != null) {
+                LaunchedEffect(showMaintenanceDatePicker) {
+                    if (maintenanceDate != null) {
+                        maintenanceDatePickerState.selectedDateMillis = maxOf(maintenanceDate!!.time, minDateMillis)
+                    } else {
+                        maintenanceDatePickerState.selectedDateMillis = minDateMillis
+                    }
+                }
+            }
+            
+            EditProjectDatePickerDialog(
+                onDateSelected = { selectedDate: Date ->
+                    // Validate: Maintenance date must be >= Handover Date (or Planned Start Date)
+                    if (minDateForMaintenance != null) {
+                        val calendarSelected = java.util.Calendar.getInstance().apply {
+                            time = selectedDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        val calendarMin = java.util.Calendar.getInstance().apply {
+                            time = minDateForMaintenance
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (calendarSelected.time < calendarMin.time) {
+                            val minDateName = if (handoverDate != null) "Handover Date" else "Planned Start Date"
+                            android.widget.Toast.makeText(
+                                context,
+                                "Maintenance date must be on or after $minDateName",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return@EditProjectDatePickerDialog
+                        }
+                    }
+                    maintenanceDate = selectedDate
+                    maintenanceDatePickerState.selectedDateMillis = selectedDate.time
+                    maintenanceDateError = null
+                    showMaintenanceDatePicker = false
+                },
+                onDismiss = { showMaintenanceDatePicker = false },
+                datePickerState = maintenanceDatePickerState,
+                title = "Select Maintenance Date",
+                minimumDateMillis = minDateMillis
+            )
+        }
     }
     
+}
+
+/**
+ * Date Picker Dialog Component for Edit Project Screen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditProjectDatePickerDialog(
+    onDateSelected: (Date) -> Unit,
+    onDismiss: () -> Unit,
+    datePickerState: DatePickerState,
+    title: String,
+    minimumDateMillis: Long? = null
+) {
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        // Validate minimum date if set
+                        if (minimumDateMillis != null && millis < minimumDateMillis) {
+                            return@TextButton
+                        }
+                        onDateSelected(Date(millis))
+                    }
+                }
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        Column {
+            // Show warning if minimum date is set
+            if (minimumDateMillis != null) {
+                val minimumDate = Date(minimumDateMillis)
+                val dateFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                Text(
+                    text = "Please select a date on or after ${dateFormatter.format(minimumDate)}",
+                    fontSize = 12.sp,
+                    color = Color(0xFF007AFF),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            
+            DatePicker(
+                state = datePickerState,
+                modifier = Modifier.padding(16.dp),
+                title = {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                },
+                showModeToggle = false
+            )
+        }
+    }
 }
 
 /**
@@ -880,6 +1914,214 @@ fun ProjectFieldCard(
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         displayContent()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Date Field Card with date picker and "Past Date" badge
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateFieldCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconColor: Color,
+    title: String,
+    date: Date?,
+    isEditing: Boolean,
+    onEditClick: () -> Unit,
+    onDateClick: () -> Unit,
+    onSave: () -> Unit,
+    minDate: Date? = null,
+    errorMessage: String? = null,
+    infoText: String? = null
+) {
+    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    val currentDate = remember {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.time
+    }
+    
+    val isPastDate = remember(date) {
+        date?.let {
+            val calendarDate = java.util.Calendar.getInstance().apply {
+                time = it
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            calendarDate.time < currentDate.time
+        } ?: false
+    }
+    
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                }
+                // Edit button - pencil icon
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit",
+                        tint = Color(0xFF4285F4),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (isEditing) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onDateClick() },
+                    color = Color(0xFFF5F5F5),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = date?.let { dateFormatter.format(it) } ?: "Select date",
+                            fontSize = 16.sp,
+                            color = if (date == null) Color(0xFF8E8E93) else Color.Black,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.DateRange,
+                            contentDescription = "Select Date",
+                            tint = Color(0xFF4285F4),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorMessage,
+                        fontSize = 12.sp,
+                        color = Color(0xFFD32F2F),
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { onEditClick() }) {
+                        Text("Cancel", color = Color.Gray)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onSave,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4285F4))
+                    ) {
+                        Text("Save", color = Color.White)
+                    }
+                }
+            } else {
+                Surface(
+                    color = Color(0xFFF5F5F5),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = date?.let { dateFormatter.format(it) } ?: "No date set",
+                                    fontSize = 16.sp,
+                                    color = Color.Black,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (infoText != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = infoText,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF8E8E93)
+                                    )
+                                }
+                            }
+                            if (isPastDate) {
+                                Surface(
+                                    color = Color(0xFFFF9800),
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.padding(start = 8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DateRange,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "Past Date",
+                                            fontSize = 10.sp,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

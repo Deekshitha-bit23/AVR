@@ -57,9 +57,6 @@ class ProjectViewModel @Inject constructor(
                         }
                         .collect { projectList ->
                             Log.d("ProjectViewModel", "📦 Received ${projectList.size} projects for user $userId")
-                            projectList.forEach { project ->
-                                Log.d("ProjectViewModel", "  📋 Project: ${project.name} (ID: ${project.id})")
-                            }
                             _projects.value = projectList
                             _isLoading.value = false
                         }
@@ -76,9 +73,6 @@ class ProjectViewModel @Inject constructor(
                         }
                         .collect { projectList ->
                             Log.d("ProjectViewModel", "📦 Received ${projectList.size} projects")
-                            projectList.forEach { project ->
-                                Log.d("ProjectViewModel", "  📋 Project: ${project.name} (ID: ${project.id})")
-                            }
                             _projects.value = projectList
                             _isLoading.value = false
                         }

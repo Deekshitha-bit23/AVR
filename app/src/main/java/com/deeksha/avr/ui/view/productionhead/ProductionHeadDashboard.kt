@@ -547,10 +547,124 @@ fun ProductionHeadProjectCard(
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF4CAF50)
                 )
+                
+                // Check suspension status from backend
+                val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
+                    if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+                        try {
+                            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                            dateFormatter.isLenient = false
+                            val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                            
+                            if (suspensionDate != null) {
+                                val today = java.util.Calendar.getInstance().apply {
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                    time = suspensionDate
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                // If suspension date hasn't passed, show SUSPENDED
+                                if (today.time <= suspensionDateAtMidnight.time) {
+                                    "SUSPENDED"
+                                } else {
+                                    null // Suspension date has passed, use project status
+                                }
+                            } else {
+                                null
+                            }
+                        } catch (e: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                }
+                
+                // Check maintenance date to determine badge status
+                val maintenanceStatus = remember(project.maintenanceDate) {
+                    // Check if maintenance date is set
+                    if (project.maintenanceDate.isNullOrBlank()) {
+                        android.util.Log.d("ProductionHeadDashboard", "Maintenance check: No maintenance date set")
+                        null // No maintenance date, use project status
+                    } else {
+                        try {
+                            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                            dateFormatter.isLenient = false
+                            val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                            
+                            android.util.Log.d("ProductionHeadDashboard", "Maintenance check - maintenanceDate: ${project.maintenanceDate}")
+                            
+                            if (maintenanceDate != null) {
+                                val today = java.util.Calendar.getInstance().apply {
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                    time = maintenanceDate
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.time
+                                
+                                // Compare dates: if today > maintenance date, it has passed
+                                val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                                
+                                android.util.Log.d("ProductionHeadDashboard", "Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
+                                android.util.Log.d("ProductionHeadDashboard", "Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed")
+                                
+                                // If maintenance date has passed (today > maintenance date), show COMPLETED
+                                // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
+                                if (isMaintenanceDatePassed) {
+                                    android.util.Log.d("ProductionHeadDashboard", "✅ Showing COMPLETED (maintenance date has passed)")
+                                    "COMPLETED"
+                                } else {
+                                    android.util.Log.d("ProductionHeadDashboard", "✅ Showing MAINTENANCE (maintenance date is today or future)")
+                                    "MAINTENANCE"
+                                }
+                            } else {
+                                android.util.Log.d("ProductionHeadDashboard", "Maintenance check: Failed to parse maintenance date")
+                                null
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("ProductionHeadDashboard", "Maintenance check error: ${e.message}", e)
+                            null
+                        }
+                    }
+                }
+                
+                // Priority: Suspension > Maintenance > Project Status
+                val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+                android.util.Log.d("ProductionHeadDashboard", "Display status: $displayStatus (project status: ${project.status}, suspensionStatus: $suspensionStatus, maintenanceStatus: $maintenanceStatus)")
+                
+                // Status color based on project status
+                val statusColor = when {
+                    displayStatus == "MAINTENANCE" -> Color(0xFFFFC107) // Amber for Maintenance
+                    displayStatus == "COMPLETED" -> Color(0xFF9E9E9E) // Gray for Completed
+                    displayStatus == "ACTIVE" -> Color(0xFF4CAF50)
+                    displayStatus == "IN REVIEW" -> Color(0xFF9C27B0) // Purple for IN REVIEW
+                    displayStatus == "REVIEW REJECTED" -> Color(0xFFF44336) // Red for REVIEW REJECTED
+                    displayStatus == "DRAFT" -> Color(0xFFFF9800)
+                    displayStatus == "LOCKED" -> Color(0xFF9C27B0)
+                    displayStatus == "SUSPENDED" -> Color(0xFFFF5722)
+                    else -> Color(0xFFF44336)
+                }
                 Text(
-                    text = project.status,
+                    text = displayStatus,
                     fontSize = 12.sp,
-                    color = if (project.status == "ACTIVE") Color(0xFF4CAF50) else Color(0xFFF44336)
+                    color = statusColor
                 )
             }
         }

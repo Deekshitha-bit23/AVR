@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.PhaseDraft
@@ -39,17 +41,23 @@ fun ReviewProjectScreen(
     location: String,
     currency: String,
     plannedStartDate: Date?,
+    handoverDate: Date?,
+    maintenanceDate: Date?,
     phases: List<PhaseDraft>,
     selectedApprover: User?,
     selectedTeamMembers: List<User>,
     onNavigateBack: () -> Unit,
     onProjectCreated: () -> Unit,
+    projectIdForResubmission: String? = null, // For resubmitting REVIEW REJECTED projects
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val successMessage by viewModel.successMessage.collectAsState()
+    
+    // State for showing success dialog
+    var showSuccessDialog by remember { mutableStateOf(false) }
     
     // Debug logging for phases
     LaunchedEffect(phases) {
@@ -136,21 +144,52 @@ fun ReviewProjectScreen(
                                 }
                             }
                             
-                            viewModel.createProject(
-                                projectName = projectName,
-                                description = description,
-                                client = client,
-                                location = location,
-                                currency = currency,
-                                startDate = plannedStartDate?.let { com.google.firebase.Timestamp(it) } ?: com.google.firebase.Timestamp.now(),
-                                endDate = null,
-                                totalBudget = calculatedBudget, // Use calculated budget from phases
-                                managerId = selectedApprover!!.phone,
-                                teamMemberIds = selectedTeamMembers.map { it.phone },
-                                departmentBudgets = emptyList(),
-                                categories = emptyList(),
-                                phases = phasesToSave
-                            )
+                            // Format dates for storage
+                            val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                            val handoverDateString = handoverDate?.let { dateFormatter.format(it) }
+                            val maintenanceDateString = maintenanceDate?.let { dateFormatter.format(it) }
+                            
+                            if (projectIdForResubmission != null) {
+                                // Update existing project for resubmission
+                                viewModel.updateProject(
+                                    projectId = projectIdForResubmission,
+                                    projectName = projectName,
+                                    description = description,
+                                    client = client,
+                                    location = location,
+                                    currency = currency,
+                                    startDate = plannedStartDate?.let { com.google.firebase.Timestamp(it) } ?: com.google.firebase.Timestamp.now(),
+                                    endDate = null,
+                                    handoverDate = handoverDateString,
+                                    maintenanceDate = maintenanceDateString,
+                                    totalBudget = calculatedBudget,
+                                    managerId = selectedApprover!!.phone,
+                                    teamMemberIds = selectedTeamMembers.map { it.phone },
+                                    departmentBudgets = emptyList(),
+                                    categories = emptyList(),
+                                    phases = phasesToSave,
+                                    status = "IN REVIEW" // Set status to IN REVIEW when resubmitting
+                                )
+                            } else {
+                                // Create new project
+                                viewModel.createProject(
+                                    projectName = projectName,
+                                    description = description,
+                                    client = client,
+                                    location = location,
+                                    currency = currency,
+                                    startDate = plannedStartDate?.let { com.google.firebase.Timestamp(it) } ?: com.google.firebase.Timestamp.now(),
+                                    endDate = null,
+                                    handoverDate = handoverDateString,
+                                    maintenanceDate = maintenanceDateString,
+                                    totalBudget = calculatedBudget, // Use calculated budget from phases
+                                    managerId = selectedApprover!!.phone,
+                                    teamMemberIds = selectedTeamMembers.map { it.phone },
+                                    departmentBudgets = emptyList(),
+                                    categories = emptyList(),
+                                    phases = phasesToSave
+                                )
+                            }
                         } catch (e: Exception) {
                             Log.e("ReviewProjectScreen", "❌ Error creating project: ${e.message}", e)
                             Toast.makeText(context, "Error creating project: ${e.message}", Toast.LENGTH_LONG).show()
@@ -222,6 +261,20 @@ fun ReviewProjectScreen(
                             val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
                             dateFormatter.format(it)
                         } ?: "Not specified")
+                        if (handoverDate != null) {
+                            HorizontalDivider(color = Color(0xFFE5E5E5), thickness = 1.dp)
+                            KeyValueRow("Handover Date", {
+                                val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                dateFormatter.format(handoverDate)
+                            }())
+                        }
+                        if (maintenanceDate != null) {
+                            HorizontalDivider(color = Color(0xFFE5E5E5), thickness = 1.dp)
+                            KeyValueRow("Maintenance Date", {
+                                val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                dateFormatter.format(maintenanceDate)
+                            }())
+                        }
                         HorizontalDivider(color = Color(0xFFE5E5E5), thickness = 1.dp)
                         KeyValueRow("Total Budget", "$currencySymbol ${String.format("%.0f", totalBudget)}")
                     }
@@ -507,17 +560,86 @@ fun ReviewProjectScreen(
         }
     }
     
-    // Handle success/error messages
+    // Show success dialog when project is created
     LaunchedEffect(successMessage) {
         if (successMessage?.isNotEmpty() == true) {
-            onProjectCreated()
-            viewModel.clearSuccessMessage()
+            showSuccessDialog = true
         }
     }
     
+    // Handle error messages
     LaunchedEffect(error) {
         error?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+        }
+    }
+    
+    // Success Dialog - Project Status Pop-up
+    if (showSuccessDialog) {
+        Dialog(
+            onDismissRequest = {
+                // Don't allow dismissing by clicking outside
+            },
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    // Title
+                    Text(
+                        text = "Project Status",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    
+                    // Message
+                    Text(
+                        text = "Project created successfully! The project is now IN REVIEW and will be sent to the approver for approval.",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color.Black,
+                        lineHeight = 22.sp
+                    )
+                    
+                    // OK Button
+                    Button(
+                        onClick = {
+                            showSuccessDialog = false
+                            viewModel.clearSuccessMessage()
+                            onProjectCreated()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF007AFF)
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "OK",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
         }
     }
 }

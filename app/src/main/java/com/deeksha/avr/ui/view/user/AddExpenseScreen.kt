@@ -239,9 +239,9 @@ fun AddExpenseScreen(
     
     // Helper function to check if phase is disabled
     fun isPhaseDisabled(phase: com.deeksha.avr.model.Phase): Boolean {
-        // Check if project is disabled (INACTIVE, COMPLETED, HANDOVER)
+        // Check if project is disabled (INACTIVE, COMPLETED, HANDOVER, LOCKED)
         val projectStatus = project.status.uppercase()
-        val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER")
+        val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED")
         
         // Check if phase is not active
         if (!phase.isEnabled) return true
@@ -297,8 +297,8 @@ fun AddExpenseScreen(
         return isProjectDisabled
     }
     
-    // Check if project is disabled
-    val isProjectDisabled = project.status.uppercase() in listOf("INACTIVE", "COMPLETED", "HANDOVER")
+    // Check if project is disabled (including LOCKED status - when planned date > current date)
+    val isProjectDisabled = project.status.uppercase() in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED")
     
     // Predefined category options for USER role with an 'Other' option
     val predefinedCategories = remember {
@@ -1012,7 +1012,13 @@ fun AddExpenseScreen(
                                                 false
                                             }
                                         } == true -> "This phase has not started yet. Cannot add expenses."
-                                        isProjectDisabled -> "Project is disabled. Cannot add expenses."
+                                        isProjectDisabled -> {
+                                            if (project.status.uppercase() == "LOCKED") {
+                                                "Project is locked until planned start date. Cannot add expenses."
+                                            } else {
+                                                "Project is disabled. Cannot add expenses."
+                                            }
+                                        }
                                         else -> "This phase is disabled. Please enable it to add expenses."
                                     }
                                     Row(

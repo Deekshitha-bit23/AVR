@@ -36,16 +36,58 @@ class ProjectRepository @Inject constructor(
             val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
             
             // Convert Timestamp to String for dates
-            val startDateString = when (val startDate = projectData["startDate"]) {
+            // Check both startDate and plannedDate (for backward compatibility)
+            val startDateString = when {
+                projectData.containsKey("startDate") -> {
+                    when (val startDate = projectData["startDate"]) {
                 is com.google.firebase.Timestamp -> dateFormatter.format(startDate.toDate())
-                is String -> startDate
+                        is String -> if (startDate.isNotBlank()) startDate else null
+                        else -> null
+                    }
+                }
+                projectData.containsKey("plannedDate") -> {
+                    when (val plannedDate = projectData["plannedDate"]) {
+                        is com.google.firebase.Timestamp -> dateFormatter.format(plannedDate.toDate())
+                        is String -> if (plannedDate.isNotBlank()) plannedDate else null
+                        else -> null
+                    }
+                }
                 else -> null
+            }
+            
+            if (startDateString != null) {
+                Log.d("ProjectRepository", "📅 Parsed startDate/plannedDate for project ${doc.id}: $startDateString")
             }
             
             val endDateString = when (val endDate = projectData["endDate"]) {
                 is com.google.firebase.Timestamp -> dateFormatter.format(endDate.toDate())
                 is String -> endDate
                 else -> null
+            }
+            
+            val handoverDateString = when (val handoverDate = projectData["handoverDate"]) {
+                is com.google.firebase.Timestamp -> dateFormatter.format(handoverDate.toDate())
+                is String -> if (handoverDate.isNotBlank()) handoverDate else null
+                else -> null
+            }
+            
+            if (handoverDateString != null) {
+                Log.d("ProjectRepository", "📅 Parsed handoverDate for project ${doc.id}: $handoverDateString")
+            } else {
+                Log.d("ProjectRepository", "⚠️ No handoverDate found for project ${doc.id} (raw value: ${projectData["handoverDate"]})")
+            }
+            
+            val maintenanceDateString = when (val maintenanceDate = projectData["maintenanceDate"]) {
+                is com.google.firebase.Timestamp -> dateFormatter.format(maintenanceDate.toDate())
+                is String -> if (maintenanceDate.isNotBlank()) maintenanceDate else null
+                else -> null
+            }
+            
+            // Log maintenance date for debugging
+            if (maintenanceDateString != null) {
+                Log.d("ProjectRepository", "📅 Parsed maintenanceDate for project ${doc.id}: $maintenanceDateString")
+            } else {
+                Log.d("ProjectRepository", "⚠️ No maintenanceDate found for project ${doc.id} (raw value: ${projectData["maintenanceDate"]})")
             }
             
             // Handle createdAt and updatedAt - ensure they're non-null Timestamps
@@ -79,6 +121,8 @@ class ProjectRepository @Inject constructor(
                 status = projectData["status"] as? String ?: "INACTIVE",
                 startDate = startDateString,
                 endDate = endDateString,
+                handoverDate = handoverDateString,
+                maintenanceDate = maintenanceDateString,
                 teamMembers = (projectData["teamMembers"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                 managerIds = managerIds,
                 tempApproverID = projectData["tempApproverID"] as? String,
@@ -95,8 +139,18 @@ class ProjectRepository @Inject constructor(
                     (it.value as? Number)?.toDouble() ?: 0.0 
                 },
                 categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String },
-                temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String
-            )
+                temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String,
+                rejectionReason = projectData["rejectionReason"] as? String,
+                // Suspension fields
+                isSuspended = projectData["isSuspended"] as? Boolean,
+                suspensionDate = projectData["suspensionDate"] as? String,
+                suspensionReason = projectData["suspensionReason"] as? String
+            ).also {
+                // Log suspension fields for debugging
+                if (it.isSuspended == true) {
+                    Log.d("ProjectRepository", "📋 Parsed suspension fields for project ${doc.id}: isSuspended=${it.isSuspended}, suspensionDate=${it.suspensionDate}, suspensionReason=${it.suspensionReason}")
+                }
+            }
         } catch (e: Exception) {
             Log.e("ProjectRepository", "Error parsing project document ${doc.id}: ${e.message}", e)
             null
@@ -164,10 +218,9 @@ class ProjectRepository @Inject constructor(
                         }
                     } ?: emptyList()
                     
+                    // Skip expensive status checks during initial load for better performance
+                    // Status will be checked on-demand when project is opened
                     Log.d("ProjectRepository", "🎯 Sending ${projects.size} projects for user $userId to UI")
-                    projects.forEach { project ->
-                        Log.d("ProjectRepository", "  📋 User Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
-                    }
                     
                     trySend(projects)
                 }
@@ -248,10 +301,8 @@ class ProjectRepository @Inject constructor(
                 // Note: We'll do this filtering in a different way since we can't call suspend functions in filter
                 val activeTemporaryProjects = acceptedTemporaryProjects
 
+                // Skip expensive status checks during initial load for better performance
                 Log.d("ProjectRepository", "🎯 Sending ${activeTemporaryProjects.size} active temporary approver projects for user $userId to UI")
-                activeTemporaryProjects.forEach { project ->
-                    Log.d("ProjectRepository", "  📋 Active Temporary Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
-                }
                 
                 trySend(activeTemporaryProjects)
             }
@@ -300,12 +351,8 @@ class ProjectRepository @Inject constructor(
                 // Combine regular and temporary projects
                 val allProjects = (regularProjects + temporaryProjects).distinctBy { it.id }
 
+                // Skip expensive status checks during initial load for better performance
                 Log.d("ProjectRepository", "🎯 Sending ${allProjects.size} projects for user $userId to UI (${regularProjects.size} regular + ${temporaryProjects.size} temporary)")
-                allProjects.forEach { project ->
-                    val managerId = project.managerId ?: project.managerIds.firstOrNull()
-                    val projectType = if (managerId == userId) "Regular" else "Temporary"
-                    Log.d("ProjectRepository", "  📋 $projectType Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
-                }
                 
                 trySend(allProjects)
             }
@@ -335,7 +382,7 @@ class ProjectRepository @Inject constructor(
                     val project = parseProjectFromDocument(document)
                     if (project != null) {
                         Log.d("ProjectRepository", "✅ Found project in current customer: ${project.name}")
-                        return project
+                            return checkAndSuspendProjectIfNeeded(project)
                     }
                 }
             }
@@ -358,7 +405,7 @@ class ProjectRepository @Inject constructor(
                         val project = parseProjectFromDocument(document)
                         if (project != null) {
                             Log.d("ProjectRepository", "✅ Found project in customer $customerId: ${project.name}")
-                            return project
+                            return checkAndSuspendProjectIfNeeded(project)
                         }
                     }
                 } catch (e: Exception) {
@@ -514,7 +561,7 @@ class ProjectRepository @Inject constructor(
      * - For Production Head: Use their UID as customerId
      * - For Users/Approvers: Use their customerId field from the user document (don't create customer documents)
      */
-    private suspend fun getCurrentUserCustomerId(): String? {
+    suspend fun getCurrentUserCustomerId(): String? {
         return try {
             // Get Firebase Auth current user UID
             val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
@@ -951,7 +998,7 @@ class ProjectRepository @Inject constructor(
     suspend fun createProject(project: Project, customerId: String): Result<String> {
         return try {
             // Create project under customers/{customerId}/Projects subcollection
-            val projectData = mapOf(
+            val projectData = mutableMapOf<String, Any>(
                 "name" to project.name,
                 "description" to project.description,
                 "client" to project.client,
@@ -959,15 +1006,37 @@ class ProjectRepository @Inject constructor(
                 "currency" to project.currency,
                 "budget" to project.budget,
                 "status" to project.status,
-                "startDate" to project.startDate,
-                "endDate" to project.endDate,
+                "startDate" to (project.startDate ?: ""),
+                "endDate" to (project.endDate ?: ""),
                 "teamMembers" to project.teamMembers,
                 "managerIds" to project.managerIds,
-                "tempApproverID" to project.tempApproverID,
-                "Allow_Template_Overrides" to project.Allow_Template_Overrides,
                 "createdAt" to project.createdAt,
                 "updatedAt" to project.updatedAt
             )
+            
+            // Add handoverDate if set
+            if (!project.handoverDate.isNullOrBlank()) {
+                projectData["handoverDate"] = project.handoverDate
+                Log.d("ProjectRepository", "📅 Saving handoverDate: ${project.handoverDate}")
+            }
+            
+            // Add maintenanceDate if set
+            if (!project.maintenanceDate.isNullOrBlank()) {
+                projectData["maintenanceDate"] = project.maintenanceDate
+                Log.d("ProjectRepository", "📅 Saving maintenanceDate: ${project.maintenanceDate}")
+            }
+            
+            // Add optional fields
+            project.tempApproverID?.let { projectData["tempApproverID"] = it }
+            project.Allow_Template_Overrides?.let { projectData["Allow_Template_Overrides"] = it }
+            
+            // Also save as plannedDate for backward compatibility (if startDate is set)
+            if (!project.startDate.isNullOrBlank()) {
+                projectData["plannedDate"] = project.startDate
+                Log.d("ProjectRepository", "📅 Saving plannedDate (alias for startDate): ${project.startDate}")
+            }
+            
+            Log.d("ProjectRepository", "📦 Creating project with dates - startDate: ${project.startDate}, handoverDate: ${project.handoverDate}, maintenanceDate: ${project.maintenanceDate}")
             
             val docRef = firestore.collection("customers")
                 .document(customerId)
@@ -978,7 +1047,7 @@ class ProjectRepository @Inject constructor(
             Log.d("ProjectRepository", "✅ Created project under customers/$customerId/Projects: ${docRef.id}")
             Result.success(docRef.id)
         } catch (e: Exception) {
-            Log.e("ProjectRepository", "❌ Error creating project: ${e.message}")
+            Log.e("ProjectRepository", "❌ Error creating project: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -1237,7 +1306,7 @@ class ProjectRepository @Inject constructor(
             }
             
             // Update project data
-            val projectData = mapOf(
+            val projectData = mutableMapOf<String, Any>(
                 "name" to project.name,
                 "description" to project.description,
                 "client" to project.client,
@@ -1245,21 +1314,92 @@ class ProjectRepository @Inject constructor(
                 "currency" to project.currency,
                 "budget" to project.budget,
                 "status" to project.status,
-                "startDate" to project.startDate,
-                "endDate" to project.endDate,
+                "startDate" to (project.startDate ?: ""),
+                "endDate" to (project.endDate ?: ""),
                 "teamMembers" to project.teamMembers,
                 "managerIds" to project.managerIds,
-                "tempApproverID" to project.tempApproverID,
-                "Allow_Template_Overrides" to project.Allow_Template_Overrides,
                 "updatedAt" to com.google.firebase.Timestamp.now()
             )
             
-            firestore.collection("customers")
+            // Add handoverDate if set
+            if (!project.handoverDate.isNullOrBlank()) {
+                projectData["handoverDate"] = project.handoverDate
+                Log.d("ProjectRepository", "📅 Updating handoverDate: ${project.handoverDate}")
+            } else {
+                // Remove handoverDate if it's empty (use FieldValue.delete())
+                projectData["handoverDate"] = com.google.firebase.firestore.FieldValue.delete()
+            }
+            
+            // Add maintenanceDate if set
+            if (!project.maintenanceDate.isNullOrBlank()) {
+                projectData["maintenanceDate"] = project.maintenanceDate
+                Log.d("ProjectRepository", "📅 Updating maintenanceDate: ${project.maintenanceDate}")
+            } else {
+                // Remove maintenanceDate if it's empty (use FieldValue.delete())
+                projectData["maintenanceDate"] = com.google.firebase.firestore.FieldValue.delete()
+            }
+            
+            // Also save as plannedDate for backward compatibility (if startDate is set)
+            if (!project.startDate.isNullOrBlank()) {
+                projectData["plannedDate"] = project.startDate
+                Log.d("ProjectRepository", "📅 Updating plannedDate (alias for startDate): ${project.startDate}")
+            }
+            
+            // Add optional fields only if they are not null
+            project.tempApproverID?.let { projectData["tempApproverID"] = it }
+            project.Allow_Template_Overrides?.let { projectData["Allow_Template_Overrides"] = it }
+            
+            Log.d("ProjectRepository", "📦 Updating project with dates - startDate: ${project.startDate}, handoverDate: ${project.handoverDate}, maintenanceDate: ${project.maintenanceDate}")
+            
+            // Add rejectionReason if present
+            if (project.rejectionReason != null && project.rejectionReason.isNotBlank()) {
+                projectData["rejectionReason"] = project.rejectionReason
+            }
+            
+            // Add suspension fields if present
+            if (project.isSuspended == true) {
+                projectData["isSuspended"] = true
+                if (!project.suspensionDate.isNullOrBlank()) {
+                    projectData["suspensionDate"] = project.suspensionDate
+                    Log.d("ProjectRepository", "📅 Updating suspensionDate: ${project.suspensionDate}")
+                }
+                if (!project.suspensionReason.isNullOrBlank()) {
+                    projectData["suspensionReason"] = project.suspensionReason
+                    Log.d("ProjectRepository", "📝 Updating suspensionReason: ${project.suspensionReason}")
+                }
+            }
+            
+            val projectRef = firestore.collection("customers")
                 .document(customerId)
                 .collection("Projects")
                 .document(projectId)
-                .update(projectData)
-                .await()
+            
+            // Build delete map for fields that should be removed
+            val deleteData = mutableMapOf<String, Any>()
+            if (project.rejectionReason == null || project.rejectionReason.isBlank()) {
+                deleteData["rejectionReason"] = com.google.firebase.firestore.FieldValue.delete()
+            }
+            if (project.handoverDate.isNullOrBlank()) {
+                deleteData["handoverDate"] = com.google.firebase.firestore.FieldValue.delete()
+            }
+            if (project.maintenanceDate.isNullOrBlank()) {
+                deleteData["maintenanceDate"] = com.google.firebase.firestore.FieldValue.delete()
+            }
+            // Remove suspension fields if suspension is disabled
+            if (project.isSuspended != true) {
+                deleteData["isSuspended"] = com.google.firebase.firestore.FieldValue.delete()
+                deleteData["suspensionDate"] = com.google.firebase.firestore.FieldValue.delete()
+                deleteData["suspensionReason"] = com.google.firebase.firestore.FieldValue.delete()
+                Log.d("ProjectRepository", "🗑️ Removing suspension fields (isSuspended=false or null)")
+            }
+            
+            // Update project data
+            if (deleteData.isNotEmpty()) {
+                projectRef.update(deleteData as Map<String, Any>).await()
+            }
+            
+            // Update the main project data
+            projectRef.update(projectData).await()
             
             Log.d("ProjectRepository", "✅ Updated project: $projectId in customer: $customerId")
             Result.success(Unit)
@@ -1762,104 +1902,346 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    // Direct method to get all projects for debugging purposes - ONLY from Project1 collection
+    // Direct method to get all projects - optimized
     suspend fun getAllProjects(): List<Project> {
         return try {
-            Log.d("ProjectRepository", "🔍 Getting all projects directly for debugging (from Project1 collection only)")
-            val snapshot = firestore.collection("Project1").get().await()
+            // Get current user's customer ID
+            val customerId = getCurrentUserCustomerId()
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ No customer ID found")
+                return emptyList()
+            }
+            
+            val snapshot = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .get()
+                .await()
             
             val projects = snapshot.documents.mapNotNull { doc ->
                 parseProjectFromDocument(doc)
             }
             
-            Log.d("ProjectRepository", "✅ Found ${projects.size} projects in total")
-            projects.forEach { project ->
-                Log.d("ProjectRepository", "  📋 Project: ${project.name} (ID: ${project.id}, Budget: ${project.budget})")
-            }
+            Log.d("ProjectRepository", "✅ Found ${projects.size} projects")
             projects
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error getting all projects: ${e.message}")
-            e.printStackTrace()
             emptyList()
         }
     }
     
-    // Get all projects as a Flow for production heads - from all customers/{customerId}/Projects
+    // Get all projects as a Flow for production heads - optimized to only fetch current customer's projects
     fun getAllProjectsFlow(): Flow<List<Project>> = callbackFlow {
-        Log.d("ProjectRepository", "🔥 Starting to fetch all projects for production head (from all customers/Projects)")
+        Log.d("ProjectRepository", "🔥 Starting to fetch projects for production head")
 
-        val allProjects = mutableListOf<Project>()
-        val projectListeners = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
-        
-        // Helper function to fetch and listen to projects for a customer
-        fun setupCustomerProjectsListener(customerId: String) {
-            val listener = firestore.collection("customers")
-                .document(customerId)
-                .collection("Projects")
-                .addSnapshotListener { projectsSnapshot, error ->
-                    if (error != null) {
-                        Log.e("ProjectRepository", "❌ Error fetching projects for customer $customerId: ${error.message}")
-                        return@addSnapshotListener
-                    }
-                    
-                    // Remove old projects for this customer (if any)
-                    allProjects.removeAll { true } // For simplicity, we'll rebuild the list each time
-                    
-                    // Rebuild list from all active listeners
-                    // This will be handled by the customer listener
-                }
-            
-            projectListeners.add(listener)
+        // Get current user's customer ID using coroutine
+        var customerId: String? = null
+        try {
+            customerId = getCurrentUserCustomerId()
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error getting customer ID: ${e.message}")
         }
         
-        // Listen to customers collection
-        val customerListener = firestore.collection("customers")
-            .addSnapshotListener { customersSnapshot, error ->
+        if (customerId == null) {
+            Log.e("ProjectRepository", "❌ No customer ID found")
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        
+        Log.d("ProjectRepository", "📧 Using customer ID: $customerId")
+        
+        // Listen to only the current customer's projects for better performance
+        val listener = firestore.collection("customers")
+            .document(customerId)
+            .collection("Projects")
+            .addSnapshotListener { projectsSnapshot, error ->
                 if (error != null) {
-                    Log.e("ProjectRepository", "❌ Error fetching customers: ${error.message}")
+                    Log.e("ProjectRepository", "❌ Error fetching projects: ${error.message}")
                     return@addSnapshotListener
                 }
                 
-                // Fetch projects from all customers synchronously
-                CoroutineScope(Dispatchers.IO).launch {
-                    val fetchedProjects = mutableListOf<Project>()
-                    
-                    customersSnapshot?.documents?.forEach { customerDoc ->
-                        val customerId = customerDoc.id
-                        try {
-                            val projectsSnapshot = firestore.collection("customers")
-                                .document(customerId)
-                                .collection("Projects")
-                                .get()
-                                .await()
-                            
-                            val customerProjects = projectsSnapshot.documents.mapNotNull { doc ->
-                                parseProjectFromDocument(doc)
-                            }
-                            
-                            Log.d("ProjectRepository", "📊 Found ${customerProjects.size} projects for customer: $customerId")
-                            fetchedProjects.addAll(customerProjects)
-                        } catch (e: Exception) {
-                            Log.e("ProjectRepository", "❌ Error fetching projects for customer $customerId: ${e.message}")
-                        }
-                    }
-                    
-                    allProjects.clear()
-                    allProjects.addAll(fetchedProjects)
-                    
-                    Log.d("ProjectRepository", "🎯 Sending ${allProjects.size} total projects from all customers/Projects to UI")
-                    trySend(allProjects.toList())
-                }
+                val projects = projectsSnapshot?.documents?.mapNotNull { doc ->
+                    parseProjectFromDocument(doc)
+                } ?: emptyList()
+                
+                Log.d("ProjectRepository", "🎯 Sending ${projects.size} projects to UI")
+                trySend(projects)
             }
 
         awaitClose {
-            Log.d("ProjectRepository", "🔚 Closing all projects listeners")
-            customerListener.remove()
-            projectListeners.forEach { it.remove() }
+            Log.d("ProjectRepository", "🔚 Closing projects listener")
+            listener.remove()
         }
     }
     
-    suspend fun updateProjectStatus(projectId: String, newStatus: String): Result<Unit> {
+    /**
+     * Check if a phase is currently active based on:
+     * 1. Phase is enabled
+     * 2. Phase start date <= current date (or no start date)
+     * 3. Phase end date >= current date (or no end date)
+     */
+    private fun isPhaseCurrentlyActive(phase: com.deeksha.avr.model.Phase, currentDate: java.util.Date): Boolean {
+        // Phase must be enabled
+        if (!phase.isEnabled) {
+            return false
+        }
+        
+        val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+        
+        // Check start date - phase must have started (or no start date means always active)
+        if (!phase.startDate.isNullOrBlank()) {
+            try {
+                val phaseStartDate = dateFormatter.parse(phase.startDate)
+                phaseStartDate?.let {
+                    val cal = java.util.Calendar.getInstance()
+                    cal.time = it
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    cal.set(java.util.Calendar.MINUTE, 0)
+                    cal.set(java.util.Calendar.SECOND, 0)
+                    cal.set(java.util.Calendar.MILLISECOND, 0)
+                    val phaseStart = cal.time
+                    if (currentDate.before(phaseStart)) {
+                        return false // Phase hasn't started yet
+                    }
+                }
+            } catch (e: Exception) {
+                // Invalid date format, skip date check
+            }
+        }
+        
+        // Check end date - phase must not have ended (or no end date means always active)
+        if (!phase.endDate.isNullOrBlank()) {
+            try {
+                val phaseEndDate = dateFormatter.parse(phase.endDate)
+                phaseEndDate?.let {
+                    val cal = java.util.Calendar.getInstance()
+                    cal.time = it
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    cal.set(java.util.Calendar.MINUTE, 0)
+                    cal.set(java.util.Calendar.SECOND, 0)
+                    cal.set(java.util.Calendar.MILLISECOND, 0)
+                    val phaseEnd = cal.time
+                    if (currentDate.after(phaseEnd)) {
+                        return false // Phase has ended
+                    }
+                }
+            } catch (e: Exception) {
+                // Invalid date format, skip date check
+            }
+        }
+        
+        return true
+    }
+    
+    /**
+     * Check if a project should be suspended based on:
+     * 1. Planned start date has passed or is today (current date >= planned start date)
+     * 2. No active phases exist (enabled and within their date range)
+     */
+    private suspend fun shouldSuspendProject(project: Project): Boolean {
+        return try {
+            // Check if planned start date exists and has passed or is today
+            val startDate = project.startDate
+            if (startDate.isNullOrBlank()) {
+                return false // No start date, can't determine if it should be suspended
+            }
+            
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val plannedStartDate = dateFormatter.parse(startDate)
+            
+            if (plannedStartDate == null) {
+                Log.w("ProjectRepository", "⚠️ Could not parse start date for project ${project.id}: $startDate")
+                return false
+            }
+            
+            // Get current date (without time component for comparison)
+            val currentDate = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            val plannedDate = java.util.Calendar.getInstance().apply {
+                time = plannedStartDate
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            // Check if planned start date has passed or is today (current date >= planned start date)
+            val hasPlannedStartDatePassed = currentDate >= plannedDate
+            
+            if (!hasPlannedStartDatePassed) {
+                return false // Planned start date hasn't arrived yet
+            }
+            
+            // Check if there are any currently active phases (enabled and within date range)
+            val projectId = project.id
+            if (projectId.isNullOrBlank()) {
+                return false
+            }
+            
+            val phases = getPhasesForProject(projectId)
+            val hasActivePhases = phases.any { phase -> isPhaseCurrentlyActive(phase, currentDate) }
+            
+            // Should suspend if planned start date has passed/today AND there are no active phases
+            val shouldSuspend = !hasActivePhases
+            
+            if (shouldSuspend) {
+                val activePhaseCount = phases.count { phase -> isPhaseCurrentlyActive(phase, currentDate) }
+                Log.d("ProjectRepository", "🔍 Project ${project.id} (${project.name}) should be suspended: plannedStartDate=$startDate (passed/today), activePhases=$activePhaseCount (total phases=${phases.size})")
+            }
+            
+            shouldSuspend
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error checking if project should be suspended: ${e.message}", e)
+            false
+        }
+    }
+    
+    /**
+     * Check if a project should be locked based on planned start date
+     * Project should be locked if planned start date > current date
+     */
+    private fun shouldLockProject(project: Project): Boolean {
+        return try {
+            val startDate = project.startDate
+            if (startDate.isNullOrBlank()) {
+                return false // No start date, can't determine if it should be locked
+            }
+            
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val plannedStartDate = dateFormatter.parse(startDate)
+            
+            if (plannedStartDate == null) {
+                Log.w("ProjectRepository", "⚠️ Could not parse start date for project ${project.id}: $startDate")
+                return false
+            }
+            
+            // Get current date (without time component for comparison)
+            val currentDate = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            val plannedDate = java.util.Calendar.getInstance().apply {
+                time = plannedStartDate
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            // Project should be locked if planned start date > current date
+            val shouldLock = plannedDate > currentDate
+            
+            if (shouldLock) {
+                Log.d("ProjectRepository", "🔒 Project ${project.id} (${project.name}) should be locked: plannedStartDate=$startDate (future date)")
+            }
+            
+            shouldLock
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error checking if project should be locked: ${e.message}", e)
+            false
+        }
+    }
+    
+    /**
+     * Check and update project status to LOCKED or SUSPENDED if conditions are met
+     * LOCKED takes priority over SUSPENDED
+     */
+    private suspend fun checkAndSuspendProjectIfNeeded(project: Project): Project {
+        return try {
+            // Only check projects that are not already COMPLETED, HANDOVER, IN REVIEW, or REVIEW REJECTED
+            // IN REVIEW and REVIEW REJECTED should only be changed by approver actions
+            // LOCKED and SUSPENDED can be changed dynamically
+            if (project.status == "COMPLETED" || 
+                project.status == "HANDOVER" || 
+                project.status == "IN REVIEW" || 
+                project.status == "REVIEW REJECTED") {
+                return project
+            }
+            
+            // First check if project should be locked (planned date > current date)
+            if (shouldLockProject(project)) {
+                val projectId = project.id
+                if (!projectId.isNullOrBlank()) {
+                    // Only update if not already locked
+                    if (project.status != "LOCKED") {
+                        val updateResult = updateProjectStatus(projectId, "LOCKED")
+                        if (updateResult.isSuccess) {
+                            Log.d("ProjectRepository", "✅ Auto-locked project ${project.id} (${project.name})")
+                            return project.copy(status = "LOCKED")
+                        } else {
+                            Log.w("ProjectRepository", "⚠️ Failed to auto-lock project ${project.id}: ${updateResult.exceptionOrNull()?.message}")
+                        }
+                    } else {
+                        // Already locked, return as is
+                        return project
+                    }
+                }
+            } else {
+                // Planned date has passed or is today (at 12:00 AM), unlock the project
+                // If project was locked and planned date has arrived, set to ACTIVE
+                if (project.status == "LOCKED") {
+                    val projectId = project.id
+                    if (!projectId.isNullOrBlank()) {
+                        // When planned start date arrives (at 12:00 AM), automatically set to ACTIVE
+                        val updateResult = updateProjectStatus(projectId, "ACTIVE")
+                        if (updateResult.isSuccess) {
+                            Log.d("ProjectRepository", "✅ Auto-unlocked project ${project.id} (${project.name}) to ACTIVE (planned start date has arrived)")
+                            return project.copy(status = "ACTIVE")
+                        } else {
+                            Log.w("ProjectRepository", "⚠️ Failed to auto-unlock project ${project.id}: ${updateResult.exceptionOrNull()?.message}")
+                        }
+                    }
+                }
+            }
+            
+            // If not locked, check if it should be suspended
+            // This handles cases where project was ACTIVE but phases ended or were disabled
+            if (shouldSuspendProject(project)) {
+                val projectId = project.id
+                if (!projectId.isNullOrBlank()) {
+                    // Only update if not already suspended
+                    if (project.status != "SUSPENDED") {
+                        val updateResult = updateProjectStatus(projectId, "SUSPENDED")
+                        if (updateResult.isSuccess) {
+                            Log.d("ProjectRepository", "✅ Auto-suspended project ${project.id} (${project.name})")
+                            return project.copy(status = "SUSPENDED")
+                        } else {
+                            Log.w("ProjectRepository", "⚠️ Failed to auto-suspend project ${project.id}: ${updateResult.exceptionOrNull()?.message}")
+                        }
+                    }
+                }
+            } else {
+                // Project should not be suspended (has active phases)
+                // If it was suspended but now has active phases, reactivate it
+                if (project.status == "SUSPENDED") {
+                    val projectId = project.id
+                    if (!projectId.isNullOrBlank()) {
+                        val updateResult = updateProjectStatus(projectId, "ACTIVE")
+                        if (updateResult.isSuccess) {
+                            Log.d("ProjectRepository", "✅ Auto-reactivated project ${project.id} (${project.name}) - active phases now available")
+                            return project.copy(status = "ACTIVE")
+                        }
+                    }
+                }
+            }
+            
+            project
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error in checkAndSuspendProjectIfNeeded: ${e.message}", e)
+            project
+        }
+    }
+    
+    suspend fun updateProjectStatus(projectId: String, newStatus: String, rejectionReason: String? = null): Result<Unit> {
         return try {
             // Find which customer this project belongs to
             val customerId = findCustomerIdForProject(projectId)
@@ -1868,16 +2250,103 @@ class ProjectRepository @Inject constructor(
                 return Result.failure(Exception("Project not found"))
             }
             
-            firestore.collection("customers")
+            // Get current project data to check dates
+            val projectRef = firestore.collection("customers")
                 .document(customerId)
                 .collection("Projects")
                 .document(projectId)
-                .update(
-                    mapOf(
-                        "status" to newStatus,
-                        "updatedAt" to com.google.firebase.Timestamp.now()
-                    )
-                ).await()
+            
+            val projectDoc = projectRef.get().await()
+            if (!projectDoc.exists()) {
+                Log.e("ProjectRepository", "❌ Project document does not exist: $projectId")
+                return Result.failure(Exception("Project not found"))
+            }
+            
+            val updateData = mutableMapOf<String, Any>(
+                "status" to newStatus,
+                "updatedAt" to com.google.firebase.Timestamp.now()
+            )
+            
+            // Date formatter for parsing and formatting dates
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val today = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            val todayString = dateFormatter.format(today)
+            
+            // Handle date updates based on status change
+            when (newStatus.uppercase()) {
+                "ACTIVE" -> {
+                    // If plannedDate (startDate) > current date, set plannedDate = current date
+                    val startDate = projectDoc.getString("startDate") ?: projectDoc.getString("plannedDate")
+                    if (!startDate.isNullOrBlank()) {
+                        try {
+                            val startDateParsed = dateFormatter.parse(startDate)
+                            if (startDateParsed != null && startDateParsed.after(today)) {
+                                updateData["startDate"] = todayString
+                                updateData["plannedDate"] = todayString // Also update plannedDate for backward compatibility
+                                Log.d("ProjectRepository", "📅 Updated plannedDate to current date for ACTIVE status: $todayString")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error parsing startDate: ${e.message}", e)
+                        }
+                    }
+                }
+                "MAINTENANCE" -> {
+                    // If handoverDate > current date, set handoverDate = current date
+                    val handoverDate = projectDoc.getString("handoverDate")
+                    if (!handoverDate.isNullOrBlank()) {
+                        try {
+                            val handoverDateParsed = dateFormatter.parse(handoverDate)
+                            if (handoverDateParsed != null && handoverDateParsed.after(today)) {
+                                updateData["handoverDate"] = todayString
+                                Log.d("ProjectRepository", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error parsing handoverDate: ${e.message}", e)
+                        }
+                    }
+                }
+                "COMPLETED" -> {
+                    // If handoverDate > current date, set handoverDate = current date
+                    val handoverDate = projectDoc.getString("handoverDate")
+                    if (!handoverDate.isNullOrBlank()) {
+                        try {
+                            val handoverDateParsed = dateFormatter.parse(handoverDate)
+                            if (handoverDateParsed != null && handoverDateParsed.after(today)) {
+                                updateData["handoverDate"] = todayString
+                                Log.d("ProjectRepository", "📅 Updated handoverDate to current date for COMPLETED status: $todayString")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error parsing handoverDate: ${e.message}", e)
+                        }
+                    }
+                    
+                    // If maintenanceDate > current date, set maintenanceDate = current date
+                    val maintenanceDate = projectDoc.getString("maintenanceDate")
+                    if (!maintenanceDate.isNullOrBlank()) {
+                        try {
+                            val maintenanceDateParsed = dateFormatter.parse(maintenanceDate)
+                            if (maintenanceDateParsed != null && maintenanceDateParsed.after(today)) {
+                                updateData["maintenanceDate"] = todayString
+                                Log.d("ProjectRepository", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error parsing maintenanceDate: ${e.message}", e)
+                        }
+                    }
+                }
+            }
+            
+            // Add rejection reason if provided
+            if (rejectionReason != null && rejectionReason.isNotBlank()) {
+                updateData["rejectionReason"] = rejectionReason
+            }
+            
+            projectRef.update(updateData).await()
             
             Log.d("ProjectRepository", "✅ Updated project status: $projectId to $newStatus in customer: $customerId")
             Result.success(Unit)

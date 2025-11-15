@@ -124,7 +124,24 @@ class ProjectDraftManager(private val context: Context) {
      * Load a specific draft by ID
      */
     fun loadDraftById(draftId: String): ProjectDraft? {
-        return getAllDrafts().find { it.id == draftId }
+        return try {
+            val allDrafts = getAllDrafts()
+            android.util.Log.d("ProjectDraftManager", "🔍 Looking for draft with ID: $draftId")
+            android.util.Log.d("ProjectDraftManager", "📋 Total drafts available: ${allDrafts.size}")
+            allDrafts.forEach { draft ->
+                android.util.Log.d("ProjectDraftManager", "  - Draft ID: ${draft.id}, Name: ${draft.projectName}")
+            }
+            val foundDraft = allDrafts.find { it.id == draftId }
+            if (foundDraft != null) {
+                android.util.Log.d("ProjectDraftManager", "✅ Found draft: ${foundDraft.projectName} (ID: ${foundDraft.id})")
+            } else {
+                android.util.Log.e("ProjectDraftManager", "❌ Draft not found with ID: $draftId")
+            }
+            foundDraft
+        } catch (e: Exception) {
+            android.util.Log.e("ProjectDraftManager", "❌ Error loading draft by ID: ${e.message}", e)
+            null
+        }
     }
     
     /**

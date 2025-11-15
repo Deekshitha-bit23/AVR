@@ -37,6 +37,7 @@ import com.deeksha.avr.ui.view.admin.ReportsScreen
 import com.deeksha.avr.ui.view.approver.ApproverDashboardScreen
 import com.deeksha.avr.ui.view.approver.ApproverProjectDashboardScreen
 import com.deeksha.avr.ui.view.approver.ApproverProjectSelectionScreen
+import com.deeksha.avr.ui.view.approver.ApproverProjectReviewScreen
 import com.deeksha.avr.ui.view.approver.ApproverNotificationScreen
 import com.deeksha.avr.ui.view.approver.CategoryDetailScreen
 import com.deeksha.avr.ui.view.approver.ApprovedExpenseDetailScreen
@@ -921,6 +922,9 @@ fun AppNavHost(
                 onProjectSelected = { projectId ->
                     navController.navigate(Screen.ApproverProjectDashboard.createRoute(projectId))
                 },
+                onProjectReview = { projectId ->
+                    navController.navigate(Screen.ApproverProjectReview.createRoute(projectId))
+                },
                 onNavigateToOverallReports = {
                     navController.navigate(Screen.OverallReports.route)
                 },
@@ -984,6 +988,18 @@ fun AppNavHost(
                 onNavigateToChat = { projectId, projectName ->
                     navController.navigate(Screen.ChatList.createRoute(projectId, projectName))
                 }
+            )
+        }
+        
+        composable(
+            route = Screen.ApproverProjectReview.route,
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
+            ApproverProjectReviewScreen(
+                projectId = projectId,
+                onNavigateBack = { navController.popBackStack() },
+                onProjectApproved = { navController.popBackStack() }
             )
         }
         
@@ -1177,7 +1193,12 @@ fun AppNavHost(
                     navController.navigate(Screen.NewProject.route)
                 },
                 onEditProject = { projectId ->
+                    // Check if this is a REVIEW REJECTED project - if so, navigate to NewProject for resubmission
+                    // For now, we'll check in the calling screen, but we can also check here
                     navController.navigate(Screen.EditProject.createRoute(projectId))
+                },
+                onNavigateToNewProjectForResubmission = { projectId ->
+                    navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
                 },
                 onNavigateToDashboard = {
                     navController.navigate(Screen.ProductionHeadDashboard.route)
@@ -1227,6 +1248,9 @@ fun AppNavHost(
                 },
                 onNavigateToEditProject = { projectId ->
                     navController.navigate(Screen.EditProject.createRoute(projectId))
+                },
+                onNavigateToNewProjectForResubmission = { projectId ->
+                    navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
                 },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
@@ -1403,7 +1427,85 @@ fun AppNavHost(
             )
         }
         
+        // New Project with draft ID (for loading draft projects)
+        // IMPORTANT: This must come BEFORE NewProjectWithId to avoid route conflicts
+        composable(
+            route = Screen.NewProjectWithDraft.route,
+            arguments = listOf(navArgument("draftId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            android.util.Log.d("AppNavHost", "🎯 NewProjectWithDraft composable called!")
+            val draftId = backStackEntry.arguments?.getString("draftId")
+            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            
+            android.util.Log.d("AppNavHost", "📥 Loading NewProject with draft ID: $draftId")
+            android.util.Log.d("AppNavHost", "📥 Route: ${backStackEntry.destination.route}")
+            android.util.Log.d("AppNavHost", "📥 Arguments: ${backStackEntry.arguments}")
+            android.util.Log.d("AppNavHost", "📥 Draft ID extracted: $draftId")
+            
+            NewProjectScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onProjectCreated = { navController.popBackStack() },
+                onNavigateToDraftProjects = {
+                    navController.navigate(Screen.DraftProjects.route)
+                },
+                selectedDraftId = draftId,
+                onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers ->
+                    // Debug logging before storing
+                    android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases (Draft)")
+                    phases.forEachIndexed { idx, phase ->
+                        val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                        android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
+                    }
+                    
+                    // Store data temporarily in ViewModel and navigate
+                    viewModel.setReviewData(projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers)
+                    navController.navigate(Screen.ReviewProject.route)
+                },
+                viewModel = viewModel
+            )
+        }
+        
+        // New Project with projectId (for resubmitting REVIEW REJECTED projects)
+        composable(
+            route = Screen.NewProjectWithId.route,
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
+            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            
+            // Set projectIdForResubmission in ViewModel
+            LaunchedEffect(projectId) {
+                viewModel.projectIdForResubmission = projectId
+            }
+            
+            NewProjectScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onProjectCreated = {
+                    navController.popBackStack()
+                },
+                onNavigateToDraftProjects = {
+                    navController.navigate(Screen.DraftProjects.route)
+                },
+                projectIdForResubmission = projectId,
+                onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers ->
+                    // Debug logging before storing
+                    android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases (Resubmission)")
+                    phases.forEachIndexed { idx, phase ->
+                        val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                        android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
+                    }
+                    
+                    // Store data temporarily in ViewModel and navigate
+                    // Keep projectIdForResubmission in ViewModel so ReviewProjectScreen can use it
+                    viewModel.setReviewData(projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers)
+                    navController.navigate(Screen.ReviewProject.route)
+                },
+                viewModel = viewModel
+            )
+        }
+        
         composable(Screen.NewProject.route) { backStackEntry ->
+            android.util.Log.d("AppNavHost", "⚠️ Regular NewProject route called (not draft route)")
             // This ViewModel instance will be the source of truth for review data.
             val viewModel: ProductionHeadViewModel = hiltViewModel()
             val savedStateHandle = backStackEntry.savedStateHandle
@@ -1440,7 +1542,7 @@ fun AppNavHost(
                     navController.navigate(Screen.DraftProjects.route)
                 },
                 selectedDraftId = loadDraftId,
-                onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, phases, approver, teamMembers ->
+                onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers ->
                     // Debug logging before storing
                     android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases")
                     phases.forEachIndexed { idx, phase ->
@@ -1449,7 +1551,7 @@ fun AppNavHost(
                     }
                     
                     // Store data temporarily in ViewModel and navigate
-                    viewModel.setReviewData(projectName, description, client, location, currency, plannedStartDate, phases, approver, teamMembers)
+                    viewModel.setReviewData(projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers)
                     navController.navigate(Screen.ReviewProject.route)
                 },
                 viewModel = viewModel
@@ -1460,37 +1562,16 @@ fun AppNavHost(
             DraftProjectsScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onDraftSelected = { draft ->
-                    // Navigate directly to NewProject screen
+                    // Navigate directly to NewProject screen with draft ID in route
+                    val route = Screen.NewProjectWithDraft.createRoute(draft.id)
                     android.util.Log.d("AppNavHost", "🚀 Navigating to NewProject with draft ID: ${draft.id}")
+                    android.util.Log.d("AppNavHost", "🚀 Route: $route")
                     
-                    // Navigate to NewProject screen
-                    navController.navigate(Screen.NewProject.route) {
-                        // Clear back stack up to and including NewProject if it exists
-                        popUpTo(Screen.NewProject.route) { inclusive = true }
+                    // Navigate to NewProject screen with draft ID as route parameter
+                    navController.navigate(route) {
+                        // Pop back to remove DraftProjects screen from back stack
+                        popUpTo(Screen.DraftProjects.route) { inclusive = true }
                         launchSingleTop = true
-                    }
-                    
-                    // Set draft ID in savedStateHandle after navigation
-                    // Use a coroutine to ensure the entry exists
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                        // Wait a bit for navigation to complete
-                        kotlinx.coroutines.delay(100)
-                        try {
-                            val entry = navController.getBackStackEntry(Screen.NewProject.route)
-                            entry.savedStateHandle.set("loadDraftId", draft.id)
-                            android.util.Log.d("AppNavHost", "✅ Draft ID ${draft.id} set in NewProject savedStateHandle")
-                        } catch (e: Exception) {
-                            android.util.Log.e("AppNavHost", "❌ Error setting draft ID: ${e.message}", e)
-                            // Retry once more
-                            kotlinx.coroutines.delay(100)
-                            try {
-                                val entry = navController.getBackStackEntry(Screen.NewProject.route)
-                                entry.savedStateHandle.set("loadDraftId", draft.id)
-                                android.util.Log.d("AppNavHost", "✅ Draft ID ${draft.id} set on retry")
-                            } catch (e2: Exception) {
-                                android.util.Log.e("AppNavHost", "❌ Error setting draft ID on retry: ${e2.message}", e2)
-                            }
-                        }
                     }
                 }
             )
@@ -1498,9 +1579,21 @@ fun AppNavHost(
         
         composable(Screen.ReviewProject.route) {
             // Scope to the NewProject destination so we share the SAME ViewModel instance
-            val parentEntry = remember(navController) { navController.getBackStackEntry(Screen.NewProject.route) }
+            // Try to get parent entry - could be NewProject or NewProjectWithId
+            val parentEntry = remember(navController) { 
+                try {
+                    navController.getBackStackEntry(Screen.NewProject.route)
+                } catch (e: Exception) {
+                    try {
+                        navController.getBackStackEntry(Screen.NewProjectWithId.route)
+                    } catch (e2: Exception) {
+                        navController.previousBackStackEntry ?: navController.currentBackStackEntry!!
+                    }
+                }
+            }
             val viewModel: ProductionHeadViewModel = hiltViewModel(parentEntry)
             val reviewData by viewModel.reviewData.collectAsState()
+            val projectIdForResubmission = viewModel.projectIdForResubmission
             
             // Ensure we have valid review data before rendering
             LaunchedEffect(Unit) {
@@ -1518,11 +1611,18 @@ fun AppNavHost(
                 location = reviewData.location,
                 currency = reviewData.currency,
                 plannedStartDate = reviewData.plannedStartDate,
+                handoverDate = reviewData.handoverDate,
+                maintenanceDate = reviewData.maintenanceDate,
                 phases = reviewData.phases, // This will trigger recomposition when reviewData changes
                 selectedApprover = reviewData.approver,
                 selectedTeamMembers = reviewData.teamMembers,
                 onNavigateBack = { navController.popBackStack() },
-                onProjectCreated = { navController.popBackStack() },
+                onProjectCreated = {
+                    // Clear projectIdForResubmission after successful resubmission
+                    viewModel.projectIdForResubmission = null
+                    navController.popBackStack()
+                },
+                projectIdForResubmission = projectIdForResubmission,
                 viewModel = viewModel
             )
         }

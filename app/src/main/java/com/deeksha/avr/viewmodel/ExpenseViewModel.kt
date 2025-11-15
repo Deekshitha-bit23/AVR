@@ -302,9 +302,13 @@ class ExpenseViewModel @Inject constructor(
                 val project = _selectedProject.value
                 if (project != null) {
                     val projectStatus = project.status.uppercase()
-                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER")
+                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED")
                     if (isProjectDisabled) {
-                        _error.value = "Cannot add expense: Project is disabled."
+                        val errorMessage = when (projectStatus) {
+                            "LOCKED" -> "Cannot add expense: Project is locked until planned start date."
+                            else -> "Cannot add expense: Project is disabled."
+                        }
+                        _error.value = errorMessage
                         _isSubmitting.value = false
                         return@launch
                     }

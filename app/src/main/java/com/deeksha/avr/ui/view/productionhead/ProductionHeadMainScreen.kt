@@ -24,6 +24,7 @@ fun ProductionHeadMainScreen(
     onNavigateToRoleManagement: () -> Unit,
     onNavigateToNewProject: () -> Unit,
     onNavigateToEditProject: (String) -> Unit,
+    onNavigateToNewProjectForResubmission: (String) -> Unit,
     onLogout: () -> Unit,
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
@@ -111,6 +112,7 @@ fun ProductionHeadMainScreen(
                     onNavigateToProject = onNavigateToProject,
                     onNavigateToNewProject = onNavigateToNewProject,
                     onNavigateToEditProject = onNavigateToEditProject,
+                    onNavigateToNewProjectForResubmission = onNavigateToNewProjectForResubmission,
                     onLogout = onLogout
                 )
                 1 -> ProductionHeadUserManagementTab(

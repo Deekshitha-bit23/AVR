@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -468,34 +470,243 @@ fun NewProjectCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Status badge (green for ACTIVE, orange for DRAFT)
-                    val isDraft = project.status == "DRAFT"
-                    val statusColor = if (isDraft) Color(0xFFFF9800) else Color(0xFF4CAF50)
-                    val statusBgColor = if (isDraft) Color(0xFFFFF3E0) else Color(0xFFE8F5E9)
-                    val statusText = if (isDraft) "Draft" else "Active"
-                    
-                    Surface(
-                        color = statusBgColor,
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = statusText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = statusColor
-                            )
+                    // Check if planned start date has passed
+                    val hasPlannedStartDatePassed = remember(project.startDate) {
+                        if (project.startDate.isNullOrBlank()) {
+                            false
+                        } else {
+                            try {
+                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                val plannedStartDate = dateFormatter.parse(project.startDate)
+                                if (plannedStartDate != null) {
+                                    val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val plannedStartDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = plannedStartDate
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    today.time >= plannedStartDateAtMidnight.time
+                                } else {
+                                    false
+                                }
+                            } catch (e: Exception) {
+                                false
+                            }
                         }
+                    }
+                    
+                    // Check suspension status from backend
+                    val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
+                        if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+                            try {
+                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                dateFormatter.isLenient = false
+                                val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                                
+                                if (suspensionDate != null) {
+                                    val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = suspensionDate
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    // If suspension date hasn't passed, show SUSPENDED
+                                    if (today.time <= suspensionDateAtMidnight.time) {
+                                        "SUSPENDED"
+                                    } else {
+                                        null // Suspension date has passed, use project status
+                                    }
+                                } else {
+                                    null
+                                }
+                            } catch (e: Exception) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    
+                    // Check maintenance date to determine badge status
+                    val maintenanceStatus = remember(project.maintenanceDate) {
+                        // Check if maintenance date is set
+                        if (project.maintenanceDate.isNullOrBlank()) {
+                            null // No maintenance date, use project status
+                        } else {
+                            try {
+                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                dateFormatter.isLenient = false
+                                val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                                
+                                if (maintenanceDate != null) {
+                                    val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = maintenanceDate
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    // Compare dates: if today > maintenance date, it has passed
+                                    val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                                    
+                                    // If maintenance date has passed (today > maintenance date), show COMPLETED
+                                    // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
+                                    if (isMaintenanceDatePassed) {
+                                        "COMPLETED"
+                                    } else {
+                                        "MAINTENANCE"
+                                    }
+                                } else {
+                                    null
+                                }
+                            } catch (e: Exception) {
+                                null
+                            }
+                        }
+                    }
+                    
+                    // Priority: Suspension > Maintenance > Project Status
+                    val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+                    
+                    // Status badge (green for ACTIVE, orange for DRAFT, purple for LOCKED/IN REVIEW, red-orange for SUSPENDED, red for REVIEW REJECTED, amber for MAINTENANCE, gray for COMPLETED)
+                    val isDraft = displayStatus == "DRAFT"
+                    val isLocked = displayStatus == "LOCKED"
+                    val isInReview = displayStatus == "IN REVIEW"
+                    val isReviewRejected = displayStatus == "REVIEW REJECTED"
+                    val isCompleted = displayStatus == "COMPLETED"
+                    // Suspended: check backend suspension fields
+                    val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
+                    // Maintenance: maintenance date is set and hasn't passed yet
+                    val isMaintenance = displayStatus == "MAINTENANCE"
+                    val statusColor = when {
+                        isDraft -> Color(0xFFFF9800)
+                        isLocked -> Color(0xFF9C27B0)
+                        isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
+                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
+                        isSuspended -> Color(0xFFFF5722)
+                        isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
+                        isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
+                        else -> Color(0xFF4CAF50)
+                    }
+                    val statusBgColor = when {
+                        isDraft -> Color(0xFFFFF3E0)
+                        isLocked -> Color(0xFFF3E5F5)
+                        isInReview -> Color(0xFFF3E5F5) // Purple background for IN REVIEW
+                        isReviewRejected -> Color(0xFFFFEBEE) // Red background for REVIEW REJECTED
+                        isSuspended -> Color(0xFFFFEBEE)
+                        isCompleted -> Color(0xFFF5F5F5) // Light gray background for Completed
+                        isMaintenance -> Color(0xFFFFF8E1) // Light amber background for Maintenance
+                        else -> Color(0xFFE8F5E9)
+                    }
+                    // Format suspension date for display
+                    val suspensionDateDisplay = if (isSuspended && !project.suspensionDate.isNullOrBlank()) {
+                        try {
+                            val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                            val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+                            val date = inputFormatter.parse(project.suspensionDate)
+                            date?.let { outputFormatter.format(it) }
+                        } catch (e: Exception) {
+                            project.suspensionDate
+                        }
+                    } else {
+                        null
+                    }
+                    
+                    val statusText = when {
+                        isDraft -> "Draft"
+                        isLocked -> "Locked"
+                        isInReview -> "IN REVIEW"
+                        isReviewRejected -> "REVIEW REJECTED"
+                        isSuspended -> if (suspensionDateDisplay != null) "SUSPENDED $suspensionDateDisplay" else "SUSPENDED"
+                        isCompleted -> "Completed"
+                        isMaintenance -> "Maintenance"
+                        else -> "Active"
+                    }
+                    
+                    Column {
+                        Surface(
+                            color = statusBgColor,
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = statusText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = statusColor
+                                )
+                            }
+                        }
+                        
+                        // Show suspension reason with warning icon below status badge if suspended
+                        if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFC107),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = project.suspensionReason,
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF424242),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    
+                    // Eye icon for IN REVIEW status
+                    if (isInReview) {
+                        Icon(
+                            Icons.Default.Visibility,
+                            contentDescription = "View",
+                            tint = Color(0xFF9C27B0),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     
                     // Optional Chat button - circular with chat icon

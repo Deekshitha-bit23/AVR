@@ -15,6 +15,8 @@ data class ProjectDraft(
     val plannedStartDate: Long? = null, // Stored as timestamp
     val startDate: Long? = null, // Stored as timestamp
     val endDate: Long? = null, // Stored as timestamp
+    val handoverDate: Long? = null, // Stored as timestamp
+    val maintenanceDate: Long? = null, // Stored as timestamp
     val approverUid: String? = null, // Store UID to reconstruct User object
     val teamMemberUids: List<String> = emptyList(), // Store UIDs to reconstruct User objects
     val phases: List<PhaseDraftSerializable> = emptyList(),

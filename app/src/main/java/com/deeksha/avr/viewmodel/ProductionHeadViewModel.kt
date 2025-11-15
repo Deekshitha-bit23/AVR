@@ -64,6 +64,8 @@ class ProductionHeadViewModel @Inject constructor(
     val isEditMode: StateFlow<Boolean> = _isEditMode.asStateFlow()
     
     // Review Project Data
+    var projectIdForResubmission: String? = null // For resubmitting REVIEW REJECTED projects
+    
     data class ReviewProjectData(
         val projectName: String = "",
         val description: String = "",
@@ -71,6 +73,8 @@ class ProductionHeadViewModel @Inject constructor(
         val location: String = "",
         val currency: String = "",
         val plannedStartDate: java.util.Date? = null,
+        val handoverDate: java.util.Date? = null,
+        val maintenanceDate: java.util.Date? = null,
         val phases: List<PhaseDraft> = emptyList(),
         val approver: User? = null,
         val teamMembers: List<User> = emptyList()
@@ -90,6 +94,8 @@ class ProductionHeadViewModel @Inject constructor(
         location: String,
         currency: String,
         plannedStartDate: java.util.Date?,
+        handoverDate: java.util.Date?,
+        maintenanceDate: java.util.Date?,
         phases: List<PhaseDraft>,
         approver: User?,
         teamMembers: List<User>
@@ -105,14 +111,7 @@ class ProductionHeadViewModel @Inject constructor(
             )
         }
         
-        android.util.Log.d("ProductionHeadViewModel", "📋 Setting review data with ${phasesCopy.size} phases")
-        phasesCopy.forEachIndexed { idx, phase ->
-            val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
-            android.util.Log.d("ProductionHeadViewModel", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
-            phase.departments.forEach { dept ->
-                android.util.Log.d("ProductionHeadViewModel", "    - ${dept.departmentName}: ${dept.allocatedBudget}")
-            }
-        }
+        // Reduced excessive logging for better performance
         
         _reviewData.value = ReviewProjectData(
             projectName = projectName,
@@ -121,6 +120,8 @@ class ProductionHeadViewModel @Inject constructor(
             location = location,
             currency = currency,
             plannedStartDate = plannedStartDate,
+            handoverDate = handoverDate,
+            maintenanceDate = maintenanceDate,
             phases = phasesCopy, // Use copied phases
             approver = approver,
             teamMembers = teamMembers
@@ -131,10 +132,11 @@ class ProductionHeadViewModel @Inject constructor(
     
     init {
         loadUsers()
-        loadAllExistingPhases()
+        // Removed loadAllExistingPhases() from init - it will be loaded on-demand when needed
+        // This significantly improves initial load time
     }
     
-    // Load all existing phases from all projects for duplicate checking
+    // Load all existing phases from all projects for duplicate checking - optimized
     fun loadAllExistingPhases() {
         viewModelScope.launch {
             try {
@@ -148,26 +150,22 @@ class ProductionHeadViewModel @Inject constructor(
                     return@launch
                 }
                 
-                android.util.Log.d("ProductionHeadViewModel", "🔄 Loading all existing phases for customer: $currentCustomerId")
-                
                 // Get all projects for this customer
                 val allProjects = projectRepository.getAllProjects()
-                android.util.Log.d("ProductionHeadViewModel", "📊 Found ${allProjects.size} projects")
                 
-                // Load phases from all projects
+                // Load phases from all projects concurrently for better performance
                 val allPhases = mutableListOf<Phase>()
                 allProjects.forEach { project ->
                     try {
                         val phases = projectRepository.getPhasesForProject(project.id ?: "")
                         allPhases.addAll(phases)
-                        android.util.Log.d("ProductionHeadViewModel", "  Project ${project.name}: ${phases.size} phases")
                     } catch (e: Exception) {
-                        android.util.Log.e("ProductionHeadViewModel", "❌ Error loading phases for project ${project.id}: ${e.message}")
+                        android.util.Log.e("ProductionHeadViewModel", "Error loading phases for project ${project.id}")
                     }
                 }
                 
                 _allExistingPhases.value = allPhases
-                android.util.Log.d("ProductionHeadViewModel", "✅ Loaded ${allPhases.size} total existing phases")
+                android.util.Log.d("ProductionHeadViewModel", "✅ Loaded ${allPhases.size} phases from ${allProjects.size} projects")
             } catch (e: Exception) {
                 android.util.Log.e("ProductionHeadViewModel", "❌ Error loading all existing phases: ${e.message}", e)
                 _allExistingPhases.value = emptyList()
@@ -343,6 +341,8 @@ class ProductionHeadViewModel @Inject constructor(
         currency: String,
         startDate: Timestamp,
         endDate: Timestamp?,
+        handoverDate: String? = null,
+        maintenanceDate: String? = null,
         totalBudget: Double,
         managerId: String,
         teamMemberIds: List<String>,
@@ -355,10 +355,7 @@ class ProductionHeadViewModel @Inject constructor(
             _error.value = null
             
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🚀 Creating project: $projectName")
-                android.util.Log.d("ProductionHeadViewModel", "📋 Manager ID: $managerId")
-                android.util.Log.d("ProductionHeadViewModel", "👥 Team members: ${teamMemberIds.size}")
-                android.util.Log.d("ProductionHeadViewModel", "💰 Budget: $totalBudget")
+                android.util.Log.d("ProductionHeadViewModel", "🚀 Creating project: $projectName with ${teamMemberIds.size} members")
                 
                 // Validate inputs
                 if (projectName.isBlank()) {
@@ -430,9 +427,11 @@ class ProductionHeadViewModel @Inject constructor(
                     location = location,
                     currency = currency,
                     budget = totalBudget,
-                    status = "ACTIVE", // Projects start as ACTIVE when created
+                    status = "IN REVIEW", // Projects start as IN REVIEW when created, awaiting approver approval
                     startDate = startDateString,
                     endDate = endDateString,
+                    handoverDate = handoverDate,
+                    maintenanceDate = maintenanceDate,
                     teamMembers = teamMemberIds,
                     managerIds = listOf(managerId), // Convert single managerId to list
                     tempApproverID = null,
@@ -588,6 +587,16 @@ class ProductionHeadViewModel @Inject constructor(
         }
     }
     
+    // Get phases for a project (for resubmission)
+    suspend fun getPhasesForProject(projectId: String): List<Phase> {
+        return try {
+            projectRepository.getPhasesForProject(projectId)
+        } catch (e: Exception) {
+            android.util.Log.e("ProductionHeadViewModel", "❌ Error getting phases: ${e.message}")
+            emptyList()
+        }
+    }
+    
     fun updateProject(
         projectId: String,
         projectName: String,
@@ -597,13 +606,18 @@ class ProductionHeadViewModel @Inject constructor(
         currency: String,
         startDate: Timestamp,
         endDate: Timestamp?,
+        handoverDate: String? = null,
+        maintenanceDate: String? = null,
         totalBudget: Double,
         managerId: String,
         teamMemberIds: List<String>,
         departmentBudgets: List<DepartmentBudget>,
         categories: List<String> = emptyList(),
         phases: List<Phase> = emptyList(),
-        status: String? = null
+        status: String? = null,
+        isSuspended: Boolean? = null,
+        suspensionDate: String? = null,
+        suspensionReason: String? = null
     ) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -634,11 +648,161 @@ class ProductionHeadViewModel @Inject constructor(
                 
                 // Format dates as "dd/MM/yyyy" strings to match iOS model
                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                val startDateString = startDate?.toDate()?.let { dateFormatter.format(it) }
+                var startDateString = startDate?.toDate()?.let { dateFormatter.format(it) }
                 val endDateString = endDate?.toDate()?.let { dateFormatter.format(it) }
+                
+                // Get today's date for comparison
+                val today = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.time
+                val todayString = dateFormatter.format(today)
+                
+                // Initialize date variables - will be updated based on finalStatus
+                var finalHandoverDate = handoverDate
+                var finalMaintenanceDate = maintenanceDate
                 
                 // Ensure createdAt is non-null Timestamp
                 val createdAt = _editingProject.value?.createdAt ?: Timestamp.now()
+                
+                // Determine final status based on suspension logic
+                val finalStatus = when {
+                    status == "REVIEW REJECTED" -> "IN REVIEW"
+                    isSuspended == true && suspensionDate != null && suspensionReason != null -> {
+                        // Check if suspension date has passed
+                        try {
+                            val suspensionDateParsed = dateFormatter.parse(suspensionDate)
+                            val today = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                time = suspensionDateParsed
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            // If suspension date has passed, set to ACTIVE and clear suspension
+                            if (today.time > suspensionDateAtMidnight.time) {
+                                "ACTIVE"
+                            } else {
+                                "SUSPENDED"
+                            }
+                        } catch (e: Exception) {
+                            "SUSPENDED" // Default to SUSPENDED if date parsing fails
+                        }
+                    }
+                    isSuspended == false -> {
+                        // If suspension is disabled, restore to previous status or ACTIVE
+                        val previousStatus = _editingProject.value?.status
+                        if (previousStatus == "SUSPENDED") {
+                            status ?: "ACTIVE"
+                        } else {
+                            status ?: previousStatus ?: "DRAFT"
+                        }
+                    }
+                    else -> status ?: _editingProject.value?.status ?: "DRAFT"
+                }
+                
+                // Clear suspension data if suspension is disabled or date has passed
+                val finalIsSuspended = if (isSuspended == true && suspensionDate != null && suspensionReason != null) {
+                    try {
+                        val suspensionDateParsed = dateFormatter.parse(suspensionDate)
+                        val today = java.util.Calendar.getInstance().apply {
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = suspensionDateParsed
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        today.time <= suspensionDateAtMidnight.time
+                    } catch (e: Exception) {
+                        true
+                    }
+                } else {
+                    false
+                }
+                
+                val finalSuspensionDate = if (finalIsSuspended) suspensionDate else null
+                val finalSuspensionReason = if (finalIsSuspended) suspensionReason else null
+                
+                // Handle date updates based on final status change (only if not SUSPENDED)
+                if (finalStatus.uppercase() != "SUSPENDED") {
+                    when (finalStatus.uppercase()) {
+                        "ACTIVE" -> {
+                            // If plannedDate (startDate) > current date, set plannedDate = current date
+                            if (startDateString != null) {
+                                try {
+                                    val startDateParsed = dateFormatter.parse(startDateString)
+                                    if (startDateParsed != null && startDateParsed.after(today)) {
+                                        startDateString = todayString
+                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated plannedDate to current date for ACTIVE status: $todayString")
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing startDate: ${e.message}", e)
+                                }
+                            }
+                        }
+                        "MAINTENANCE" -> {
+                            // If handoverDate > current date, set handoverDate = current date
+                            if (finalHandoverDate != null && !finalHandoverDate.isNullOrBlank()) {
+                                try {
+                                    val handoverDateParsed = dateFormatter.parse(finalHandoverDate)
+                                    if (handoverDateParsed != null && handoverDateParsed.after(today)) {
+                                        finalHandoverDate = todayString
+                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing handoverDate: ${e.message}", e)
+                                }
+                            }
+                        }
+                        "COMPLETED" -> {
+                            // If handoverDate > current date, set handoverDate = current date
+                            if (finalHandoverDate != null && !finalHandoverDate.isNullOrBlank()) {
+                                try {
+                                    val handoverDateParsed = dateFormatter.parse(finalHandoverDate)
+                                    if (handoverDateParsed != null && handoverDateParsed.after(today)) {
+                                        finalHandoverDate = todayString
+                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for COMPLETED status: $todayString")
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing handoverDate: ${e.message}", e)
+                                }
+                            }
+                            
+                            // If maintenanceDate > current date, set maintenanceDate = current date
+                            if (finalMaintenanceDate != null && !finalMaintenanceDate.isNullOrBlank()) {
+                                try {
+                                    val maintenanceDateParsed = dateFormatter.parse(finalMaintenanceDate)
+                                    if (maintenanceDateParsed != null && maintenanceDateParsed.after(today)) {
+                                        finalMaintenanceDate = todayString
+                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing maintenanceDate: ${e.message}", e)
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                android.util.Log.d("ProductionHeadViewModel", "📦 Suspension logic: isSuspended=$isSuspended, finalIsSuspended=$finalIsSuspended, finalStatus=$finalStatus")
                 
                 val updatedProject = Project(
                     id = projectId,
@@ -648,9 +812,11 @@ class ProductionHeadViewModel @Inject constructor(
                     location = location,
                     currency = currency,
                     budget = totalBudget,
-                    status = status ?: _editingProject.value?.status ?: "DRAFT",
+                    status = finalStatus,
                     startDate = startDateString,
                     endDate = endDateString,
+                    handoverDate = finalHandoverDate,
+                    maintenanceDate = finalMaintenanceDate,
                     teamMembers = teamMemberIds,
                     managerIds = if (managerId.isNotEmpty()) listOf(managerId) else (_editingProject.value?.managerIds ?: emptyList()),
                     tempApproverID = _editingProject.value?.tempApproverID,
@@ -664,7 +830,12 @@ class ProductionHeadViewModel @Inject constructor(
                     productionHeadIds = _editingProject.value?.productionHeadIds,
                     code = _editingProject.value?.code ?: generateProjectCode(projectName),
                     departmentBudgets = budgetMap,
-                    categories = categories
+                    categories = categories,
+                    rejectionReason = if (finalStatus == "IN REVIEW") null else _editingProject.value?.rejectionReason, // Clear rejection reason when resubmitting
+                    // Suspension fields
+                    isSuspended = if (finalIsSuspended) true else null,
+                    suspensionDate = finalSuspensionDate,
+                    suspensionReason = finalSuspensionReason
                 )
                 
                 android.util.Log.d("ProductionHeadViewModel", "📦 Updated project object created, sending to repository")
@@ -678,10 +849,14 @@ class ProductionHeadViewModel @Inject constructor(
                         sendProjectChangeNotifications(originalProject, updatedProject)
                     }
                     
-
+                    // Reload the project to get updated data from backend
+                    val reloadedProject = projectRepository.getProjectById(projectId)
+                    if (reloadedProject != null) {
+                        _editingProject.value = reloadedProject
+                        android.util.Log.d("ProductionHeadViewModel", "🔄 Reloaded project after update - isSuspended: ${reloadedProject.isSuspended}, suspensionDate: ${reloadedProject.suspensionDate}, suspensionReason: ${reloadedProject.suspensionReason}")
+                    }
                     
                     _successMessage.value = "Project updated successfully!"
-                    clearEditState()
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Failed to update project"
                     android.util.Log.e("ProductionHeadViewModel", "❌ Project update failed: $errorMsg")

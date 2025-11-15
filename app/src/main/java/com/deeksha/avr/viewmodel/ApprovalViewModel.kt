@@ -67,12 +67,8 @@ class ApprovalViewModel @Inject constructor(
             _currentProjectId.value = null // Reset to indicate we're viewing all approvals
             
             try {
-                Log.d("ApprovalViewModel", "🔄 Loading pending approvals...")
-                
-                // Use direct query for immediate display - this is fast and reliable
+                // Use direct query for immediate display - optimized to only query current user's customer
                 val directExpenses = expenseRepository.getPendingExpensesDirectly()
-                
-                Log.d("ApprovalViewModel", "✅ Loaded ${directExpenses.size} pending expenses")
                 
                 // Always update UI with found data
                 _pendingExpenses.value = directExpenses
@@ -88,15 +84,11 @@ class ApprovalViewModel @Inject constructor(
                     recentSubmissions = recentSubmissions
                 )
                 
-                Log.d("ApprovalViewModel", "✅ Updated approval summary: ${directExpenses.size} expenses, ₹$totalAmount")
-                
             } catch (e: Exception) {
-                Log.e("ApprovalViewModel", "❌ Error loading pending approvals: ${e.message}")
-                e.printStackTrace()
+                Log.e("ApprovalViewModel", "Error loading pending approvals: ${e.message}")
                 _error.value = "Failed to load pending approvals: ${e.message}"
             } finally {
                 _isLoading.value = false
-                Log.d("ApprovalViewModel", "✅ Loading completed")
             }
         }
     }
@@ -108,17 +100,13 @@ class ApprovalViewModel @Inject constructor(
             _currentProjectId.value = projectId // Track that we're viewing project-specific approvals
             
             try {
-                Log.d("ApprovalViewModel", "🔄 Loading pending approvals for project: $projectId")
-                
                 // Load project details first
                 val project = projectRepository.getProjectById(projectId)
                 _currentProject.value = project
                 
-                // Use direct query for immediate display - this is fast and reliable
+                // Use direct query for immediate display - optimized to only query current user's customer
                 val directExpenses = expenseRepository.getPendingExpensesDirectly()
                     .filter { it.projectId == projectId }
-                
-                Log.d("ApprovalViewModel", "✅ Loaded ${directExpenses.size} pending expenses for project: $projectId")
                 
                 // Always update UI with found data
                 _pendingExpenses.value = directExpenses
@@ -134,8 +122,6 @@ class ApprovalViewModel @Inject constructor(
                     totalPendingAmount = totalAmount,
                     recentSubmissions = recentSubmissions
                 )
-                
-                Log.d("ApprovalViewModel", "✅ Updated approval summary: ${directExpenses.size} expenses, ₹$totalAmount")
                 
             } catch (e: Exception) {
                 Log.e("ApprovalViewModel", "❌ Error loading pending approvals for project: ${e.message}")

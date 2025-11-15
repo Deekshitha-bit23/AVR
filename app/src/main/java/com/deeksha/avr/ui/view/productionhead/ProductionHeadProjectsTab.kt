@@ -15,22 +15,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
-import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.viewmodel.AuthViewModel
-import com.deeksha.avr.repository.ProjectRepository
-import com.google.firebase.firestore.FirebaseFirestore
-import java.text.SimpleDateFormat
-import java.util.*
-import java.util.concurrent.TimeUnit
+import com.deeksha.avr.utils.FormatUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,53 +36,156 @@ fun ProductionHeadProjectsTab(
     onNavigateToProject: (String) -> Unit,
     onNavigateToNewProject: () -> Unit,
     onNavigateToEditProject: (String) -> Unit,
+    onNavigateToNewProjectForResubmission: (String) -> Unit,
     onLogout: () -> Unit,
-    projectViewModel: ProjectViewModel = hiltViewModel() ,
+    projectViewModel: ProjectViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
     val projects by projectViewModel.projects.collectAsState()
     val isLoading by projectViewModel.isLoading.collectAsState()
-    val error by projectViewModel.error.collectAsState()
     val authState by authViewModel.authState.collectAsState()
-    var showFilterMenu by remember { mutableStateOf(false) }
-    var selectedFilter by remember { mutableStateOf("All Projects") }
-    var showMainMenu by remember { mutableStateOf(false) }
-    var businessName by remember { mutableStateOf<String?>(null) }
+    val currentUser = authState.user
     
-    // Load projects when screen appears
+    // Filter state
+    var selectedFilter by remember { mutableStateOf("All") }
+    var showFilterDropdown by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    
+    val filterOptions = listOf("All", "Active", "Completed", "Suspended", "Maintenance", "Draft", "Locked")
+    
     LaunchedEffect(Unit) {
         projectViewModel.loadProjects()
+        authViewModel.refreshUserData()
     }
     
-    // Load business name from customer
-    LaunchedEffect(authState.user) {
-        val currentUser = authState.user
-        if (currentUser != null) {
-            try {
-                // For Production Head, customer ID is their UID
-                val customerId = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
-                if (customerId != null) {
-                    val firestore = FirebaseFirestore.getInstance()
-                    val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
-                    val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
-                    val projectRepo = ProjectRepository(firestore, tempApproverRepo, authRepo)
-                    val customer = projectRepo.getCustomerById(customerId)
-                    businessName = customer?.businessName?.takeIf { it.isNotBlank() }
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadProjectsTab", "Error loading business name: ${e.message}")
+    // Filter projects based on selected filter
+    val filteredProjects = remember(projects, selectedFilter) {
+        when (selectedFilter) {
+            "Active" -> projects.filter { 
+                val suspensionStatus = if (it.isSuspended == true && !it.suspensionDate.isNullOrBlank()) {
+                    try {
+                        val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                        dateFormatter.isLenient = false
+                        val suspensionDate = dateFormatter.parse(it.suspensionDate)
+                        if (suspensionDate != null) {
+                            val today = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                time = suspensionDate
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            today.time <= suspensionDateAtMidnight.time
+                        } else false
+                    } catch (e: Exception) { false }
+                } else false
+                val maintenanceStatus = if (!it.maintenanceDate.isNullOrBlank()) {
+                    try {
+                        val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                        dateFormatter.isLenient = false
+                        val maintenanceDate = dateFormatter.parse(it.maintenanceDate)
+                        if (maintenanceDate != null) {
+                            val today = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                time = maintenanceDate
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            today.time <= maintenanceDateAtMidnight.time
+                        } else false
+                    } catch (e: Exception) { false }
+                } else false
+                !suspensionStatus && !maintenanceStatus && (it.status == "ACTIVE" || it.status == "DRAFT")
             }
+            "Completed" -> projects.filter { 
+                val maintenanceStatus = if (!it.maintenanceDate.isNullOrBlank()) {
+                    try {
+                        val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                        dateFormatter.isLenient = false
+                        val maintenanceDate = dateFormatter.parse(it.maintenanceDate)
+                        if (maintenanceDate != null) {
+                            val today = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                time = maintenanceDate
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            today.time > maintenanceDateAtMidnight.time
+                        } else false
+                    } catch (e: Exception) { false }
+                } else false
+                it.status == "COMPLETED" || maintenanceStatus
+            }
+            "Suspended" -> projects.filter { 
+                it.isSuspended == true && !it.suspensionDate.isNullOrBlank() && try {
+                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    dateFormatter.isLenient = false
+                    val suspensionDate = dateFormatter.parse(it.suspensionDate)
+                    if (suspensionDate != null) {
+                        val today = java.util.Calendar.getInstance().apply {
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = suspensionDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        today.time <= suspensionDateAtMidnight.time
+                    } else false
+                } catch (e: Exception) { false }
+            }
+            "Maintenance" -> projects.filter { 
+                !it.maintenanceDate.isNullOrBlank() && try {
+                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    dateFormatter.isLenient = false
+                    val maintenanceDate = dateFormatter.parse(it.maintenanceDate)
+                    if (maintenanceDate != null) {
+                        val today = java.util.Calendar.getInstance().apply {
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = maintenanceDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        today.time <= maintenanceDateAtMidnight.time
+                    } else false
+                } catch (e: Exception) { false }
+            }
+            "Draft" -> projects.filter { it.status == "DRAFT" }
+            "Locked" -> projects.filter { it.status == "LOCKED" }
+            else -> projects
         }
-    }
-    
-    // Filter projects based on selection
-    val filteredProjects = when (selectedFilter) {
-        "Active" -> projects.filter { it.status == "ACTIVE" }
-        "Inactive" -> projects.filter { it.status == "INACTIVE" }
-        "Completed" -> projects.filter { it.status == "COMPLETED" }
-        "Draft" -> projects.filter { it.status == "DRAFT" }
-        "Handover" -> projects.filter { it.status == "HANDOVER" }
-        else -> projects
     }
     
     Column(
@@ -92,112 +193,100 @@ fun ProductionHeadProjectsTab(
             .fillMaxSize()
             .background(Color(0xFFF5F5F5))
     ) {
-        // Header with title and actions
-        Row(
+        // Top Header Bar
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
+            // Left: Business/User Name
             Text(
-                text = businessName ?: "Your Projects",
-                fontSize = 24.sp,
+                text = currentUser?.name ?: "User",
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.align(Alignment.CenterStart)
             )
             
-            Spacer(modifier = Modifier.width(12.dp))
-            
+            // Right: Filter dropdown and Menu
             Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Filter dropdown - "All" button style
+                // Filter Dropdown
                 Box {
                     Surface(
-                        onClick = { showFilterMenu = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFF5F5F5),
-                        modifier = Modifier.padding(end = 4.dp)
+                        modifier = Modifier
+                            .clickable { showFilterDropdown = true },
+                        color = Color.Transparent,
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (selectedFilter == "All Projects") "All" else selectedFilter,
+                                text = selectedFilter,
                                 fontSize = 14.sp,
-                                color = Color(0xFF1976D2),
+                                color = Color.Black,
                                 fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = "Filter",
-                                tint = Color(0xFF1976D2),
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = Color.Black,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                     
                     DropdownMenu(
-                        expanded = showFilterMenu,
-                        onDismissRequest = { showFilterMenu = false },
-                        modifier = Modifier
-                            .background(
-                                color = Color.Transparent,
-                                shape = RoundedCornerShape(12.dp)
-                            )
+                        expanded = showFilterDropdown,
+                        onDismissRequest = { showFilterDropdown = false },
+                        modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
                     ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFEEEEEE)
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            ) {
-                                listOf("All Projects", "Active", "Inactive", "Completed", "Draft", "Handover").forEachIndexed { index, filter ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                selectedFilter = filter
-                                                showFilterMenu = false
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                        filterOptions.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = filter,
+                                            text = option,
                                             fontSize = 14.sp,
-                                            color = Color.Black,
-                                            fontWeight = if (filter == "All Projects") FontWeight.Medium else FontWeight.Normal
+                                            color = Color.Black
                                         )
+                                        if (option == selectedFilter) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color(0xFF4285F4),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
-                                    if (index < 5) {
-                                        Divider(
-                                            color = Color(0xFFE0E0E0),
-                                            thickness = 0.5.dp,
-                                            modifier = Modifier.padding(horizontal = 16.dp)
-                                        )
-                                    }
+                                },
+                                onClick = {
+                                    selectedFilter = option
+                                    showFilterDropdown = false
                                 }
-                            }
+                            )
                         }
                     }
                 }
                 
-                // Menu button
-                IconButton(onClick = { showMainMenu = true }) {
+                // Hamburger Menu (Three lines)
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(
-                        Icons.Default.Menu,
+                        imageVector = Icons.Default.Menu,
                         contentDescription = "Menu",
                         tint = Color.Black,
                         modifier = Modifier.size(24.dp)
@@ -206,500 +295,540 @@ fun ProductionHeadProjectsTab(
             }
         }
         
-        // Project count - centered
-        Box(
+        // Project Count
+        Text(
+            text = "${filteredProjects.size} projects",
+            fontSize = 16.sp,
+            color = Color.Gray,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "${filteredProjects.size} project${if (filteredProjects.size != 1) "s" else ""}",
-                fontSize = 16.sp,
-                color = Color.Gray,
-                textAlign = TextAlign.Center
-            )
-        }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            textAlign = TextAlign.Center
+        )
         
-        // Content
-        when {
-            isLoading && projects.isEmpty() -> {
-                // Show loading indicator only on first load (when projects list is empty)
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = Color(0xFF1976D2),
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
+        // Projects List
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
             }
-            error != null -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+        } else if (filteredProjects.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = "Error loading projects",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.Red
-                        )
-                        Text(
-                            text = error ?: "Unknown error",
-                            fontSize = 14.sp,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                        Button(
-                            onClick = { projectViewModel.loadProjects() },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF1976D2)
-                            )
-                        ) {
-                            Text("Retry")
-                        }
+                    Text(
+                        text = "No projects found",
+                        fontSize = 16.sp,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(onClick = { projectViewModel.loadProjects() }) {
+                        Text("Retry")
                     }
                 }
             }
-            filteredProjects.isEmpty() && !isLoading -> {
-                // Only show "No Projects Found" when not loading
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(filteredProjects) { project ->
+                    ProductionHeadProjectCardWithStatus(
+                        project = project,
+                        onClick = {
+                            project.id?.let { projectId ->
+                                if (project.status == "REVIEW REJECTED") {
+                                    onNavigateToNewProjectForResubmission(projectId)
+                                } else {
+                                    onNavigateToProject(projectId)
+                                }
+                            }
+                        },
+                        onEditClick = { project.id?.let { onNavigateToEditProject(it) } }
+                    )
+                }
+            }
+        }
+    }
+    
+    // Menu Bottom Sheet
+    if (showMenu) {
+        ModalBottomSheet(
+            onDismissRequest = { showMenu = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = Color.Gray
-                        )
+                    Column {
                         Text(
-                            text = "No Projects Found",
+                            text = "Menu",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
                         )
                         Text(
-                            text = if (selectedFilter != "All Projects") 
-                                "No $selectedFilter projects available" 
-                            else 
-                                "Create your first project to get started",
+                            text = "Settings & Account",
                             fontSize = 14.sp,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center
+                            color = Color.Gray
+                        )
+                    }
+                    IconButton(onClick = { showMenu = false }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.Black
                         )
                     }
                 }
-            }
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                
+                // Sign Out
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            authViewModel.logout()
+                            onLogout()
+                            showMenu = false
+                        },
+                    color = Color(0xFFFFEBEE),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    items(filteredProjects) { project ->
-                        ProjectCard(
-                            project = project,
-                            onClick = { project.id?.let { onNavigateToProject(it) } },
-                            onEditClick = { project.id?.let { onNavigateToEditProject(it) } }
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF44336)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ExitToApp,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sign Out",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFF44336)
+                            )
+                            Text(
+                                text = "Logout from your account",
+                                fontSize = 12.sp,
+                                color = Color(0xFFF44336)
+                            )
+                        }
                     }
                 }
-            }
-        }
-        
-        // Note: FAB is now handled by Scaffold in ProductionHeadMainScreen
-        
-        // Menu Bottom Sheet
-        if (showMainMenu) {
-            ModalBottomSheet(
-                onDismissRequest = { showMainMenu = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = Color.White
-            ) {
-                MenuBottomSheet(
-                    onDismiss = { showMainMenu = false },
-                    onLogout = {
-                        showMainMenu = false
-                        onLogout()
-                    }
-                )
             }
         }
     }
 }
 
 @Composable
-private fun ProjectCard(
+fun ProductionHeadProjectCardWithStatus(
     project: Project,
     onClick: () -> Unit,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit = {}
 ) {
+    // Check suspension status from backend
+    val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
+        if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                
+                if (suspensionDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = suspensionDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    if (today.time <= suspensionDateAtMidnight.time) {
+                        "SUSPENDED"
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+    
+    // Check maintenance date
+    val maintenanceStatus = remember(project.maintenanceDate) {
+        if (project.maintenanceDate.isNullOrBlank()) {
+            null
+        } else {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                
+                if (maintenanceDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = maintenanceDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                    
+                    if (isMaintenanceDatePassed) {
+                        "COMPLETED"
+                    } else {
+                        "MAINTENANCE"
+                    }
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+    
+    // Priority: Suspension > Maintenance > Project Status
+    val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+    
+    val isDraft = displayStatus == "DRAFT"
+    val isLocked = displayStatus == "LOCKED"
+    val isInReview = displayStatus == "IN REVIEW"
+    val isReviewRejected = displayStatus == "REVIEW REJECTED"
+    val isCompleted = displayStatus == "COMPLETED"
+    val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
+    val isMaintenance = displayStatus == "MAINTENANCE"
+    
+    val statusColor = when {
+        isDraft -> Color(0xFFFF9800)
+        isLocked -> Color(0xFF9C27B0)
+        isInReview -> Color(0xFF9C27B0)
+        isReviewRejected -> Color(0xFFF44336)
+        isSuspended -> Color(0xFFD32F2F)
+        isCompleted -> Color(0xFF9E9E9E)
+        isMaintenance -> Color(0xFFFFC107)
+        else -> Color(0xFF4CAF50)
+    }
+    
+    val statusBgColor = when {
+        isDraft -> Color(0xFFFFF3E0)
+        isLocked -> Color(0xFFF3E5F5)
+        isInReview -> Color(0xFFF3E5F5)
+        isReviewRejected -> Color(0xFFFFEBEE)
+        isSuspended -> Color(0xFFFFEBEE)
+        isCompleted -> Color(0xFFF5F5F5)
+        isMaintenance -> Color(0xFFFFF8E1)
+        else -> Color(0xFFE8F5E9)
+    }
+    
+    // Format suspension date for display
+    val suspensionDateDisplay = if (isSuspended && !project.suspensionDate.isNullOrBlank()) {
+        try {
+            val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+            val date = inputFormatter.parse(project.suspensionDate)
+            date?.let { outputFormatter.format(it) }
+        } catch (e: Exception) {
+            project.suspensionDate
+        }
+    } else {
+        null
+    }
+    
+    val statusText = when {
+        isDraft -> "Draft"
+        isLocked -> "Locked"
+        isInReview -> "IN REVIEW"
+        isReviewRejected -> "REVIEW REJECTED"
+        isSuspended -> "SUSPENDED"
+        isCompleted -> "Completed"
+        isMaintenance -> "Maintenance"
+        else -> "Active"
+    }
+    
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
         shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            // Title row with project name and category
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            // Left column: Project name, description, budget, members, suspension reason
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
+                // Project name (bold)
+                Text(
+                    text = project.name,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                
+                // Description
+                if (project.description.isNotEmpty()) {
                     Text(
-                        text = project.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        text = project.description,
+                        fontSize = 14.sp,
+                        color = Color.Gray,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (project.description.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = project.description,
-                            fontSize = 14.sp,
-                            color = Color.Gray,
-                            maxLines = 1
-                        )
-                    }
                 }
                 
+                // Budget
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Status badge (green for ACTIVE, orange for DRAFT)
-                    val isDraft = project.status == "DRAFT"
-                    val statusColor = if (isDraft) Color(0xFFFF9800) else Color(0xFF4CAF50)
-                    val statusBgColor = if (isDraft) Color(0xFFFFF3E0) else Color(0xFFE8F5E9)
-                    val statusText = if (isDraft) "Draft" else "Active"
-                    
-                    Surface(
-                        color = statusBgColor,
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = statusText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = statusColor
-                            )
-                        }
-                    }
-                    
-                    // Edit button - circular with pencil icon
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onEditClick)
-                            .background(Color(0xFFE3F2FD)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Edit Project",
-                            tint = Color(0xFF1976D2),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        Icons.Default.AttachMoney,
+                        contentDescription = null,
+                        tint = Color(0xFF4CAF50),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = FormatUtils.formatCurrency(project.budget),
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
                 }
-            }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            // Bottom details row - Amount and Members in left column, Date and days in right column
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Left column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                
+                // Team members
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Amount
+                    Icon(
+                        Icons.Default.People,
+                        contentDescription = null,
+                        tint = Color(0xFF9C27B0),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
+                }
+                
+                // Suspension reason (on left side below team members) - single line
+                if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "₹",
-                            fontSize = 14.sp,
-                            color = Color(0xFF4CAF50),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = FormatUtils.formatCurrency(project.budget),
-                            fontSize = 14.sp,
-                            color = Color.Black,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    
-                    // Members
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            Icons.Default.Person,
+                            Icons.Default.Warning,
                             contentDescription = null,
-                            tint = Color(0xFF9C27B0),
+                            tint = Color(0xFFFFC107),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
-                            fontSize = 14.sp,
-                            color = Color.Black
+                            text = project.suspensionReason,
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
                 
-                // Right column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    // Date range
+                // Date range if available
+                if (project.startDate != null && !project.startDate.isNullOrBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             Icons.Default.DateRange,
                             contentDescription = null,
-                            tint = Color(0xFF42A5F5),
-                            modifier = Modifier.size(16.dp)
+                            tint = Color.Gray,
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}",
-                            fontSize = 14.sp,
-                            color = Color.Black
+                            text = if (project.endDate != null && !project.endDate.isNullOrBlank()) {
+                                "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
+                            } else {
+                                "${FormatUtils.formatDate(project.startDate)} -"
+                            },
+                            fontSize = 12.sp,
+                            color = Color.Gray
                         )
+                    }
+                }
+            }
+            
+            // Right column: Status badge, edit icon, suspension reason (with warning), days left
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Status badge and edit icon row
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        // Status badge
+                        Surface(
+                            color = statusBgColor,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            if (isSuspended && suspensionDateDisplay != null) {
+                                // For suspended projects, show "SUSPENDED" and date vertically inside badge
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(statusColor)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = statusText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = statusColor
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = suspensionDateDisplay,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFFFC107),
+                                        modifier = Modifier.padding(start = 14.dp) // Align with text above (8dp dot + 6dp spacing)
+                                    )
+                                }
+                            } else {
+                                // For non-suspended projects, show status horizontally
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = statusText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = statusColor
+                                    )
+                                }
+                            }
+                        }
                     }
                     
-                    // Days left
-                    project.endDate?.let { endDate ->
-                        val daysLeft = FormatUtils.calculateDaysLeft(endDate)
-                        Text(
-                            text = if (daysLeft >= 0) "$daysLeft days left" else "Overdue by ${-daysLeft} days",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (daysLeft >= 0) Color(0xFF4CAF50) else Color.Red
+                    // Edit button
+                    IconButton(
+                        onClick = { onEditClick() },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Edit Project",
+                            tint = Color(0xFF4285F4),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+                
+                // Days left
+                if (project.endDate != null) {
+                    val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
+                    Text(
+                        text = "$daysLeft days left",
+                        fontSize = 12.sp,
+                        color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336),
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
     }
 }
 
-private fun formatDate(timestamp: Long?): String {
-    if (timestamp == null) return "N/A"
-    val sdf = SimpleDateFormat("d MMM yyyy", Locale.ENGLISH)
-    return sdf.format(Date(timestamp))
-}
-
-private fun calculateDaysLeft(endDate: Long): Long {
-    val today = System.currentTimeMillis()
-    val diff = endDate - today
-    return TimeUnit.MILLISECONDS.toDays(diff)
-}
-
-private fun String.capitalize(): String {
-    return this.lowercase().replaceFirstChar { it.uppercase() }
-}
-
-@Composable
-private fun MenuBottomSheet(
-    onDismiss: () -> Unit,
-    onLogout: () -> Unit,
-    AuthViewModel: AuthViewModel = hiltViewModel()
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(24.dp)
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Menu",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                Text(
-                    text = "Settings & Account",
-                    fontSize = 14.sp,
-                    color = Color.Gray
-                )
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = Color.Gray
-                )
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(24.dp))
-        
-        // Menu Items
-        // About
-        MenuItem(
-            icon = Icons.Default.Info,
-            iconColor = Color(0xFF42A5F5),
-            iconBackgroundColor = Color(0xFFE3F2FD),
-            title = "About",
-            subtitle = "App information & version",
-            onClick = { /* TODO: Navigate to About screen */ }
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        // Settings
-        MenuItem(
-            icon = Icons.Default.Settings,
-            iconColor = Color(0xFF42A5F5),
-            iconBackgroundColor = Color(0xFFE3F2FD),
-            title = "Settings",
-            subtitle = "Preferences & configuration",
-            onClick = { /* TODO: Navigate to Settings screen */ }
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        // Sign Out
-        MenuItem(
-            icon = Icons.Default.ExitToApp,
-            iconColor = Color.White,
-            iconBackgroundColor = Color.Red,
-            title = "Sign Out",
-            subtitle = "Logout from your account",
-            titleColor = Color.Red,
-            subtitleColor = Color.Red,
-            onClick = {
-//                showMenu = false
-                AuthViewModel.logout()
-                onLogout()
-            }, //AuthViewModel
-            containerColor = Color(0xFFFFEBEE)
-        )
-        
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun MenuItem(
-    icon: ImageVector,
-    iconColor: Color,
-    iconBackgroundColor: Color,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    titleColor: Color = Color.Black,
-    subtitleColor: Color = Color.Gray,
-    containerColor: Color = Color.White
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Icon
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconBackgroundColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            // Text
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = titleColor
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 14.sp,
-                    color = subtitleColor
-                )
-            }
-            
-            // Arrow icon
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = "Navigate",
-                tint = Color.Gray,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}

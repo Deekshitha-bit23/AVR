@@ -10,7 +10,9 @@ enum class ProjectStatus(val value: String) {
     ACTIVE("ACTIVE"),
     INACTIVE("INACTIVE"),
     COMPLETED("COMPLETED"),
-    HANDOVER("HANDOVER");
+    HANDOVER("HANDOVER"),
+    SUSPENDED("SUSPENDED"),
+    LOCKED("LOCKED");
     
     companion object {
         fun fromString(value: String): ProjectStatus {
@@ -28,8 +30,10 @@ data class Project(
     @PropertyName("currency") val currency: String = "",
     @PropertyName("budget") val budget: Double = 0.0,
     @PropertyName("status") val status: String = "INACTIVE",
-    @PropertyName("startDate") val startDate: String? = null, // Format: "dd/MM/yyyy"
+    @PropertyName("startDate") val startDate: String? = null, // Format: "dd/MM/yyyy" - Planned Start Date
     @PropertyName("endDate") val endDate: String? = null, // Format: "dd/MM/yyyy"
+    @PropertyName("handoverDate") val handoverDate: String? = null, // Format: "dd/MM/yyyy"
+    @PropertyName("maintenanceDate") val maintenanceDate: String? = null, // Format: "dd/MM/yyyy"
     @PropertyName("teamMembers") val teamMembers: List<String> = emptyList(),
     @PropertyName("managerIds") val managerIds: List<String> = emptyList(), // Project approvers/managers
     @PropertyName("tempApproverID") val tempApproverID: String? = null,
@@ -45,7 +49,13 @@ data class Project(
     @PropertyName("code") val code: String? = null,
     @PropertyName("departmentBudgets") val departmentBudgets: Map<String, Double>? = null,
     @PropertyName("categories") val categories: List<String>? = null,
-    @PropertyName("temporaryApproverPhone") val temporaryApproverPhone: String? = null
+    @PropertyName("temporaryApproverPhone") val temporaryApproverPhone: String? = null,
+    @PropertyName("rejectionReason") val rejectionReason: String? = null,
+    
+    // Project Suspension fields
+    @PropertyName("isSuspended") val isSuspended: Boolean? = null,
+    @PropertyName("suspensionDate") val suspensionDate: String? = null, // Format: "dd/MM/yyyy"
+    @PropertyName("suspensionReason") val suspensionReason: String? = null
 ) {
     // Computed properties matching iOS
     val statusType: ProjectStatus
