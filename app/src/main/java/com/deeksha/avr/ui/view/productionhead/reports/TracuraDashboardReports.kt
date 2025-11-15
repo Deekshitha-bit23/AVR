@@ -32,6 +32,30 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
 
+/**
+ * Formats numbers according to Indian numbering system:
+ * 1-999: actual number
+ * 1000-99999: X.XXk format
+ * 100000-9999999: X.XX lakhs format
+ * 10000000+: X.XX Cr format
+ */
+fun formatNumber(value: Double): String {
+    return when {
+        value < 1000 -> value.toInt().toString()
+        value < 100000 -> String.format("%.2f", value / 1000) + "k"
+        value < 10000000 -> String.format("%.2f", value / 100000) + " lakhs"
+        else -> String.format("%.2f", value / 10000000) + " Cr"
+    }
+}
+
+fun formatNumber(value: Int): String {
+    return formatNumber(value.toDouble())
+}
+
+fun formatNumber(value: Float): String {
+    return formatNumber(value.toDouble())
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TracuraDashboardReports(
@@ -194,12 +218,12 @@ fun TracuraDashboardReports(
                 ) {
                     KPICard(
                         label = "Total Budget",
-                        value = "₹${totalBudget} Cr",
+                        value = "₹${formatNumber(totalBudget * 10000000)}",
                         modifier = Modifier.weight(1f)
                     )
                     KPICard(
                         label = "Total Spent",
-                        value = "₹${totalSpent} Cr",
+                        value = "₹${formatNumber(totalSpent * 10000000)}",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -527,7 +551,7 @@ fun CostInsightsContent(
         ChartCard(
             title = "Cost Trend (MoM)",
             subtitle = "Monthly total cost · ₹ Cr",
-            totalValue = "₹${String.format("%.1f", costTrendData.sum())} Cr"
+            totalValue = "₹${formatNumber(costTrendData.sum() * 10000000)}"
         ) {
             LineChartWithGradient(
                 data = costTrendData,
@@ -884,7 +908,7 @@ fun LineChartWithGradient(
             for (i in 4 downTo 0) {
                 val value = (maxValue / 4) * i
                 Text(
-                    text = value.toInt().toString(),
+                    text = formatNumber(value),
                     fontSize = 10.sp,
                     color = Color(0xFF6B7280)
                 )
@@ -974,7 +998,7 @@ fun BarChart(
             for (i in 4 downTo 0) {
                 val value = (maxValue / 4) * i
                 Text(
-                    text = value.toInt().toString(),
+                    text = formatNumber(value),
                     fontSize = 10.sp,
                     color = Color(0xFF6B7280)
                 )
@@ -1083,7 +1107,7 @@ fun HorizontalBarChart(
             for (i in 0..4) {
                 val value = (maxValue / 4) * i
                 Text(
-                    text = value.toInt().toString(),
+                    text = formatNumber(value),
                     fontSize = 10.sp,
                     color = Color(0xFF6B7280)
                 )
@@ -1155,7 +1179,7 @@ fun ScatterChart(
             for (i in 4 downTo 0) {
                 val value = minY + (yRange / 4) * i
                 Text(
-                    text = String.format("%.1f", value),
+                    text = formatNumber(value),
                     fontSize = 10.sp,
                     color = Color(0xFF6B7280)
                 )
@@ -1174,7 +1198,7 @@ fun ScatterChart(
             for (i in 0..4) {
                 val value = (maxX / 4) * i
                 Text(
-                    text = value.toInt().toString(),
+                    text = formatNumber(value),
                     fontSize = 10.sp,
                     color = Color(0xFF6B7280)
                 )

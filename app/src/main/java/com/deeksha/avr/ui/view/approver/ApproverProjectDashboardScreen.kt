@@ -302,6 +302,7 @@ fun ApproverProjectDashboardScreen(
         drawerContent = {
             ApproverNavigationDrawer(
                 projectId = projectId,
+                project = selectedProject,
                 onNavigateToDashboard = {
                     scope.launch { drawerState.close() }
                     // Already on dashboard
@@ -983,6 +984,7 @@ fun ApproverProjectDashboardScreen(
 @Composable
 private fun ApproverNavigationDrawer(
     projectId: String,
+    project: com.deeksha.avr.model.Project?,
     onNavigateToDashboard: () -> Unit,
     onNavigateToPendingApprovals: () -> Unit,
     onNavigateToAddExpense: () -> Unit,
@@ -992,6 +994,42 @@ private fun ApproverNavigationDrawer(
     projectName: String = "Project",
     userRole: String = "APPROVER"
 ) {
+    // Check if project is suspended
+    val isProjectSuspended = remember(project?.isSuspended, project?.suspensionDate) {
+        if (project?.isSuspended == true && !project?.suspensionDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val suspensionDate = dateFormatter.parse(project?.suspensionDate)
+                
+                if (suspensionDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = suspensionDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    // If suspension date hasn't passed, project is suspended
+                    today.time <= suspensionDateAtMidnight.time
+                } else {
+                    false
+                }
+            } catch (e: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+    }
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
         drawerContainerColor = Color(0xFFFCE4EC)
@@ -1040,10 +1078,11 @@ private fun ApproverNavigationDrawer(
             
             ColorfulDrawerMenuItem(
                 icon = Icons.Default.Add,
-                iconColor = Color.White,
-                backgroundColor = Color(0xFF4CAF50),
+                iconColor = if (isProjectSuspended) Color(0xFF999999) else Color.White,
+                backgroundColor = if (isProjectSuspended) Color(0xFFCCCCCC) else Color(0xFF4CAF50),
                 title = "Add Expenses",
-                onClick = onNavigateToAddExpense
+                onClick = { if (!isProjectSuspended) onNavigateToAddExpense() },
+                enabled = !isProjectSuspended
             )
             
             // Analytics - Only show for Production Head users
@@ -1074,12 +1113,13 @@ private fun ColorfulDrawerMenuItem(
     iconColor: Color,
     backgroundColor: Color,
     title: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { if (enabled) onClick() }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1101,7 +1141,7 @@ private fun ColorfulDrawerMenuItem(
             text = title,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.Black
+            color = if (enabled) Color.Black else Color(0xFF999999)
         )
     }
 }
