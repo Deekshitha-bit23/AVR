@@ -414,69 +414,69 @@ fun NewProjectScreen(
                 // Clear autosave draft
                 draftManager.clearDraft()
                 
-                val draft = draftManager.loadDraftById(draftId)
-                if (draft != null) {
-                    android.util.Log.d("NewProjectScreen", "📥 Loading selected draft: $draftId")
+            val draft = draftManager.loadDraftById(draftId)
+            if (draft != null) {
+                android.util.Log.d("NewProjectScreen", "📥 Loading selected draft: $draftId")
                     android.util.Log.d("NewProjectScreen", "📋 Draft data - Name: ${draft.projectName}, Client: ${draft.client}, Location: ${draft.location}")
                     android.util.Log.d("NewProjectScreen", "📋 Draft phases: ${draft.phases.size}, Categories: ${draft.projectCategories.size}")
-                    
-                    // Immediately populate form fields from draft (don't wait for approvers/users)
-                    projectName = draft.projectName
-                    description = draft.description
-                    client = draft.client
-                    location = draft.location
-                    currency = draft.currency.ifEmpty { "INR" }
-                    plannedStartDate = draft.plannedStartDate?.let { Date(it) }
-                    startDate = draft.startDate?.let { Date(it) }
-                    endDate = draft.endDate?.let { Date(it) }
+                
+                // Immediately populate form fields from draft (don't wait for approvers/users)
+                projectName = draft.projectName
+                description = draft.description
+                client = draft.client
+                location = draft.location
+                currency = draft.currency.ifEmpty { "INR" }
+                plannedStartDate = draft.plannedStartDate?.let { Date(it) }
+                startDate = draft.startDate?.let { Date(it) }
+                endDate = draft.endDate?.let { Date(it) }
                     handoverDate = draft.handoverDate?.let { Date(it) }
                     maintenanceDate = draft.maintenanceDate?.let { Date(it) }
                     
                     android.util.Log.d("NewProjectScreen", "✅ Form fields populated - Name: $projectName, Client: $client")
-                    
-                    // Update date picker states
-                    plannedStartDate?.let {
-                        plannedStartDatePickerState.selectedDateMillis = it.time
-                    }
-                    startDate?.let {
-                        startDatePickerState.selectedDateMillis = it.time
-                    }
-                    endDate?.let {
-                        endDatePickerState.selectedDateMillis = it.time
-                    }
+                
+                // Update date picker states
+                plannedStartDate?.let {
+                    plannedStartDatePickerState.selectedDateMillis = it.time
+                }
+                startDate?.let {
+                    startDatePickerState.selectedDateMillis = it.time
+                }
+                endDate?.let {
+                    endDatePickerState.selectedDateMillis = it.time
+                }
                     handoverDate?.let {
                         handoverDatePickerState.selectedDateMillis = it.time
                     }
                     maintenanceDate?.let {
                         maintenanceDatePickerState.selectedDateMillis = it.time
                     }
-                    
-                    // Reconstruct phases immediately
+                
+                // Reconstruct phases immediately
                     phases.clear() // Clear any existing phases first
-                    if (draft.phases.isNotEmpty()) {
-                        draft.phases.forEach { serializablePhase ->
-                            phases.add(draftManager.fromSerializable(serializablePhase))
-                        }
-                        android.util.Log.d("NewProjectScreen", "✅ Phases loaded: ${draft.phases.size}")
-                    } else {
-                        phases.add(PhaseDraft())
+                if (draft.phases.isNotEmpty()) {
+                    draft.phases.forEach { serializablePhase ->
+                        phases.add(draftManager.fromSerializable(serializablePhase))
                     }
-                    
-                    projectCategories = draft.projectCategories.toMutableList()
-                    
+                    android.util.Log.d("NewProjectScreen", "✅ Phases loaded: ${draft.phases.size}")
+                } else {
+                    phases.add(PhaseDraft())
+                }
+                
+                projectCategories = draft.projectCategories.toMutableList()
+                
                     // Mark as loaded and track the loaded draft ID
-                    isDraftLoaded = true
+                isDraftLoaded = true
                     lastLoadedDraftId = draftId
-                    android.util.Log.d("NewProjectScreen", "✅ Draft form fields loaded - waiting for approvers/users")
+                android.util.Log.d("NewProjectScreen", "✅ Draft form fields loaded - waiting for approvers/users")
                     
                     // Show toast to user
                     Toast.makeText(context, "Draft loaded successfully", Toast.LENGTH_SHORT).show()
-                } else {
-                    android.util.Log.e("NewProjectScreen", "❌ Draft not found: $draftId")
-                    selectedDraftIdState = null
+            } else {
+                android.util.Log.e("NewProjectScreen", "❌ Draft not found: $draftId")
+                selectedDraftIdState = null
                     lastLoadedDraftId = null
                     Toast.makeText(context, "Draft not found", Toast.LENGTH_SHORT).show()
-                }
+            }
             }
         } else {
             // If selectedDraftIdState becomes null, reset the last loaded draft ID

@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -175,10 +177,14 @@ fun ProductionHeadProjectSelectionScreen(
         },
         containerColor = Color(0xFFF5F5F5)
     ) { paddingValues ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
                 .padding(16.dp)
         ) {
             Text(
@@ -221,6 +227,29 @@ fun ProductionHeadProjectSelectionScreen(
                 item {
                     Spacer(modifier = Modifier.height(80.dp))
                 }
+            }
+            }
+            
+            // Report FAB - Left aligned
+            FloatingActionButton(
+                onClick = onNavigateToOverallReports,
+                containerColor = Color(0xFF4285F4),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 16.dp, bottom = 16.dp)
+                    .size(56.dp),
+                shape = CircleShape,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 8.dp,
+                    pressedElevation = 12.dp
+                )
+            ) {
+                Icon(
+                    Icons.Default.Description,
+                    contentDescription = "Reports",
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     }

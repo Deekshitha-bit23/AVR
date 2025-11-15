@@ -742,14 +742,26 @@ class ProductionHeadViewModel @Inject constructor(
                 val finalSuspensionReason = if (finalIsSuspended) suspensionReason else null
                 
                 // Handle date updates based on final status change (only if not SUSPENDED)
-                if (finalStatus.uppercase() != "SUSPENDED") {
+                // Note: Dates should already be updated in the UI, but this serves as a backup
+                val originalProjectStatus = originalProject?.status
+                val statusChanged = originalProjectStatus != null && originalProjectStatus != finalStatus
+                
+                if (finalStatus.uppercase() != "SUSPENDED" && statusChanged) {
                     when (finalStatus.uppercase()) {
                         "ACTIVE" -> {
                             // If plannedDate (startDate) > current date, set plannedDate = current date
                             if (startDateString != null) {
                                 try {
                                     val startDateParsed = dateFormatter.parse(startDateString)
-                                    if (startDateParsed != null && startDateParsed.after(today)) {
+                                    val startDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = startDateParsed
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    if (startDateParsed != null && startDateAtMidnight.after(today)) {
                                         startDateString = todayString
                                         android.util.Log.d("ProductionHeadViewModel", "📅 Updated plannedDate to current date for ACTIVE status: $todayString")
                                     }
@@ -763,7 +775,15 @@ class ProductionHeadViewModel @Inject constructor(
                             if (finalHandoverDate != null && !finalHandoverDate.isNullOrBlank()) {
                                 try {
                                     val handoverDateParsed = dateFormatter.parse(finalHandoverDate)
-                                    if (handoverDateParsed != null && handoverDateParsed.after(today)) {
+                                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = handoverDateParsed
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    if (handoverDateParsed != null && handoverDateAtMidnight.after(today)) {
                                         finalHandoverDate = todayString
                                         android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
                                     }
@@ -777,7 +797,15 @@ class ProductionHeadViewModel @Inject constructor(
                             if (finalHandoverDate != null && !finalHandoverDate.isNullOrBlank()) {
                                 try {
                                     val handoverDateParsed = dateFormatter.parse(finalHandoverDate)
-                                    if (handoverDateParsed != null && handoverDateParsed.after(today)) {
+                                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = handoverDateParsed
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    if (handoverDateParsed != null && handoverDateAtMidnight.after(today)) {
                                         finalHandoverDate = todayString
                                         android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for COMPLETED status: $todayString")
                                     }
@@ -790,7 +818,15 @@ class ProductionHeadViewModel @Inject constructor(
                             if (finalMaintenanceDate != null && !finalMaintenanceDate.isNullOrBlank()) {
                                 try {
                                     val maintenanceDateParsed = dateFormatter.parse(finalMaintenanceDate)
-                                    if (maintenanceDateParsed != null && maintenanceDateParsed.after(today)) {
+                                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = maintenanceDateParsed
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    if (maintenanceDateParsed != null && maintenanceDateAtMidnight.after(today)) {
                                         finalMaintenanceDate = todayString
                                         android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
                                     }
@@ -853,7 +889,7 @@ class ProductionHeadViewModel @Inject constructor(
                     val reloadedProject = projectRepository.getProjectById(projectId)
                     if (reloadedProject != null) {
                         _editingProject.value = reloadedProject
-                        android.util.Log.d("ProductionHeadViewModel", "🔄 Reloaded project after update - isSuspended: ${reloadedProject.isSuspended}, suspensionDate: ${reloadedProject.suspensionDate}, suspensionReason: ${reloadedProject.suspensionReason}")
+                        android.util.Log.d("ProductionHeadViewModel", "🔄 Reloaded project after update - status: ${reloadedProject.status}, startDate: ${reloadedProject.startDate}, handoverDate: ${reloadedProject.handoverDate}, maintenanceDate: ${reloadedProject.maintenanceDate}, isSuspended: ${reloadedProject.isSuspended}, suspensionDate: ${reloadedProject.suspensionDate}, suspensionReason: ${reloadedProject.suspensionReason}")
                     }
                     
                     _successMessage.value = "Project updated successfully!"

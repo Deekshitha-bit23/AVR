@@ -628,55 +628,55 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                         }
                     }
                 } else {
-                    val statusColor = when {
-                        isDraft -> Color(0xFFFF9800)
-                        isLocked -> Color(0xFF9C27B0)
-                        isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
-                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
-                        isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
-                        isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
-                        else -> Color(0xFF34C759)
-                    }
-                    val statusBgColor = when {
-                        isDraft -> Color(0xFFFFF3E0)
-                        isLocked -> Color(0xFFF3E5F5)
-                        isInReview -> Color(0xFFF3E5F5) // Purple background for IN REVIEW
-                        isReviewRejected -> Color(0xFFFFEBEE) // Red background for REVIEW REJECTED
-                        isCompleted -> Color(0xFFF5F5F5) // Light gray background for Completed
-                        isMaintenance -> Color(0xFFFFF8E1) // Light amber background for Maintenance
-                        else -> Color(0xFFE8F5E9)
-                    }
-                    val statusText = when {
-                        isDraft -> "Draft"
-                        isLocked -> "Locked"
-                        isInReview -> "IN REVIEW"
-                        isReviewRejected -> "REVIEW REJECTED"
-                        isCompleted -> "Completed"
-                        isMaintenance -> "Maintenance"
-                        else -> "Active"
-                    }
-                    
-                    Surface(
-                        color = statusBgColor,
-                        shape = RoundedCornerShape(20.dp)
+                val statusColor = when {
+                    isDraft -> Color(0xFFFF9800)
+                    isLocked -> Color(0xFF9C27B0)
+                    isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
+                    isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
+                    isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
+                    isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
+                    else -> Color(0xFF34C759)
+                }
+                val statusBgColor = when {
+                    isDraft -> Color(0xFFFFF3E0)
+                    isLocked -> Color(0xFFF3E5F5)
+                    isInReview -> Color(0xFFF3E5F5) // Purple background for IN REVIEW
+                    isReviewRejected -> Color(0xFFFFEBEE) // Red background for REVIEW REJECTED
+                    isCompleted -> Color(0xFFF5F5F5) // Light gray background for Completed
+                    isMaintenance -> Color(0xFFFFF8E1) // Light amber background for Maintenance
+                    else -> Color(0xFFE8F5E9)
+                }
+                val statusText = when {
+                    isDraft -> "Draft"
+                    isLocked -> "Locked"
+                    isInReview -> "IN REVIEW"
+                    isReviewRejected -> "REVIEW REJECTED"
+                    isCompleted -> "Completed"
+                    isMaintenance -> "Maintenance"
+                    else -> "Active"
+                }
+                
+                Surface(
+                    color = statusBgColor,
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(statusColor, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = statusText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = statusColor
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(statusColor, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = statusText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = statusColor
+                        )
+                    }
                     }
                 }
             }

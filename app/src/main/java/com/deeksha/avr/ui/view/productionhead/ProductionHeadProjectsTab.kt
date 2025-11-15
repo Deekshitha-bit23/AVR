@@ -37,6 +37,7 @@ fun ProductionHeadProjectsTab(
     onNavigateToNewProject: () -> Unit,
     onNavigateToEditProject: (String) -> Unit,
     onNavigateToNewProjectForResubmission: (String) -> Unit,
+    onNavigateToOverallReports: () -> Unit = {},
     onLogout: () -> Unit,
     projectViewModel: ProjectViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel()
@@ -188,10 +189,14 @@ fun ProductionHeadProjectsTab(
         }
     }
     
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF5F5F5))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
     ) {
         // Top Header Bar
         Box(
@@ -361,6 +366,29 @@ fun ProductionHeadProjectsTab(
                     )
                 }
             }
+        }
+        }
+        
+        // Report FAB - Left aligned
+        FloatingActionButton(
+            onClick = onNavigateToOverallReports,
+            containerColor = Color(0xFF007AFF),
+            contentColor = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = 16.dp)
+                .size(56.dp),
+            shape = CircleShape,
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 8.dp,
+                pressedElevation = 12.dp
+            )
+        ) {
+            Icon(
+                Icons.Default.Description,
+                contentDescription = "Reports",
+                modifier = Modifier.size(24.dp)
+            )
         }
     }
     
@@ -617,32 +645,32 @@ fun ProductionHeadProjectCardWithStatus(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
             // Left column: Project name, description, budget, members, suspension reason
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // Project name (bold)
-                Text(
-                    text = project.name,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
+                    Text(
+                        text = project.name,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
                 
                 // Description
-                if (project.description.isNotEmpty()) {
-                    Text(
-                        text = project.description,
-                        fontSize = 14.sp,
-                        color = Color.Gray,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                    if (project.description.isNotEmpty()) {
+                        Text(
+                            text = project.description,
+                            fontSize = 14.sp,
+                            color = Color.Gray,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 
                 // Budget
                 Row(
@@ -781,25 +809,25 @@ fun ProductionHeadProjectCardWithStatus(
                                 }
                             } else {
                                 // For non-suspended projects, show status horizontally
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(statusColor)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = statusText,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = statusColor
-                                    )
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = statusText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = statusColor
+                                )
                             }
+                        }
                         }
                     }
                     
@@ -816,16 +844,16 @@ fun ProductionHeadProjectCardWithStatus(
                         )
                     }
                 }
-                
+            
                 // Days left
-                if (project.endDate != null) {
-                    val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
-                    Text(
-                        text = "$daysLeft days left",
-                        fontSize = 12.sp,
-                        color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336),
-                        fontWeight = FontWeight.Medium
-                    )
+                    if (project.endDate != null) {
+                        val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
+                        Text(
+                            text = "$daysLeft days left",
+                            fontSize = 12.sp,
+                            color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336),
+                            fontWeight = FontWeight.Medium
+                        )
                 }
             }
         }

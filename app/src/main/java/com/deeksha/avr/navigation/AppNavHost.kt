@@ -1252,6 +1252,9 @@ fun AppNavHost(
                 onNavigateToNewProjectForResubmission = { projectId ->
                     navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
                 },
+                onNavigateToOverallReports = {
+                    navController.navigate(Screen.ProductionHeadOverallReports.route)
+                },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }

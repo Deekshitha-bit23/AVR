@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -420,90 +422,6 @@ fun NewProjectCard(
     projectNotifications: List<com.deeksha.avr.model.Notification> = emptyList(),
     showChatIcon: Boolean = true
 ) {
-    // Calculate days left
-    val daysLeft = if (project.endDate != null) {
-        FormatUtils.calculateDaysLeft(project.endDate)
-    } else 0
-    
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onProjectClick() },
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            // Title row with project name and category
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = project.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
-                    if (project.description.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = project.description,
-                            fontSize = 14.sp,
-                            color = Color.Gray,
-                            maxLines = 1
-                        )
-                    }
-                }
-                
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Check if planned start date has passed
-                    val hasPlannedStartDatePassed = remember(project.startDate) {
-                        if (project.startDate.isNullOrBlank()) {
-                            false
-                        } else {
-                            try {
-                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                val plannedStartDate = dateFormatter.parse(project.startDate)
-                                if (plannedStartDate != null) {
-                                    val today = java.util.Calendar.getInstance().apply {
-                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                        set(java.util.Calendar.MINUTE, 0)
-                                        set(java.util.Calendar.SECOND, 0)
-                                        set(java.util.Calendar.MILLISECOND, 0)
-                                    }.time
-                                    
-                                    val plannedStartDateAtMidnight = java.util.Calendar.getInstance().apply {
-                                        time = plannedStartDate
-                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                        set(java.util.Calendar.MINUTE, 0)
-                                        set(java.util.Calendar.SECOND, 0)
-                                        set(java.util.Calendar.MILLISECOND, 0)
-                                    }.time
-                                    
-                                    today.time >= plannedStartDateAtMidnight.time
-                                } else {
-                                    false
-                                }
-                            } catch (e: Exception) {
-                                false
-                            }
-                        }
-                    }
-                    
                     // Check suspension status from backend
                     val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
                         if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
@@ -528,11 +446,10 @@ fun NewProjectCard(
                                         set(java.util.Calendar.MILLISECOND, 0)
                                     }.time
                                     
-                                    // If suspension date hasn't passed, show SUSPENDED
                                     if (today.time <= suspensionDateAtMidnight.time) {
                                         "SUSPENDED"
                                     } else {
-                                        null // Suspension date has passed, use project status
+                        null
                                     }
                                 } else {
                                     null
@@ -545,11 +462,10 @@ fun NewProjectCard(
                         }
                     }
                     
-                    // Check maintenance date to determine badge status
+    // Check maintenance date
                     val maintenanceStatus = remember(project.maintenanceDate) {
-                        // Check if maintenance date is set
                         if (project.maintenanceDate.isNullOrBlank()) {
-                            null // No maintenance date, use project status
+            null
                         } else {
                             try {
                                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -572,11 +488,8 @@ fun NewProjectCard(
                                         set(java.util.Calendar.MILLISECOND, 0)
                                     }.time
                                     
-                                    // Compare dates: if today > maintenance date, it has passed
                                     val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
                                     
-                                    // If maintenance date has passed (today > maintenance date), show COMPLETED
-                                    // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
                                     if (isMaintenanceDatePassed) {
                                         "COMPLETED"
                                     } else {
@@ -594,36 +507,36 @@ fun NewProjectCard(
                     // Priority: Suspension > Maintenance > Project Status
                     val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
                     
-                    // Status badge (green for ACTIVE, orange for DRAFT, purple for LOCKED/IN REVIEW, red-orange for SUSPENDED, red for REVIEW REJECTED, amber for MAINTENANCE, gray for COMPLETED)
                     val isDraft = displayStatus == "DRAFT"
                     val isLocked = displayStatus == "LOCKED"
                     val isInReview = displayStatus == "IN REVIEW"
                     val isReviewRejected = displayStatus == "REVIEW REJECTED"
                     val isCompleted = displayStatus == "COMPLETED"
-                    // Suspended: check backend suspension fields
                     val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
-                    // Maintenance: maintenance date is set and hasn't passed yet
                     val isMaintenance = displayStatus == "MAINTENANCE"
+    
                     val statusColor = when {
                         isDraft -> Color(0xFFFF9800)
                         isLocked -> Color(0xFF9C27B0)
-                        isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
-                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
-                        isSuspended -> Color(0xFFFF5722)
-                        isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
-                        isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
+        isInReview -> Color(0xFF9C27B0)
+        isReviewRejected -> Color(0xFFF44336)
+        isSuspended -> Color(0xFFD32F2F)
+        isCompleted -> Color(0xFF9E9E9E)
+        isMaintenance -> Color(0xFFFFC107)
                         else -> Color(0xFF4CAF50)
                     }
+    
                     val statusBgColor = when {
                         isDraft -> Color(0xFFFFF3E0)
                         isLocked -> Color(0xFFF3E5F5)
-                        isInReview -> Color(0xFFF3E5F5) // Purple background for IN REVIEW
-                        isReviewRejected -> Color(0xFFFFEBEE) // Red background for REVIEW REJECTED
+        isInReview -> Color(0xFFF3E5F5)
+        isReviewRejected -> Color(0xFFFFEBEE)
                         isSuspended -> Color(0xFFFFEBEE)
-                        isCompleted -> Color(0xFFF5F5F5) // Light gray background for Completed
-                        isMaintenance -> Color(0xFFFFF8E1) // Light amber background for Maintenance
+        isCompleted -> Color(0xFFF5F5F5)
+        isMaintenance -> Color(0xFFFFF8E1)
                         else -> Color(0xFFE8F5E9)
                     }
+                    
                     // Format suspension date for display
                     val suspensionDateDisplay = if (isSuspended && !project.suspensionDate.isNullOrBlank()) {
                         try {
@@ -638,22 +551,160 @@ fun NewProjectCard(
                         null
                     }
                     
-                    val statusText = when {
-                        isDraft -> "Draft"
-                        isLocked -> "Locked"
-                        isInReview -> "IN REVIEW"
-                        isReviewRejected -> "REVIEW REJECTED"
-                        isSuspended -> if (suspensionDateDisplay != null) "SUSPENDED $suspensionDateDisplay" else "SUSPENDED"
-                        isCompleted -> "Completed"
-                        isMaintenance -> "Maintenance"
-                        else -> "Active"
+    val statusText = when {
+        isDraft -> "Draft"
+        isLocked -> "Locked"
+        isInReview -> "IN REVIEW"
+        isReviewRejected -> "REVIEW REJECTED"
+        isSuspended -> "SUSPENDED"
+        isCompleted -> "Completed"
+        isMaintenance -> "Maintenance"
+        else -> "Active"
+    }
+    
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onProjectClick() },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        ) {
+                            Row(
+                                    modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            // Left column: Project name, description, budget, members, suspension reason
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // Project name (bold)
+                                Text(
+                    text = project.name,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                                )
+                        
+                // Description
+                if (project.description.isNotEmpty()) {
+                            Text(
+                        text = project.description,
+                        fontSize = 14.sp,
+                        color = Color.Gray,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                        )
                     }
                     
-                    Column {
+                // Budget
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                        Icons.Default.AttachMoney,
+                        contentDescription = null,
+                        tint = Color(0xFF4CAF50),
+                                modifier = Modifier.size(16.dp)
+                            )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = FormatUtils.formatCurrency(project.budget),
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
+                }
+                
+                // Team members
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                    Icon(
+                        Icons.Default.People,
+                        contentDescription = null,
+                        tint = Color(0xFF9C27B0),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                        text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
+                            fontSize = 14.sp,
+                        color = Color.Gray
+                        )
+                    }
+                    
+                // Suspension reason (on left side below team members) - single line
+                if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC107),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = project.suspensionReason,
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                
+                // Date range if available
+                if (project.startDate != null && !project.startDate.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.DateRange,
+                                contentDescription = null,
+                            tint = Color.Gray,
+                            modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                            text = if (project.endDate != null && !project.endDate.isNullOrBlank()) {
+                                "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
+                            } else {
+                                "${FormatUtils.formatDate(project.startDate)} -"
+                            },
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }
+            }
+            
+            // Right column: Status badge, suspension date, edit/chat icon, days left
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Status badge and edit/chat icon row
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Status badge column (badge + suspension date below)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        // Status badge
                         Surface(
                             color = statusBgColor,
-                            shape = RoundedCornerShape(20.dp)
+                            shape = RoundedCornerShape(16.dp)
                         ) {
+                            // For all projects, show status horizontally
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -665,153 +716,53 @@ fun NewProjectCard(
                                         .background(statusColor)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(
+                        Text(
                                     text = statusText,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Medium,
                                     color = statusColor
                                 )
                             }
                         }
                         
-                        // Show suspension reason with warning icon below status badge if suspended
-                        if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFFC107),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = project.suspensionReason,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF424242),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        // Suspension date below badge (yellow color) - only for suspended projects
+                        if (isSuspended && suspensionDateDisplay != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = suspensionDateDisplay,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFFFC107), // Yellow color
+                                modifier = Modifier.padding(end = 0.dp)
+                            )
                         }
                     }
                     
-                    // Eye icon for IN REVIEW status
-                    if (isInReview) {
-                        Icon(
-                            Icons.Default.Visibility,
-                            contentDescription = "View",
-                            tint = Color(0xFF9C27B0),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    
-                    // Optional Chat button - circular with chat icon
+                    // Chat button (styled like edit button in production head)
                     if (showChatIcon) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onChatClick)
-                                .background(Color(0xFFE3F2FD)),
-                            contentAlignment = Alignment.Center
+                        IconButton(
+                            onClick = onChatClick,
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 Icons.Default.Chat,
-                                contentDescription = "Chat",
-                                tint = Color(0xFF1976D2),
-                                modifier = Modifier.size(16.dp)
+                                contentDescription = "Chat with ${project.name} team",
+                                tint = Color(0xFF4285F4),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-                }
-            }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            // Bottom details row - Amount and Members in left column, Date and days in right column
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Left column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Amount
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "₹",
-                            fontSize = 14.sp,
-                            color = Color(0xFF4CAF50),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = FormatUtils.formatCurrency(project.budget),
-                            fontSize = 14.sp,
-                            color = Color.Black,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    
-                    // Members
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            tint = Color(0xFF9C27B0),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
-                            fontSize = 14.sp,
-                            color = Color.Black
-                        )
                     }
                 }
                 
-                // Right column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    // Date range
-                    if (project.startDate != null && project.endDate != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.DateRange,
-                                contentDescription = null,
-                                tint = Color(0xFF42A5F5),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${FormatUtils.formatDateShort(project.startDate)} - ${FormatUtils.formatDateShort(project.endDate)}",
-                                fontSize = 14.sp,
-                                color = Color.Black
-                            )
-                        }
-                        
-                        // Days left
-                        Text(
-                            text = if (daysLeft >= 0) "$daysLeft days left" else "Overdue by ${-daysLeft} days",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (daysLeft >= 0) Color(0xFF4CAF50) else Color.Red
+                // Days left
+                if (project.endDate != null) {
+                    val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
+                    Text(
+                        text = "$daysLeft days left",
+                        fontSize = 12.sp,
+                        color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336),
+                        fontWeight = FontWeight.Medium
                         )
-                    }
                 }
             }
         }

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -717,8 +718,7 @@ fun ProjectCard(
                 // Suspension reason (on left side below team members) - single line
                 if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             Icons.Default.Warning,
@@ -732,8 +732,7 @@ fun ProjectCard(
                             fontSize = 12.sp,
                             color = Color.Gray,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -763,91 +762,71 @@ fun ProjectCard(
                 }
             }
             
-            // Right column: Status badge, chat icon, days left
+            // Right column: Status badge, suspension date, edit/chat icon, days left
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Status badge and chat icon row
+                // Status badge and edit/chat icon row
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.Top
                 ) {
+                    // Status badge column (badge + suspension date below)
                     Column(
-                        horizontalAlignment = Alignment.End
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         // Status badge
                         Surface(
                             color = statusBgColor,
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            if (isSuspended && suspensionDateDisplay != null) {
-                                // For suspended projects, show "SUSPENDED" and date vertically inside badge
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.Start
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(statusColor)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = statusText,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = statusColor
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(2.dp))
+                            // For all projects, show status horizontally
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = suspensionDateDisplay,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFFFFC107),
-                                        modifier = Modifier.padding(start = 14.dp) // Align with text above (8dp dot + 6dp spacing)
-                                    )
-                                }
-                            } else {
-                                // For non-suspended projects, show status horizontally
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(statusColor)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = statusText,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = statusColor
-                                    )
-                                }
+                                    text = statusText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = statusColor
+                                )
                             }
+                        }
+                        
+                        // Suspension date below badge (yellow color) - only for suspended projects
+                        if (isSuspended && suspensionDateDisplay != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = suspensionDateDisplay,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFFFC107), // Yellow color
+                                modifier = Modifier.padding(end = 0.dp)
+                            )
                         }
                     }
                     
-                    // Chat button
-                    IconButton(
-                        onClick = onChatClick,
+                    // Chat button (styled like edit button in production head)
+            IconButton(
+                onClick = onChatClick,
                         modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Chat,
-                            contentDescription = "Chat with ${project.name} team",
-                            tint = Color(0xFF4285F4),
+            ) {
+                Icon(
+                    Icons.Default.Chat,
+                    contentDescription = "Chat with ${project.name} team",
+                    tint = Color(0xFF4285F4),
                             modifier = Modifier.size(18.dp)
-                        )
+                )
                     }
                 }
                 

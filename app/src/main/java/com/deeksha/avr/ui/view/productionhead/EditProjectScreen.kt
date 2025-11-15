@@ -160,8 +160,99 @@ fun EditProjectScreen(
         tempApproverViewModel.loadTemporaryApprovers(projectId)
     }
     
-    // Update form when project is loaded - use project ID and suspension state as key to ensure updates
-    LaunchedEffect(editingProject?.id, editingProject?.isSuspended, editingProject?.suspensionDate, editingProject?.suspensionReason) {
+    // Update dates when project status changes
+    LaunchedEffect(projectStatus) {
+        if (originalStatus != null && originalStatus != projectStatus) {
+            val dateFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val today = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.time
+            
+            when (projectStatus.uppercase()) {
+                "ACTIVE" -> {
+                    // If plannedDate (startDate) > current date, set plannedDate = current date
+                    if (startDate != null) {
+                        val currentStartDate = startDate!!
+                        val startDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = currentStartDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (startDateAtMidnight.after(today)) {
+                            startDate = today
+                            plannedStartDatePickerState.selectedDateMillis = today.time
+                            android.util.Log.d("EditProjectScreen", "📅 Updated plannedDate to current date for ACTIVE status")
+                        }
+                    }
+                }
+                "MAINTENANCE" -> {
+                    // If handoverDate > current date, set handoverDate = current date
+                    if (handoverDate != null) {
+                        val currentHandoverDate = handoverDate!!
+                        val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = currentHandoverDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (handoverDateAtMidnight.after(today)) {
+                            handoverDate = today
+                            handoverDatePickerState.selectedDateMillis = today.time
+                            android.util.Log.d("EditProjectScreen", "📅 Updated handoverDate to current date for MAINTENANCE status")
+                        }
+                    }
+                }
+                "COMPLETED" -> {
+                    // If handoverDate > current date, set handoverDate = current date
+                    if (handoverDate != null) {
+                        val currentHandoverDate = handoverDate!!
+                        val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = currentHandoverDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (handoverDateAtMidnight.after(today)) {
+                            handoverDate = today
+                            handoverDatePickerState.selectedDateMillis = today.time
+                            android.util.Log.d("EditProjectScreen", "📅 Updated handoverDate to current date for COMPLETED status")
+                        }
+                    }
+                    
+                    // If maintenanceDate > current date, set maintenanceDate = current date
+                    if (maintenanceDate != null) {
+                        val currentMaintenanceDate = maintenanceDate!!
+                        val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = currentMaintenanceDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+                        
+                        if (maintenanceDateAtMidnight.after(today)) {
+                            maintenanceDate = today
+                            maintenanceDatePickerState.selectedDateMillis = today.time
+                            android.util.Log.d("EditProjectScreen", "📅 Updated maintenanceDate to current date for COMPLETED status")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    // Update form when project is loaded - use project ID, suspension state, dates, and status as key to ensure updates
+    LaunchedEffect(editingProject?.id, editingProject?.isSuspended, editingProject?.suspensionDate, editingProject?.suspensionReason, editingProject?.status, editingProject?.startDate, editingProject?.handoverDate, editingProject?.maintenanceDate) {
         editingProject?.let { project ->
             try {
                 android.util.Log.d("EditProjectScreen", "Loading project for edit: ${project.name}, status: ${project.status}, maintenanceDate: ${project.maintenanceDate}")
@@ -236,15 +327,15 @@ fun EditProjectScreen(
             if (enableSuspension) {
                 // Load suspension date if present
                 if (!project.suspensionDate.isNullOrBlank()) {
-                    try {
-                        val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                        inputFormat.isLenient = false
-                        suspendedUntil = inputFormat.parse(project.suspensionDate)
-                        suspendedUntil?.let {
-                            suspendedUntilDatePickerState.selectedDateMillis = it.time
-                        }
-                    } catch (e: Exception) {
-                        android.util.Log.e("EditProjectScreen", "Error parsing suspensionDate: ${project.suspensionDate} - ${e.message}", e)
+                try {
+                    val inputFormat = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    inputFormat.isLenient = false
+                    suspendedUntil = inputFormat.parse(project.suspensionDate)
+                    suspendedUntil?.let {
+                        suspendedUntilDatePickerState.selectedDateMillis = it.time
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("EditProjectScreen", "Error parsing suspensionDate: ${project.suspensionDate} - ${e.message}", e)
                         suspendedUntil = null
                     }
                 } else {
@@ -285,6 +376,10 @@ fun EditProjectScreen(
             if (message.contains("deleted", ignoreCase = true)) {
                 android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                 onNavigateBack()
+            } else if (message.contains("updated", ignoreCase = true)) {
+                // Show toast but don't navigate back - let user see the updated project
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                // Project will be reloaded by ViewModel, and LaunchedEffect will update the UI
             } else {
                 onNavigateBack()
             }
@@ -1371,9 +1466,9 @@ fun EditProjectScreen(
         // Status Change Confirmation Dialog
         if (showStatusChangeConfirmation && pendingStatusChange != null) {
             val dateChangeMessage = when (pendingStatusChange) {
-                "ACTIVE" -> "Planned Start Date will be updated to today's date if it's in the future."
-                "MAINTENANCE" -> "Handover Date will be updated to today's date if it's in the future."
-                "COMPLETED" -> "Handover Date and Maintenance Date will be updated to today's date if they're in the future."
+                "ACTIVE" -> "Changing status to ACTIVE will automatically update the Planned Start Date to today's date. Do you want to continue?"
+                "MAINTENANCE" -> "Changing status to MAINTENANCE will automatically update the Handover Date to today's date. Do you want to continue?"
+                "COMPLETED" -> "Changing status to COMPLETED will automatically update the Handover Date and Maintenance Date to today's date. Do you want to continue?"
                 else -> ""
             }
             
@@ -1390,22 +1485,11 @@ fun EditProjectScreen(
                     )
                 },
                 text = {
-                    Column {
-                        Text(
-                            text = "Are you sure you want to save changes and update the project status to ${pendingStatusChange}?",
-                            fontSize = 16.sp,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        if (dateChangeMessage.isNotEmpty()) {
-                            Text(
-                                text = dateChangeMessage,
-                                fontSize = 14.sp,
-                                color = Color(0xFFFF9800),
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = dateChangeMessage,
+                        fontSize = 16.sp,
+                        color = Color.Black
+                    )
                 },
                 confirmButton = {
                     TextButton(
@@ -1456,6 +1540,9 @@ fun EditProjectScreen(
                                 suspensionDate = suspensionDateString,
                                 suspensionReason = finalSuspensionReason
                             )
+                            
+                            // Update originalStatus to the new status so LaunchedEffect doesn't trigger again
+                            originalStatus = pendingStatusChange
                             
                             showStatusChangeConfirmation = false
                             pendingStatusChange = null
