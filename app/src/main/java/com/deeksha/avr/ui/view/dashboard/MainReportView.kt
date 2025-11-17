@@ -1,0 +1,1649 @@
+package com.deeksha.avr.ui.view.dashboard
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.*
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.deeksha.avr.viewmodel.MainReportViewModel
+import java.text.SimpleDateFormat
+import java.util.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainReportView(
+    onNavigateBack: () -> Unit = {},
+    viewModel: MainReportViewModel = hiltViewModel()
+) {
+    // ViewModel state
+    val reportData by viewModel.reportData.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    
+    var selectedTab by remember { mutableStateOf("cost") } // "cost" or "project"
+    var selectedProject by remember { mutableStateOf("all") }
+    var selectedStage by remember { mutableStateOf("all") }
+    var selectedProjectStatus by remember { mutableStateOf("all") }
+    
+    // Initialize default date range (last 6 months)
+    val defaultStartDate = remember {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.MONTH, -6)
+        cal.time
+    }
+    val defaultEndDate = remember {
+        Calendar.getInstance().time
+    }
+    
+    var startDate by remember { mutableStateOf<Date?>(defaultStartDate) }
+    var endDate by remember { mutableStateOf<Date?>(defaultEndDate) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    
+    val startDatePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = startDate?.time ?: defaultStartDate.time
+    )
+    val endDatePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = endDate?.time ?: defaultEndDate.time
+    )
+    
+    val dateFormatter = remember { SimpleDateFormat("dd MMM", Locale.getDefault()) }
+
+    // Get dynamic data from ViewModel
+    val months = viewModel.getMonths()
+    val projects = reportData.projects
+    val allStages = remember(reportData.phases) {
+        reportData.phases.values.flatten().map { it.phaseName }.distinct().sorted()
+    }
+    
+    // Get stages for selected project
+    val projectStages = remember(selectedProject, reportData.phases) {
+        if (selectedProject == "all") {
+            allStages
+        } else {
+            reportData.phases[selectedProject]?.map { it.phaseName }?.sorted() ?: emptyList()
+        }
+    }
+
+    // Calculate KPIs based on filters
+    val filteredExpenses = remember(selectedProject, reportData.expenses) {
+        if (selectedProject == "all") {
+            reportData.expenses
+        } else {
+            reportData.expenses.filter { it.projectId == selectedProject }
+        }
+    }
+    
+    val totalBudget = if (selectedProject == "all") {
+        reportData.totalBudget / 10000000.0 // Convert to Cr
+    } else {
+        projects.find { it.id == selectedProject }?.budget?.div(10000000.0) ?: 0.0
+    }
+    
+    val totalSpent = filteredExpenses.sumOf { it.amount } / 10000000.0 // Convert to Cr
+    
+    val remaining = maxOf(0.0, totalBudget - totalSpent)
+    
+    // Get cost trend data
+    val costTrendData = reportData.monthlyCostTrend
+    
+    // Update filters when date range changes
+    LaunchedEffect(startDate, endDate) {
+        if (startDate != null && endDate != null) {
+            viewModel.filterByDateRange(startDate, endDate)
+        }
+    }
+    
+    // Update filters when project status changes
+    LaunchedEffect(selectedProjectStatus) {
+        viewModel.filterByProjectStatus(selectedProjectStatus)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF3F4F6))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Header
+            HeaderSection(
+                selectedTab = selectedTab,
+                onTabSelected = { selectedTab = it },
+                onNavigateBack = onNavigateBack
+            )
+
+            // Main Content
+            if (isLoading && reportData.projects.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp)
+                ) {
+            // Filters
+            FilterRow(
+                selectedProject = selectedProject,
+                selectedStage = selectedStage,
+                selectedProjectStatus = selectedProjectStatus,
+                startDate = startDate,
+                endDate = endDate,
+                projects = projects,
+                stages = projectStages,
+                onProjectChanged = { selectedProject = it },
+                onStageChanged = { selectedStage = it },
+                onProjectStatusChanged = { selectedProjectStatus = it },
+                onStartDateClick = { showStartDatePicker = true },
+                onEndDateClick = { showEndDatePicker = true }
+            )
+            
+            // Date Pickers - Show start date picker first, then end date picker
+            if (showStartDatePicker) {
+                DatePickerDialog(
+                    title = "Select Start Date",
+                    datePickerState = startDatePickerState,
+                    onDismiss = { showStartDatePicker = false },
+                    onDateSelected = { date ->
+                        startDate = date
+                        startDatePickerState.selectedDateMillis = date?.time
+                        showStartDatePicker = false
+                        // Automatically show end date picker after start date is selected
+                        if (endDate == null || (date != null && endDate != null && date.after(endDate))) {
+                            // If end date is before start date, clear it
+                            endDate = null
+                        }
+                        // Show end date picker
+                        showEndDatePicker = true
+                    }
+                )
+            }
+            
+            if (showEndDatePicker && !showStartDatePicker) {
+                DatePickerDialog(
+                    title = "Select End Date",
+                    datePickerState = endDatePickerState,
+                    onDismiss = { showEndDatePicker = false },
+                    onDateSelected = { date ->
+                        if (date != null && startDate != null && date.before(startDate)) {
+                            // End date cannot be before start date
+                            return@DatePickerDialog
+                        }
+                        endDate = date
+                        endDatePickerState.selectedDateMillis = date?.time
+                        showEndDatePicker = false
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // KPI Cards
+            KPIRow(
+                totalBudget = totalBudget,
+                totalSpent = totalSpent + remaining // Total = Spent + Remaining
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Tab Content
+            when (selectedTab) {
+                "cost" -> CostInsightsTab(
+                    selectedProject = selectedProject,
+                    selectedStage = selectedStage,
+                    selectedProjectStatus = selectedProjectStatus,
+                    months = months,
+                    costTrendData = costTrendData,
+                    totalSpent = totalSpent,
+                    reportData = reportData
+                )
+                "project" -> ProjectInsightsTab(
+                    selectedProject = selectedProject,
+                    months = months,
+                    projects = projects
+                )
+            }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderSection(
+    selectedTab: String,
+    onTabSelected: (String) -> Unit,
+    onNavigateBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF0F172A))
+    ) {
+        // Top bar with close button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Close button
+            IconButton(
+                onClick = onNavigateBack,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(Color(0xFF4285F4).copy(alpha = 0.2f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+        
+        // Title and subtitle
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "Tracura",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Portfolio · Cost & Project Insights",
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.75f)
+            )
+        }
+
+        // Tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp)
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(0.dp))
+        ) {
+            TabButton(
+                text = "COST INSIGHTS",
+                isSelected = selectedTab == "cost",
+                onClick = { onTabSelected("cost") },
+                modifier = Modifier.weight(1f)
+            )
+            TabButton(
+                text = "PROJECT INSIGHTS",
+                isSelected = selectedTab == "project",
+                onClick = { onTabSelected("project") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabButton(
+    text: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = text,
+                fontSize = 13.sp,
+                fontWeight = if (isSelected) FontWeight(600) else FontWeight.Normal,
+                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.8f)
+            )
+            if (isSelected) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.56f)
+                        .height(3.dp)
+                        .background(Color(0xFF4285F4), CircleShape)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterRow(
+    selectedProject: String,
+    selectedStage: String,
+    selectedProjectStatus: String,
+    startDate: Date?,
+    endDate: Date?,
+    projects: List<com.deeksha.avr.model.Project>,
+    stages: List<String>,
+    onProjectChanged: (String) -> Unit,
+    onStageChanged: (String) -> Unit,
+    onProjectStatusChanged: (String) -> Unit,
+    onStartDateClick: () -> Unit,
+    onEndDateClick: () -> Unit
+) {
+    val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    val dateRangeText = if (startDate != null && endDate != null) {
+        "${dateFormatter.format(startDate)} - ${dateFormatter.format(endDate)}"
+    } else {
+        "Select Date Range"
+    }
+    
+    // Build project options dynamically
+    val projectOptions = remember(projects) {
+        listOf("All Projects") + projects.map { it.name }
+    }
+    val projectValues = remember(projects) {
+        listOf("all") + projects.mapNotNull { it.id }
+    }
+    
+    // Build stage options dynamically
+    val stageOptions = remember(stages) {
+        listOf("All Stages") + stages
+    }
+    val stageValues = remember(stages) {
+        listOf("all") + stages
+    }
+    
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Date Range Filter
+        Column {
+            Text(
+                text = "DATE RANGE",
+                fontSize = 11.sp,
+                color = Color(0xFF6B7280),
+                modifier = Modifier.padding(bottom = 3.dp)
+            )
+            OutlinedTextField(
+                value = dateRangeText,
+                onValueChange = {},
+                readOnly = true,
+                trailingIcon = {
+                    Icon(
+                        Icons.Default.CalendarToday,
+                        contentDescription = "Calendar",
+                        tint = Color(0xFF6B7280),
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { 
+                        // Show start date picker first, then end date picker
+                        onStartDateClick() 
+                    }
+                    .clip(CircleShape),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color(0xFFE5E7EB),
+                    unfocusedBorderColor = Color(0xFFE5E7EB),
+                    focusedTextColor = Color(0xFF111827),
+                    unfocusedTextColor = Color(0xFF111827)
+                ),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+            )
+        }
+        
+        // Other Filters Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterDropdown(
+                label = "PROJECT STATUS",
+                options = listOf("ALL Status", "ACTIVE", "COMPLETED", "MAINTENANCE", "ARCHIVE", "SUSPENDED"),
+                values = listOf("all", "ACTIVE", "COMPLETED", "MAINTENANCE", "ARCHIVE", "SUSPENDED"),
+                selectedValue = selectedProjectStatus,
+                onValueChanged = onProjectStatusChanged,
+                modifier = Modifier.weight(1f)
+            )
+            FilterDropdown(
+                label = "PROJECT",
+                options = projectOptions,
+                values = projectValues,
+                selectedValue = selectedProject,
+                onValueChanged = onProjectChanged,
+                modifier = Modifier.weight(1f)
+            )
+            FilterDropdown(
+                label = "STA",
+                options = stageOptions,
+                values = stageValues,
+                selectedValue = selectedStage,
+                onValueChanged = onStageChanged,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterDropdown(
+    label: String,
+    options: List<String>,
+    values: List<String>,
+    selectedValue: String,
+    onValueChanged: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedIndex = values.indexOf(selectedValue)
+    val selectedOption = if (selectedIndex >= 0) options[selectedIndex] else options[0]
+
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = Color(0xFF6B7280),
+            modifier = Modifier.padding(bottom = 3.dp)
+        )
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = !expanded }
+        ) {
+            OutlinedTextField(
+                value = selectedOption,
+                onValueChange = {},
+                readOnly = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .menuAnchor()
+                    .fillMaxWidth()
+                    .clip(CircleShape),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color(0xFFE5E7EB),
+                    unfocusedBorderColor = Color(0xFFE5E7EB),
+                    focusedTextColor = Color(0xFF111827),
+                    unfocusedTextColor = Color(0xFF111827)
+                ),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
+            ) {
+                options.forEachIndexed { index, option ->
+                    val isSelected = values[index] == selectedValue
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = option,
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF111827)
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color(0xFF4285F4),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            onValueChanged(values[index])
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KPIRow(
+    totalBudget: Double,
+    totalSpent: Double
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        KPICard(
+            label = "Total Budget",
+            value = formatCr(totalBudget),
+            modifier = Modifier.weight(1f)
+        )
+        KPICard(
+            label = "Total",
+            value = formatCr(totalSpent),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun KPICard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = CircleShape,
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF94A3B8).copy(alpha = 0.25f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                color = Color(0xFF6B7280)
+            )
+            Text(
+                text = value,
+                fontSize = 14.sp,
+                fontWeight = FontWeight(600),
+                color = Color(0xFF111827)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CostInsightsTab(
+    selectedProject: String,
+    selectedStage: String,
+    selectedProjectStatus: String,
+    months: List<String>,
+    costTrendData: Map<String, List<Double>>,
+    totalSpent: Double,
+    reportData: com.deeksha.avr.viewmodel.MainReportData
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Cost Trend Chart
+        ChartCard(
+            title = "Cost Trend (MoM)",
+            subtitle = "Monthly total cost · ₹ Cr",
+            totalLabel = formatCr(totalSpent)
+        ) {
+            CostTrendChart(
+                months = months,
+                data = costTrendData[selectedProject] ?: costTrendData["all"] ?: emptyList(),
+                modifier = Modifier.height(130.dp)
+            )
+        }
+
+        // Stage Budget vs Actual
+        ChartCard(
+            title = "Stage Budget vs Actual",
+            subtitle = "₹ Cr · Budget vs Actuals"
+        ) {
+            StageBudgetChart(
+                selectedProject = selectedProject,
+                selectedStage = selectedStage,
+                stageBudgetData = reportData.stageBudgetData,
+                modifier = Modifier.height(150.dp)
+            )
+        }
+
+        // Project-wise Budget vs Actual - Only show when multiple projects available
+        if (reportData.projects.size > 1) {
+            ChartCard(
+                title = "Project-wise Budget vs Actual",
+                subtitle = "Total project budget vs total spend"
+            ) {
+                ProjectWiseBudgetChart(
+                    projects = reportData.projects,
+                    projectBudgetData = reportData.projectBudgetData,
+                    modifier = Modifier.height(150.dp)
+                )
+            }
+        }
+
+        // Projects at Selected Stage
+        ChartCard(
+            title = "Projects at Selected Stage",
+            subtitle = "Budget vs Actual at this stage across projects"
+        ) {
+            if (selectedStage != "all") {
+                StageAcrossProjectsChart(
+                    selectedStage = selectedStage,
+                    stageBudgetData = reportData.stageBudgetData,
+                    modifier = Modifier.height(150.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Select a Stage above to compare projects.",
+                        fontSize = 11.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            }
+        }
+
+        // Two Column Layout
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ChartCard(
+                title = "Sub-Category Spend",
+                subtitle = "Filtered by Project · Department",
+                modifier = Modifier.weight(1.1f)
+            ) {
+                SubCategorySpendChart(
+                    selectedProject = selectedProject,
+                    selectedProjectStatus = selectedProjectStatus,
+                    modifier = Modifier.height(160.dp)
+                )
+            }
+            ChartCard(
+                title = "Cost by Project Status",
+                subtitle = "₹ Cr · Portfolio split",
+                modifier = Modifier.weight(0.9f)
+            ) {
+                StatusCostChart(
+                    selectedProject = selectedProject,
+                    modifier = Modifier.height(160.dp)
+                )
+            }
+        }
+
+        // Cost Overrun vs Stage Progress
+        ChartCard(
+            title = "Cost Overrun vs Stage Progress",
+            subtitle = "Variance % vs Progress %"
+        ) {
+            OverrunScatterChart(
+                selectedProject = selectedProject,
+                modifier = Modifier.height(160.dp)
+            )
+        }
+
+        // Burn Rate by Project
+        ChartCard(
+            title = "Burn Rate by Project",
+            subtitle = "₹ Cr/day · last 30 days"
+        ) {
+            BurnRateChart(
+                selectedProject = selectedProject,
+                modifier = Modifier.height(160.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProjectInsightsTab(
+    selectedProject: String,
+    months: List<String>,
+    projects: List<com.deeksha.avr.model.Project>
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Active Projects Chart
+        ChartCard(
+            title = "Active Projects (MoM)",
+            subtitle = "Count of active projects"
+        ) {
+            ActiveProjectsChart(
+                months = months,
+                selectedProject = selectedProject,
+                modifier = Modifier.height(130.dp)
+            )
+        }
+
+        // Stage Progress Status
+        ChartCard(
+            title = "Stage Progress Status",
+            subtitle = "% share of stages"
+        ) {
+            StageProgressChart(
+                modifier = Modifier.height(150.dp)
+            )
+        }
+
+        // Sub-Category Activity
+        ChartCard(
+            title = "Sub-Category Activity",
+            subtitle = "# of expenses · last 30 days"
+        ) {
+            SubCategoryActivityChart(
+                modifier = Modifier.height(150.dp)
+            )
+        }
+
+        // Delay Days vs Extra Cost
+        ChartCard(
+            title = "Delay Days vs Extra Cost",
+            subtitle = "Project-level correlation"
+        ) {
+            DelayCorrelationChart(
+                selectedProject = selectedProject,
+                modifier = Modifier.height(160.dp)
+            )
+        }
+
+        // Suspended Projects by Reason
+        ChartCard(
+            title = "Suspended Projects by Reason",
+            subtitle = "Current FY"
+        ) {
+            SuspensionReasonChart(
+                projects = projects,
+                modifier = Modifier.height(160.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChartCard(
+    title: String,
+    subtitle: String,
+    totalLabel: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF94A3B8).copy(alpha = 0.18f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    Text(
+                        text = title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight(600),
+                        color = Color(0xFF111827)
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = Color(0xFF6B7280),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                totalLabel?.let {
+                    Text(
+                        text = it,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            content()
+        }
+    }
+}
+
+// Chart Components
+@Composable
+private fun CostTrendChart(
+    months: List<String>,
+    data: List<Double>,
+    modifier: Modifier = Modifier
+) {
+    val maxValue = if (data.isNotEmpty()) {
+        maxOf(20.0, data.maxOrNull() ?: 20.0) * 1.1 // Add 10% padding
+    } else {
+        20.0
+    }
+    val minValue = 0.0
+    val padding = 20f
+    
+    if (data.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "No data available",
+                fontSize = 12.sp,
+                color = Color(0xFF6B7280)
+            )
+        }
+        return
+    }
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+
+            // Draw grid lines
+            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+            for (i in 0..4) {
+                val y = padding + (chartHeight / 4) * i
+                drawLine(
+                    color = gridColor,
+                    start = Offset(padding, y),
+                    end = Offset(padding + chartWidth, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            // Draw line
+            val path = Path()
+            data.forEachIndexed { index, value ->
+                val divisor = if (data.size > 1) (data.size - 1).toFloat() else 1f
+                val x = padding + (chartWidth / divisor) * index
+                val normalizedValue = (value / maxValue).toFloat().coerceIn(0f, 1f)
+                val y = padding + chartHeight - (normalizedValue * chartHeight)
+                val point = Offset(x, y)
+
+                if (index == 0) {
+                    path.moveTo(point.x, point.y)
+                } else {
+                    path.lineTo(point.x, point.y)
+                }
+
+                // Draw point
+                drawCircle(
+                    color = Color(0xFF2563EB),
+                    radius = 3.dp.toPx(),
+                    center = point
+                )
+            }
+
+            // Fill area under line first
+            val fillPath = Path()
+            fillPath.moveTo(padding, padding + chartHeight)
+            data.forEachIndexed { index, value ->
+                val divisor = if (data.size > 1) (data.size - 1).toFloat() else 1f
+                val x = padding + (chartWidth / divisor) * index
+                val normalizedValue = (value / maxValue).toFloat().coerceIn(0f, 1f)
+                val y = padding + chartHeight - (normalizedValue * chartHeight)
+                fillPath.lineTo(x, y)
+            }
+            fillPath.lineTo(padding + chartWidth, padding + chartHeight)
+            fillPath.close()
+            drawPath(
+                path = fillPath,
+                color = Color(0xFF2563EB).copy(alpha = 0.12f)
+            )
+
+            // Draw line on top
+            drawPath(
+                path = path,
+                color = Color(0xFF2563EB),
+                style = Stroke(width = 2.dp.toPx())
+            )
+        }
+
+        // X-axis labels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            months.forEach { month ->
+                Text(
+                    text = month,
+                    fontSize = 10.sp,
+                    color = Color(0xFF6B7280)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageBudgetChart(
+    selectedProject: String,
+    selectedStage: String,
+    stageBudgetData: Map<String, Map<String, Pair<Double, Double>>>,
+    modifier: Modifier = Modifier
+) {
+    val stageData = stageBudgetData[selectedProject] ?: emptyMap()
+
+    val stages = if (selectedStage != "all") {
+        listOf(selectedStage)
+    } else {
+        stageData.keys.toList().sorted()
+    }
+
+    val maxValue = if (stageData.values.isNotEmpty()) {
+        maxOf(40.0, stageData.values.maxOfOrNull { maxOf(it.first, it.second) } ?: 40.0)
+    } else {
+        40.0
+    }
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 20f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+            
+            // Draw grid lines
+            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+            for (i in 0..4) {
+                val y = padding + (chartHeight / 4) * i
+                drawLine(
+                    color = gridColor,
+                    start = Offset(padding, y),
+                    end = Offset(padding + chartWidth, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            
+            val barWidth = (chartWidth / stages.size) * 0.35f
+            val spacing = (chartWidth / stages.size) * 0.15f
+
+            stages.forEachIndexed { index, stage ->
+                val data = stageData[stage] ?: Pair(0.0, 0.0)
+                val x = padding + (chartWidth / stages.size) * index + spacing
+                val budgetHeight = ((data.first / maxValue) * chartHeight).toFloat()
+                val actualHeight = ((data.second / maxValue) * chartHeight).toFloat()
+
+                // Budget bar (blue)
+                drawRect(
+                    color = Color(0xFF1D4ED8),
+                    topLeft = Offset(x, padding + chartHeight - budgetHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, budgetHeight)
+                )
+
+                // Actual bar (green)
+                drawRect(
+                    color = Color(0xFF10B981),
+                    topLeft = Offset(x + barWidth + 4.dp.toPx(), padding + chartHeight - actualHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, actualHeight)
+                )
+            }
+        }
+        
+        // X-axis labels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            stages.forEach { stage ->
+                Text(
+                    text = stage.take(12),
+                    fontSize = 9.sp,
+                    color = Color(0xFF6B7280),
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Legend
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            LegendItem(Color(0xFF1D4ED8), "Budget")
+            LegendItem(Color(0xFF10B981), "Actual")
+        }
+    }
+}
+
+@Composable
+private fun ProjectWiseBudgetChart(
+    projects: List<com.deeksha.avr.model.Project>,
+    projectBudgetData: Map<String, Pair<Double, Double>>,
+    modifier: Modifier = Modifier
+) {
+    val projectData = projects.mapNotNull { project ->
+        val projectId = project.id ?: return@mapNotNull null
+        val data = projectBudgetData[projectId] ?: Pair(0.0, 0.0)
+        project.name to data
+    }
+
+    val maxValue = if (projectData.isNotEmpty()) {
+        maxOf(40.0, projectData.maxOfOrNull { maxOf(it.second.first, it.second.second) } ?: 40.0) * 1.1
+    } else {
+        40.0
+    }
+
+    if (projectData.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "No project data available",
+                fontSize = 12.sp,
+                color = Color(0xFF6B7280)
+            )
+        }
+        return
+    }
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 20f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+            
+            // Draw grid lines
+            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+            for (i in 0..4) {
+                val y = padding + (chartHeight / 4) * i
+                drawLine(
+                    color = gridColor,
+                    start = Offset(padding, y),
+                    end = Offset(padding + chartWidth, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            
+            val barWidth = (chartWidth / projectData.size) * 0.35f
+            val spacing = (chartWidth / projectData.size) * 0.15f
+
+            projectData.forEachIndexed { index, (projectName, data) ->
+                val x = padding + (chartWidth / projectData.size) * index + spacing
+                val budgetHeight = ((data.first / maxValue) * chartHeight).toFloat()
+                val actualHeight = ((data.second / maxValue) * chartHeight).toFloat()
+
+                // Budget bar (blue)
+                drawRect(
+                    color = Color(0xFF1D4ED8),
+                    topLeft = Offset(x, padding + chartHeight - budgetHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, budgetHeight)
+                )
+
+                // Actual bar (green)
+                drawRect(
+                    color = Color(0xFF10B981),
+                    topLeft = Offset(x + barWidth + 4.dp.toPx(), padding + chartHeight - actualHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, actualHeight)
+                )
+            }
+        }
+        
+        // X-axis labels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            projectData.forEach { (projectName, _) ->
+                Text(
+                    text = projectName.take(12),
+                    fontSize = 9.sp,
+                    color = Color(0xFF6B7280),
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Legend
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            LegendItem(Color(0xFF1D4ED8), "Budget")
+            LegendItem(Color(0xFF10B981), "Actual")
+        }
+    }
+}
+
+@Composable
+private fun StageAcrossProjectsChart(
+    selectedStage: String,
+    stageBudgetData: Map<String, Map<String, Pair<Double, Double>>>,
+    modifier: Modifier = Modifier
+) {
+    // Implementation similar to StageBudgetChart but across projects
+    StageBudgetChart("all", selectedStage, stageBudgetData, modifier)
+}
+
+@Composable
+private fun SubCategorySpendChart(
+    selectedProject: String,
+    selectedProjectStatus: String,
+    modifier: Modifier = Modifier
+) {
+    val data = when (selectedProjectStatus) {
+        "active" -> listOf("Civil Works" to 45.0, "Labour" to 28.0, "Steel" to 22.0)
+        "completed" -> listOf("Finishing" to 15.0, "MEP" to 12.0, "Services" to 8.0)
+        "maintenance" -> listOf("Maintenance" to 8.0, "Services" to 5.0)
+        else -> listOf("Civil Works" to 58.0, "Labour" to 34.0, "Steel" to 28.0, "Cement" to 24.0)
+    }
+
+    val maxValue = data.maxOfOrNull { it.second } ?: 1.0
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 20f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+            val barHeight = (chartHeight / data.size) * 0.7f
+            val spacing = (chartHeight / data.size) * 0.3f
+
+            data.forEachIndexed { index, (_, value) ->
+                val y = padding + (chartHeight / data.size) * index + spacing
+                val barWidth = ((value / maxValue) * chartWidth).toFloat()
+
+                drawRect(
+                    color = Color(0xFF0EA5E9),
+                    topLeft = Offset(padding, y),
+                    size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusCostChart(
+    selectedProject: String,
+    modifier: Modifier = Modifier
+) {
+    val data = when (selectedProject) {
+        "aurum" -> listOf("Active" to 28.0, "Delayed" to 6.0)
+        "tracura-res" -> listOf("Active" to 18.0, "On Hold" to 8.0)
+        "lotus" -> listOf("Completed" to 20.0)
+        else -> listOf("Active" to 72.0, "On Hold" to 18.0, "Delayed" to 26.0, "Completed" to 40.0)
+    }
+
+    val maxValue = data.maxOfOrNull { it.second } ?: 1.0
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 20f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+            val barWidth = (chartWidth / data.size) * 0.6f
+            val spacing = (chartWidth / data.size) * 0.4f
+
+            data.forEachIndexed { index, (_, value) ->
+                val x = padding + (chartWidth / data.size) * index + spacing
+                val barHeight = ((value / maxValue) * chartHeight).toFloat()
+
+                drawRect(
+                    color = Color(0xFFF97316),
+                    topLeft = Offset(x, padding + chartHeight - barHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverrunScatterChart(
+    selectedProject: String,
+    modifier: Modifier = Modifier
+) {
+    val data = when (selectedProject) {
+        "aurum" -> listOf(
+            Triple("Excavation", 30f, -3f),
+            Triple("Sub-structure", 60f, 5f),
+            Triple("Super-structure", 65f, 10f),
+            Triple("Finishing", 35f, 4f)
+        )
+        "tracura-res" -> listOf(
+            Triple("Excavation", 20f, 2f),
+            Triple("Sub-structure", 45f, 6f),
+            Triple("Super-structure", 55f, 9f)
+        )
+        "lotus" -> listOf(
+            Triple("Excavation", 100f, 0f),
+            Triple("Super-structure", 100f, -2f),
+            Triple("Finishing", 100f, 1f)
+        )
+        else -> listOf(
+            Triple("Excavation", 25f, -5f),
+            Triple("Sub-structure", 55f, 8f),
+            Triple("Super-structure", 70f, 12f),
+            Triple("Finishing", 40f, 3f),
+            Triple("External Works", 15f, 15f)
+        )
+    }
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 30f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+
+            // Draw grid
+            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+            for (i in 0..4) {
+                val y = padding + (chartHeight / 4) * i
+                drawLine(
+                    color = gridColor,
+                    start = Offset(padding, y),
+                    end = Offset(padding + chartWidth, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            // Draw scatter points
+            data.forEach { (_, progress, overrun) ->
+                val x = padding + (progress / 100f) * chartWidth
+                val y = padding + chartHeight / 2 - (overrun / 20f) * (chartHeight / 2)
+
+                drawCircle(
+                    color = Color(0xFFEF4444),
+                    radius = 6.dp.toPx(),
+                    center = Offset(x, y)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BurnRateChart(
+    selectedProject: String,
+    modifier: Modifier = Modifier
+) {
+    val data = when (selectedProject) {
+        "aurum" -> listOf("Aurum Heights" to 0.58)
+        "tracura-res" -> listOf("Tracura Residency" to 0.42)
+        "lotus" -> listOf("Lotus Enclave" to 0.37)
+        else -> listOf(
+            "Aurum Heights" to 0.58,
+            "Tracura Residency" to 0.42,
+            "Lotus Enclave" to 0.37
+        )
+    }
+
+    val maxValue = data.maxOfOrNull { it.second } ?: 1.0
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 20f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+            val barHeight = (chartHeight / data.size) * 0.7f
+            val spacing = (chartHeight / data.size) * 0.3f
+
+            data.forEachIndexed { index, (_, value) ->
+                val y = padding + (chartHeight / data.size) * index + spacing
+                val barWidth = ((value / maxValue) * chartWidth).toFloat()
+
+                drawRect(
+                    color = Color(0xFF22C55E),
+                    topLeft = Offset(padding, y),
+                    size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveProjectsChart(
+    months: List<String>,
+    selectedProject: String,
+    modifier: Modifier = Modifier
+) {
+    val data = when (selectedProject) {
+        "aurum", "tracura-res", "lotus" -> listOf(1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+        else -> listOf(4.0, 6.0, 7.0, 9.0, 10.0, 12.0)
+    }
+
+    CostTrendChart(months, data, modifier)
+}
+
+@Composable
+private fun StageProgressChart(
+    modifier: Modifier = Modifier
+) {
+    // Stacked bar chart implementation
+    Box(modifier = modifier) {
+        Text(
+            text = "Stage Progress Chart",
+            modifier = Modifier.align(Alignment.Center),
+            fontSize = 12.sp,
+            color = Color(0xFF6B7280)
+        )
+    }
+}
+
+@Composable
+private fun SubCategoryActivityChart(
+    modifier: Modifier = Modifier
+) {
+    val data = listOf("Labour" to 84.0, "MEP Works" to 52.0, "Equipment" to 31.0, "Finishes" to 40.0)
+    SubCategorySpendChart("all", "all", modifier)
+}
+
+@Composable
+private fun DelayCorrelationChart(
+    selectedProject: String,
+    modifier: Modifier = Modifier
+) {
+    val data = when (selectedProject) {
+        "aurum" -> listOf(Triple("Aurum Heights", 18f, 1.8f))
+        "tracura-res" -> listOf(Triple("Tracura Residency", 24f, 2.2f))
+        "lotus" -> listOf(Triple("Lotus Enclave", 10f, 0.7f))
+        else -> listOf(
+            Triple("Aurum Heights", 18f, 1.8f),
+            Triple("Tracura Residency", 24f, 2.2f),
+            Triple("Lotus Enclave", 10f, 0.7f)
+        )
+    }
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val padding = 30f
+            val chartWidth = canvasWidth - (padding * 2)
+            val chartHeight = canvasHeight - (padding * 2)
+
+            val maxDelay = data.maxOfOrNull { it.second } ?: 30f
+            val maxCost = data.maxOfOrNull { it.third } ?: 3f
+
+            data.forEach { (_, delay, cost) ->
+                val x = padding + (delay / maxDelay) * chartWidth
+                val y = padding + chartHeight - ((cost / maxCost) * chartHeight)
+
+                drawCircle(
+                    color = Color(0xFF0EA5E9),
+                    radius = 8.dp.toPx(),
+                    center = Offset(x, y)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuspensionReasonChart(
+    projects: List<com.deeksha.avr.model.Project>,
+    modifier: Modifier = Modifier
+) {
+    // Calculate suspension reasons from all projects
+    val suspensionReasonData = remember(projects) {
+        val reasonCountMap = mutableMapOf<String, Int>()
+        
+        // Count suspension reasons from all suspended projects
+        projects.forEach { project ->
+            if (project.isSuspended == true && !project.suspensionReason.isNullOrBlank()) {
+                val reason = project.suspensionReason.trim()
+                reasonCountMap[reason] = reasonCountMap.getOrDefault(reason, 0) + 1
+            }
+        }
+        
+        // Convert to list of pairs and sort by count in descending order
+        reasonCountMap.map { (reason, count) -> reason to count.toDouble() }
+            .sortedByDescending { it.second }
+    }
+
+    val maxValue = suspensionReasonData.maxOfOrNull { it.second } ?: 1.0
+
+    Box(modifier = modifier) {
+        if (suspensionReasonData.isEmpty()) {
+            // Show empty state
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No suspended projects",
+                    fontSize = 12.sp,
+                    color = Color(0xFF6B7280)
+                )
+            }
+        } else {
+            // Labels on the left side
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(110.dp)
+                    .padding(start = 8.dp, top = 10.dp)
+            ) {
+                suspensionReasonData.forEachIndexed { index, (reason, _) ->
+                    val maxLines = 2
+                    val truncatedReason = if (reason.length > 25) {
+                        reason.take(22) + "..."
+                    } else {
+                        reason
+                    }
+                    
+                    Text(
+                        text = truncatedReason,
+                        fontSize = 10.sp,
+                        color = Color(0xFF111827),
+                        maxLines = maxLines,
+                        modifier = Modifier
+                            .height((160.dp / suspensionReasonData.size) * 0.6f)
+                            .padding(vertical = 2.dp)
+                    )
+                }
+            }
+            
+            // Chart area with bars and count labels
+            Box(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val canvasWidth = size.width
+                    val canvasHeight = size.height
+                    val leftPadding = 120f // Space for labels
+                    val rightPadding = 50f // Space for count labels
+                    val topPadding = 10f
+                    val bottomPadding = 25f // Extra space for X-axis label
+                    val chartWidth = canvasWidth - leftPadding - rightPadding
+                    val chartHeight = canvasHeight - topPadding - bottomPadding
+                    val barHeight = (chartHeight / suspensionReasonData.size) * 0.6f
+                    val spacing = (chartHeight / suspensionReasonData.size) * 0.4f
+
+                    suspensionReasonData.forEachIndexed { index, (reason, count) ->
+                        val y = topPadding + (chartHeight / suspensionReasonData.size) * index + spacing
+                        val barWidth = ((count / maxValue) * chartWidth).toFloat()
+
+                        // Draw bar
+                        drawRect(
+                            color = Color(0xFFF97316), // Orange color
+                            topLeft = Offset(leftPadding, y),
+                            size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                        )
+
+                        // Draw count label at the end of the bar
+                        val countText = count.toInt().toString()
+                        val textPaint = androidx.compose.ui.graphics.Paint().asFrameworkPaint().apply {
+                            color = android.graphics.Color.parseColor("#111827")
+                            textSize = 10.sp.toPx()
+                            isAntiAlias = true
+                            typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        }
+                        val textBounds = android.graphics.Rect()
+                        textPaint.getTextBounds(countText, 0, countText.length, textBounds)
+                        val textX = leftPadding + barWidth + 5f
+                        val textY = y + barHeight / 2 + textBounds.height() / 2
+                        drawContext.canvas.nativeCanvas.drawText(
+                            countText,
+                            textX,
+                            textY,
+                            textPaint
+                        )
+                    }
+                }
+                
+                // X-axis label "Count" at the bottom
+                Text(
+                    text = "Count",
+                    fontSize = 10.sp,
+                    color = Color(0xFF6B7280),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(
+    color: Color,
+    label: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(color, CircleShape)
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = Color(0xFF6B7280)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerDialog(
+    title: String,
+    datePickerState: DatePickerState,
+    onDismiss: () -> Unit,
+    onDateSelected: (Date) -> Unit
+) {
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        onDateSelected(Date(millis))
+                    }
+                }
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        DatePicker(
+            state = datePickerState,
+            modifier = Modifier.padding(16.dp),
+            title = {
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(16.dp)
+                )
+            },
+            showModeToggle = false
+        )
+    }
+}
+
+private fun formatCr(value: Double): String {
+    return "₹${String.format("%.1f", value)} Cr"
+}
+

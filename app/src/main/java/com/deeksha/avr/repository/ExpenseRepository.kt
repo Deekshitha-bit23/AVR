@@ -959,28 +959,47 @@ class ExpenseRepository @Inject constructor(
         return try {
             Log.d("ExpenseRepository", "🔄 Loading approved expenses for project: $projectId")
             
-            // First verify the project exists
-            val projectDoc = firestore.collection("projects")
-                .document(projectId)
-                .get()
-                .await()
-            
-            if (!projectDoc.exists()) {
-                Log.e("ExpenseRepository", "❌ Project $projectId does not exist")
-                return emptyList()
+            // Use new structure: customers/{customerId}/Projects/{projectId}/expenses
+            val customerId = projectRepository.findCustomerIdForProject(projectId)
+            val snapshot = if (customerId == null) {
+                Log.w("ExpenseRepository", "⚠️ Could not find customer for project $projectId, trying old structure...")
+                // Fallback to old structure for backward compatibility
+                val projectDoc = firestore.collection("projects")
+                    .document(projectId)
+                    .get()
+                    .await()
+                
+                if (!projectDoc.exists()) {
+                    Log.e("ExpenseRepository", "❌ Project $projectId does not exist in old structure either")
+                    return emptyList()
+                }
+                
+                val oldSnapshot = firestore.collection("projects")
+                    .document(projectId)
+                    .collection("expenses")
+                    .whereEqualTo("status", "APPROVED")
+                    .orderBy("submittedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .get()
+                    .await()
+                
+                Log.d("ExpenseRepository", "📊 Found ${oldSnapshot.documents.size} approved expense documents (old structure)")
+                oldSnapshot
+            } else {
+                Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses")
+                // Query approved expenses from new structure
+                val newSnapshot = firestore.collection("customers")
+                    .document(customerId)
+                    .collection("Projects")
+                    .document(projectId)
+                    .collection("expenses")
+                    .whereEqualTo("status", "APPROVED")
+                    .orderBy("submittedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .get()
+                    .await()
+                
+                Log.d("ExpenseRepository", "📊 Found ${newSnapshot.documents.size} approved expense documents (new structure)")
+                newSnapshot
             }
-            
-            // Query approved expenses with additional logging
-            Log.d("ExpenseRepository", "🔍 Querying approved expenses for project: $projectId")
-            val snapshot = firestore.collection("projects")
-                .document(projectId)
-                .collection("expenses")
-                .whereEqualTo("status", "APPROVED") // Use string directly to match Firestore
-                .orderBy("submittedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-                .get()
-                .await()
-            
-            Log.d("ExpenseRepository", "📊 Found ${snapshot.documents.size} approved expense documents")
             
             val expenses = snapshot.documents.mapNotNull { doc ->
                 try {
@@ -1015,7 +1034,9 @@ class ExpenseRepository @Inject constructor(
                         reviewedAt = expenseData["reviewedAt"] as? Timestamp,
                         reviewedBy = expenseData["reviewedBy"] as? String ?: "",
                         reviewComments = expenseData["reviewComments"] as? String ?: "",
-                        receiptNumber = expenseData["receiptNumber"] as? String ?: ""
+                        receiptNumber = expenseData["receiptNumber"] as? String ?: "",
+                        phaseId = expenseData["phaseId"] as? String ?: "",
+                        budgetExceeded = expenseData["budgetExceeded"] as? Boolean ?: false
                     ).also {
                         Log.d("ExpenseRepository", "✅ Successfully mapped expense: ${it.id} - ₹${it.amount} - ${it.category}")
                     }

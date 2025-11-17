@@ -59,9 +59,76 @@ fun ProductionHeadProjectsTab(
         authViewModel.refreshUserData()
     }
     
+    // Sort projects by status priority: In-review, Active, Locked, Completed, Maintenance, Suspended
+    val statusPriority = mapOf(
+        "IN REVIEW" to 0,
+        "ACTIVE" to 1,
+        "LOCKED" to 2,
+        "COMPLETED" to 3,
+        "MAINTENANCE" to 4,
+        "SUSPENDED" to 5,
+        "DRAFT" to 6,
+        "REVIEW REJECTED" to 7
+    )
+    
+    fun getProjectStatusPriority(project: Project): Int {
+        // Check suspension status
+        val suspensionStatus = if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                if (suspensionDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = suspensionDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    if (today.time <= suspensionDateAtMidnight.time) "SUSPENDED" else null
+                } else null
+            } catch (e: Exception) { null }
+        } else null
+        
+        // Check maintenance status
+        val maintenanceStatus = if (!project.maintenanceDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                if (maintenanceDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = maintenanceDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    if (today.time > maintenanceDateAtMidnight.time) "COMPLETED" else "MAINTENANCE"
+                } else null
+            } catch (e: Exception) { null }
+        } else null
+        
+        val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+        return statusPriority[displayStatus] ?: 99
+    }
+    
     // Filter projects based on selected filter
     val filteredProjects = remember(projects, selectedFilter) {
-        when (selectedFilter) {
+        val filtered = when (selectedFilter) {
             "Active" -> projects.filter { 
                 val suspensionStatus = if (it.isSuspended == true && !it.suspensionDate.isNullOrBlank()) {
                     try {
@@ -187,6 +254,8 @@ fun ProductionHeadProjectsTab(
             "Locked" -> projects.filter { it.status == "LOCKED" }
             else -> projects
         }
+        // Sort by status priority
+        filtered.sortedBy { getProjectStatusPriority(it) }
     }
     
     Box(
@@ -843,17 +912,6 @@ fun ProductionHeadProjectCardWithStatus(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-            
-                // Days left
-                    if (project.endDate != null) {
-                        val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
-                        Text(
-                            text = "$daysLeft days left",
-                            fontSize = 12.sp,
-                            color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336),
-                            fontWeight = FontWeight.Medium
-                        )
                 }
             }
         }

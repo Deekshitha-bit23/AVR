@@ -1031,4 +1031,17 @@ class OverallReportsViewModel @Inject constructor(
             - Report Data Available: ${_reportData.value.availableProjects.isNotEmpty()}
         """.trimIndent()
     }
+    
+    // Public methods to access repositories for TracuraDashboardReports
+    suspend fun getPhasesForProject(projectId: String): List<Phase> {
+        return projectRepository.getPhasesForProject(projectId)
+    }
+    
+    suspend fun getApprovedExpensesForProject(projectId: String): List<Expense> {
+        return expenseRepository.getApprovedExpensesForProject(projectId)
+    }
+    
+    suspend fun getAllExpensesForProject(projectId: String): List<Expense> {
+        return expenseRepository.getAllExpensesForProject(projectId)
+    }
 }  
