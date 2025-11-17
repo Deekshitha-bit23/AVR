@@ -121,7 +121,8 @@ private fun TruncatedTextWithPopup(
     fontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
     fontWeight: FontWeight = FontWeight.Normal,
     color: Color = Color.Black,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start
 ) {
     var showPopup by remember { mutableStateOf(false) }
     val shouldTruncate = text.length > maxLength
@@ -129,13 +130,15 @@ private fun TruncatedTextWithPopup(
     
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start
     ) {
         Text(
             text = displayText,
             fontSize = fontSize,
             fontWeight = fontWeight,
-            color = color
+            color = color,
+            textAlign = textAlign
         )
         if (shouldTruncate) {
             Text(
@@ -344,18 +347,15 @@ fun ApproverProjectDashboardScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (projectBudgetSummary.project != null) {
-                            Box(
+                            TruncatedTextWithPopup(
+                                text = projectBudgetSummary.project?.name ?: "",
+                                maxLength = 10,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
                                 modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                TruncatedTextWithPopup(
-                                    text = projectBudgetSummary.project?.name ?: "",
-                                    maxLength = 10,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Black
-                                )
-                            }
+                                textAlign = TextAlign.Center
+                            )
                             Spacer(modifier = Modifier.height(2.dp))
                             
                             // Check maintenance date to determine badge status
@@ -994,41 +994,9 @@ private fun ApproverNavigationDrawer(
     projectName: String = "Project",
     userRole: String = "APPROVER"
 ) {
-    // Check if project is suspended
-    val isProjectSuspended = remember(project?.isSuspended, project?.suspensionDate) {
-        if (project?.isSuspended == true && !project?.suspensionDate.isNullOrBlank()) {
-            try {
-                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                dateFormatter.isLenient = false
-                val suspensionDate = dateFormatter.parse(project?.suspensionDate)
-                
-                if (suspensionDate != null) {
-                    val today = java.util.Calendar.getInstance().apply {
-                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        set(java.util.Calendar.MINUTE, 0)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
-                        time = suspensionDate
-                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        set(java.util.Calendar.MINUTE, 0)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    // If suspension date hasn't passed, project is suspended
-                    today.time <= suspensionDateAtMidnight.time
-                } else {
-                    false
-                }
-            } catch (e: Exception) {
-                false
-            }
-        } else {
-            false
-        }
+    // Check if project is suspended - disable Add Expense if project is suspended
+    val isProjectSuspended = remember(project?.isSuspended) {
+        project?.isSuspended == true
     }
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),

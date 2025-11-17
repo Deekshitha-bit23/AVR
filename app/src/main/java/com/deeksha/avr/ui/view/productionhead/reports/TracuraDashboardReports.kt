@@ -3369,65 +3369,72 @@ fun BarChartWithTruncatedLabels(
     var expandedLabelIndex by remember { mutableStateOf<Int?>(null) }
     val maxLabelLength = 8 // Maximum characters before truncation
     
-    // Calculate displayMax for consistent scaling - values are in raw rupees
-    val rawMaxValue = max(budgetData.maxOrNull() ?: 0.0, actualData.maxOrNull() ?: 0.0)
-    val displayMax = remember(rawMaxValue) {
-        if (rawMaxValue > 0) {
-            // Add small padding (10-15%) to ensure data is visible
-            val paddedMax = rawMaxValue * 1.15
-            
-            // Determine appropriate step size based on the actual max value (in rupees)
-            val stepSize = when {
-                paddedMax < 1000 -> 200.0  // For values < 1k, step by 200
-                paddedMax < 10000 -> 1000.0  // For values < 10k, step by 1k
-                paddedMax < 100000 -> 10000.0  // For values < 1 lakh, step by 10k
-                paddedMax < 1000000 -> 100000.0  // For values < 10 lakhs, step by 1 lakh
-                paddedMax < 10000000 -> 1000000.0  // For values < 1 Cr, step by 10 lakhs
-                paddedMax < 100000000 -> 10000000.0  // For values < 10 Cr, step by 1 Cr
-                else -> {
-                    // For larger values, calculate step as 1/5 of rounded magnitude
-                    val logValue = floor(log10(paddedMax)).toInt()
-                    var magnitude = 1.0
-                    repeat(logValue) {
-                        magnitude *= 10.0
-                    }
-                    magnitude * 2.0
-                }
-            }
-            
-            // Calculate max that gives us 4 intervals
-            val numStepsNeeded = ceil(paddedMax / stepSize)
-            val intervalsNeeded = ceil(numStepsNeeded / 4.0).toInt()
-            val calculatedMax = intervalsNeeded * 4 * stepSize
-            
-            // Ensure we don't round up more than 30% of the original value for accuracy
-            if (calculatedMax > rawMaxValue * 1.3) {
-                val conservativeSteps = ceil(paddedMax / stepSize).toInt()
-                val conservativeIntervals = maxOf(4, ((conservativeSteps + 3) / 4) * 4)
-                conservativeIntervals * stepSize
-            } else {
-                calculatedMax
-            }
-        } else {
-            1000.0 // Default for zero/empty data
+    // Convert values to lakhs for display (1 lakh = 100,000 rupees)
+    val budgetDataInLakhs = remember(budgetData) {
+        budgetData.map { it / 100000.0 }
+    }
+    val actualDataInLakhs = remember(actualData) {
+        actualData.map { it / 100000.0 }
+    }
+    
+    // Calculate displayMax in lakhs - round up to next 10L increment, minimum 10L
+    val rawMaxValueInLakhs = max(budgetDataInLakhs.maxOrNull() ?: 0.0, actualDataInLakhs.maxOrNull() ?: 0.0)
+    val displayMaxInLakhs = remember(rawMaxValueInLakhs) {
+        when {
+            rawMaxValueInLakhs <= 0 -> 10.0
+            rawMaxValueInLakhs <= 10 -> 10.0
+            rawMaxValueInLakhs <= 20 -> 20.0
+            rawMaxValueInLakhs <= 30 -> 30.0
+            rawMaxValueInLakhs <= 40 -> 40.0
+            rawMaxValueInLakhs <= 50 -> 50.0
+            else -> ((rawMaxValueInLakhs / 10).toInt() + 1) * 10.0 // Round up to next 10L
         }
     }
+    
+    // Generate Y-axis labels dynamically based on max value (in 10L increments)
+    val yAxisLabels = remember(displayMaxInLakhs) {
+        val step = 10.0 // 10L intervals
+        val labels = mutableListOf<String>()
+        labels.add("0")
+        var current = step
+        while (current <= displayMaxInLakhs) {
+            labels.add(String.format("%.2fL", current))
+            current += step
+        }
+        labels
+    }
+    
+    // Calculate tick values for grid lines (in 10L increments)
+    val tickValues = remember(displayMaxInLakhs) {
+        val step = 10.0
+        val values = mutableListOf(0.0)
+        var current = step
+        while (current <= displayMaxInLakhs) {
+            values.add(current)
+            current += step
+        }
+        values
+    }
+    
+    val displayMax = displayMaxInLakhs
     
     Box(modifier = modifier.fillMaxWidth()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (labels.isEmpty()) return@Canvas
             
             val padding = 20.dp.toPx()
+            val bottomPaddingForLegend = 50.dp.toPx() // Extra space for legend below project names
             val chartWidth = size.width - (padding * 2)
-            val chartHeight = size.height - (padding * 2)
+            val chartHeight = size.height - padding - bottomPaddingForLegend
             
             val barWidth = (chartWidth / labels.size) * 0.35f
             val spacing = (chartWidth / labels.size) * 0.15f
             
-            // Draw grid lines
+            // Draw grid lines matching tick values
             val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
-            for (i in 0..4) {
-                val y = padding + (chartHeight / 4) * i
+            tickValues.forEach { value ->
+                val normalizedY = (value / displayMaxInLakhs).toFloat().coerceIn(0f, 1f)
+                val y = padding + chartHeight - (normalizedY * chartHeight)
                 drawLine(
                     color = gridColor,
                     start = Offset(padding, y),
@@ -3439,9 +3446,10 @@ fun BarChartWithTruncatedLabels(
             labels.forEachIndexed { index, _ ->
                 val x = padding + (chartWidth / labels.size) * index + spacing
                 
-                // Budget bar (blue) - use displayMax for consistent scaling
-                val budgetHeight = if (displayMax > 0) {
-                    (budgetData[index] / displayMax * chartHeight).toFloat()
+                // Budget bar (blue) - use displayMaxInLakhs for consistent scaling
+                val budgetValueInLakhs = budgetDataInLakhs[index]
+                val budgetHeight = if (displayMaxInLakhs > 0) {
+                    ((budgetValueInLakhs / displayMaxInLakhs).toFloat().coerceIn(0f, 1f) * chartHeight).coerceAtLeast(0f)
                 } else {
                     0f
                 }
@@ -3451,9 +3459,10 @@ fun BarChartWithTruncatedLabels(
                     size = Size(barWidth, budgetHeight)
                 )
                 
-                // Actual bar (green) - use displayMax for consistent scaling
-                val actualHeight = if (displayMax > 0) {
-                    (actualData[index] / displayMax * chartHeight).toFloat()
+                // Actual bar (green) - use displayMaxInLakhs for consistent scaling
+                val actualValueInLakhs = actualDataInLakhs[index]
+                val actualHeight = if (displayMaxInLakhs > 0) {
+                    ((actualValueInLakhs / displayMaxInLakhs).toFloat().coerceIn(0f, 1f) * chartHeight).coerceAtLeast(0f)
                 } else {
                     0f
                 }
@@ -3465,89 +3474,73 @@ fun BarChartWithTruncatedLabels(
             }
         }
         
-        // Y-axis labels - Calculate proper intervals based on maxValue in Cr
+        // Y-axis labels - using "L" format, moved further left
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .padding(start = 4.dp, top = 20.dp, bottom = 20.dp),
+                .padding(start = 0.dp, top = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Use the same displayMax calculated above for consistency
-            
-            // Generate Y-axis labels with proper formatting using formatNumber function
-            val uniqueValues = mutableSetOf<Double>()
-            for (i in 4 downTo 0) {
-                val value = (displayMax / 4) * i
-                // Round to avoid floating point precision issues
-                val roundedValue = (value * 100).toInt() / 100.0
-                if (!uniqueValues.contains(roundedValue)) {
-                    uniqueValues.add(roundedValue)
-                    val labelText = if (roundedValue == 0.0) {
-                        "0"
-                    } else {
-                        // Use formatNumber function for consistent formatting:
-                        // 1-999: actual numbers
-                        // 1000-99999: X.XXk
-                        // 100000-9999999: X.XX lakhs
-                        // Above: Cr
-                        formatNumber(roundedValue)
-                    }
+            yAxisLabels.reversed().forEach { label ->
                 Text(
-                        text = labelText,
+                    text = label,
                     fontSize = 10.sp,
-                    color = Color(0xFF6B7280)
+                    color = Color(0xFF6B7280),
+                    fontWeight = FontWeight.Medium
                 )
-                } else {
-                    // Empty space for duplicate positions to maintain alignment
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
             }
         }
         
-        // X-axis labels with truncation and tap-to-expand
-        Row(
+        // X-axis labels with truncation and tap-to-expand, with legend below
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(start = 20.dp, end = 20.dp, bottom = 4.dp)
         ) {
-            labels.forEachIndexed { index, label ->
-                val displayText = if (label.length <= maxLabelLength) {
-                    label
-                } else {
-                    label.take(maxLabelLength) + ".."
-                }
-                
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { 
-                            expandedLabelIndex = index
-                        }
-                ) {
-                    Text(
-                        text = displayText,
-                        fontSize = 9.sp,
-                        color = Color(0xFF6B7280),
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            // Project names
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                labels.forEachIndexed { index, label ->
+                    val displayText = if (label.length <= maxLabelLength) {
+                        label
+                    } else {
+                        label.take(maxLabelLength) + ".."
+                    }
+                    
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { 
+                                expandedLabelIndex = index
+                            }
+                    ) {
+                        Text(
+                            text = displayText,
+                            fontSize = 9.sp,
+                            color = Color(0xFF6B7280),
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
-        }
-        
-        // Legend
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp, bottom = 30.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            LegendItem(Color(0xFF1D4ED8), "Budget")
-            LegendItem(Color(0xFF10B981), "Actual")
+            
+            // Legend below project names - centered
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                LegendItem(Color(0xFF1D4ED8), "Budget")
+                Spacer(modifier = Modifier.width(16.dp))
+                LegendItem(Color(0xFF10B981), "Actual")
+            }
         }
         
         // Show full name in a tooltip/dialog when expanded
@@ -3750,41 +3743,52 @@ fun VerticalBarChartWithTooltips(
     var hoveredIndex by remember { mutableStateOf<Int?>(null) }
     var tooltipOffset by remember { mutableStateOf<Offset?>(null) }
     
-    // Calculate displayMax for consistent scaling - values are in raw rupees
-    val rawMaxValue = values.maxOrNull() ?: 0.0
-    val displayMax = remember(rawMaxValue) {
-        if (rawMaxValue > 0) {
-            val paddedMax = rawMaxValue * 1.15
-            val stepSize = when {
-                paddedMax < 1000 -> 200.0
-                paddedMax < 10000 -> 1000.0
-                paddedMax < 100000 -> 10000.0
-                paddedMax < 1000000 -> 100000.0
-                paddedMax < 10000000 -> 1000000.0
-                paddedMax < 100000000 -> 10000000.0
-                else -> {
-                    val logValue = floor(log10(paddedMax)).toInt()
-                    var magnitude = 1.0
-                    repeat(logValue) {
-                        magnitude *= 10.0
-                    }
-                    magnitude * 2.0
-                }
-            }
-            val numStepsNeeded = ceil(paddedMax / stepSize)
-            val intervalsNeeded = ceil(numStepsNeeded / 8.0).toInt()
-            val calculatedMax = intervalsNeeded * 8 * stepSize
-            if (calculatedMax > rawMaxValue * 1.3) {
-                val conservativeSteps = ceil(paddedMax / stepSize).toInt()
-                val conservativeIntervals = maxOf(8, ((conservativeSteps + 7) / 8) * 8)
-                conservativeIntervals * stepSize
-            } else {
-                calculatedMax
-            }
-        } else {
-            1000.0
+    // Convert values to lakhs for display (1 lakh = 100,000 rupees)
+    val valuesInLakhs = remember(values) {
+        values.map { it / 100000.0 }
+    }
+    
+    // Calculate displayMax in lakhs - round up to next 10L increment, minimum 30L
+    val rawMaxValueInLakhs = valuesInLakhs.maxOrNull() ?: 0.0
+    val displayMaxInLakhs = remember(rawMaxValueInLakhs) {
+        when {
+            rawMaxValueInLakhs <= 0 -> 30.0
+            rawMaxValueInLakhs <= 30 -> 30.0
+            rawMaxValueInLakhs <= 40 -> 40.0
+            rawMaxValueInLakhs <= 50 -> 50.0
+            rawMaxValueInLakhs <= 60 -> 60.0
+            rawMaxValueInLakhs <= 70 -> 70.0
+            rawMaxValueInLakhs <= 80 -> 80.0
+            else -> ((rawMaxValueInLakhs / 10).toInt() + 1) * 10.0 // Round up to next 10L
         }
     }
+    
+    // Generate Y-axis labels dynamically based on max value (in 10L increments)
+    val yAxisLabels = remember(displayMaxInLakhs) {
+        val step = 10.0 // 10L intervals
+        val labels = mutableListOf<String>()
+        labels.add("0")
+        var current = step
+        while (current <= displayMaxInLakhs) {
+            labels.add(String.format("%.2fL", current))
+            current += step
+        }
+        labels
+    }
+    
+    // Calculate tick values for grid lines (in 10L increments)
+    val tickValues = remember(displayMaxInLakhs) {
+        val step = 10.0
+        val values = mutableListOf(0.0)
+        var current = step
+        while (current <= displayMaxInLakhs) {
+            values.add(current)
+            current += step
+        }
+        values
+    }
+    
+    val displayMax = displayMaxInLakhs
     
     Box(modifier = modifier.fillMaxWidth()) {
         Canvas(
@@ -3827,10 +3831,11 @@ fun VerticalBarChartWithTooltips(
             val barWidth = (chartWidth / labels.size) * 0.6f
             val spacing = (chartWidth / labels.size) * 0.2f
             
-            // Draw grid lines (0-8 intervals)
+            // Draw grid lines matching tick values
             val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
-            for (i in 0..8) {
-                val y = padding + (chartHeight / 8) * i
+            tickValues.forEach { value ->
+                val normalizedY = (value / displayMaxInLakhs).toFloat().coerceIn(0f, 1f)
+                val y = padding + chartHeight - (normalizedY * chartHeight)
                 drawLine(
                     color = gridColor,
                     start = Offset(padding, y),
@@ -3843,9 +3848,10 @@ fun VerticalBarChartWithTooltips(
                 val x = padding + (chartWidth / labels.size) * index + spacing
                 val isHovered = hoveredIndex == index
                 
-                // Bar (orange color) - use displayMax for consistent scaling
-                val barHeight = if (displayMax > 0) {
-                    (values[index] / displayMax * chartHeight).toFloat()
+                // Bar (orange color) - use displayMaxInLakhs for consistent scaling
+                val valueInLakhs = valuesInLakhs[index]
+                val barHeight = if (displayMaxInLakhs > 0) {
+                    ((valueInLakhs / displayMaxInLakhs).toFloat().coerceIn(0f, 1f) * chartHeight).coerceAtLeast(0f)
                 } else {
                     0f
                 }
@@ -3858,34 +3864,21 @@ fun VerticalBarChartWithTooltips(
             }
         }
         
-        // Y-axis labels - use formatNumber for consistent formatting
+        // Y-axis labels - moved further left, using "L" format
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .padding(start = 4.dp, top = 20.dp, bottom = 20.dp),
+                .padding(start = 0.dp, top = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Show 9 labels (0 to 8) matching grid lines
-            val uniqueValues = mutableSetOf<Double>()
-            for (i in 8 downTo 0) {
-                val value = (displayMax / 8) * i
-                val roundedValue = (value * 100).toInt() / 100.0
-                if (!uniqueValues.contains(roundedValue)) {
-                    uniqueValues.add(roundedValue)
-                    val labelText = if (roundedValue == 0.0) {
-                        "0"
-                } else {
-                        formatNumber(roundedValue)
-                }
+            yAxisLabels.reversed().forEach { label ->
                 Text(
-                        text = labelText,
+                    text = label,
                     fontSize = 10.sp,
-                    color = Color(0xFF6B7280)
+                    color = Color(0xFF6B7280),
+                    fontWeight = FontWeight.Medium
                 )
-                } else {
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
             }
         }
         
@@ -3939,41 +3932,12 @@ fun VerticalBarChartWithTooltips(
                                         .size(12.dp)
                                         .background(Color(0xFFF97316), RoundedCornerShape(2.dp))
                                 )
-                                // Determine unit label for tooltip
+                                // Format tooltip - show in lakhs with "L"
                                 val actualValue = values[index]
-                                val unitLabel = when {
-                                    actualValue >= 10000000 -> "Cr"
-                                    actualValue >= 100000 -> "lakhs"
-                                    actualValue >= 1000 -> "k"
-                                    else -> ""
-                                }
-                                // Format tooltip text to match reference: "Cost (₹ Cr): 72" or "Cost (₹ k): 1.50k"
-                                // For tooltip, show just the numeric value since unit is in the label
-                                val formattedValue = when {
-                                    actualValue >= 10000000 -> {
-                                        // For Cr, show as integer or one decimal
-                                        val crValue = actualValue / 10000000.0
-                                        if (crValue % 1.0 == 0.0) {
-                                            crValue.toInt().toString()
-                                        } else {
-                                            String.format("%.1f", crValue)
-                                        }
-                                    }
-                                    actualValue >= 100000 -> {
-                                        // For lakhs, show with 2 decimals
-                                        String.format("%.2f", actualValue / 100000.0)
-                                    }
-                                    actualValue >= 1000 -> {
-                                        // For k, show with 2 decimals
-                                        String.format("%.2f", actualValue / 1000.0)
-                                    }
-                                    else -> {
-                                        // For values < 1000, show as integer
-                                        actualValue.toInt().toString()
-                                    }
-                                }
+                                val valueInLakhs = actualValue / 100000.0
+                                val formattedValue = String.format("%.2fL", valueInLakhs)
                                 Text(
-                                    text = "Cost (₹ $unitLabel): $formattedValue",
+                                    text = "Cost (₹ L): $formattedValue",
                                     fontSize = 11.sp,
                                     color = Color(0xFFD1D5DB)
                                 )

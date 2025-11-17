@@ -222,41 +222,9 @@ fun ExpenseListScreen(
         }
     }
     
-    // Check if project is suspended
-    val isProjectSuspended = remember(project.isSuspended, project.suspensionDate) {
-        if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
-            try {
-                val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                dateFormatter.isLenient = false
-                val suspensionDate = dateFormatter.parse(project.suspensionDate)
-                
-                if (suspensionDate != null) {
-                    val today = Calendar.getInstance().apply {
-                        set(Calendar.HOUR_OF_DAY, 0)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    val suspensionDateAtMidnight = Calendar.getInstance().apply {
-                        time = suspensionDate
-                        set(Calendar.HOUR_OF_DAY, 0)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    // If suspension date hasn't passed, project is suspended
-                    today.time <= suspensionDateAtMidnight.time
-                } else {
-                    false
-                }
-            } catch (e: Exception) {
-                false
-            }
-        } else {
-            false
-        }
+    // Check if project is suspended - disable Add Expense if project is suspended
+    val isProjectSuspended = remember(project.isSuspended) {
+        project.isSuspended == true
     }
     
     Box(
@@ -400,37 +368,74 @@ fun ExpenseListScreen(
         }
         
         // Floating Action Button - Full width (disabled if project is suspended)
-        Surface(
-            onClick = { if (!isProjectSuspended) onAddExpense() },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            color = if (isProjectSuspended) Color(0xFFCCCCCC) else Color(0xFF007AFF),
-            shape = RoundedCornerShape(16.dp),
-            shadowElevation = if (isProjectSuspended) 0.dp else 8.dp
-        ) {
-            Row(
+        if (isProjectSuspended) {
+            // Disabled state - non-clickable Surface
+            Surface(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(vertical = 18.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                color = Color(0xFFCCCCCC),
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 0.dp
             ) {
-                Icon(
-                    Icons.Default.Notifications,
-                    contentDescription = null,
-                    tint = if (isProjectSuspended) Color(0xFF999999) else Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Add New Expense",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isProjectSuspended) Color(0xFF999999) else Color.White
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(vertical = 18.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = null,
+                        tint = Color(0xFF999999),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Add New Expense",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF999999)
+                    )
+                }
+            }
+        } else {
+            // Enabled state - clickable Surface
+            Surface(
+                onClick = onAddExpense,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                color = Color(0xFF007AFF),
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(vertical = 18.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Add New Expense",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
@@ -467,41 +472,9 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                 .fillMaxWidth()
                 .padding(20.dp)
         ) {
-            // Check if project is suspended (using same logic as ExpenseListScreen)
-            val isProjectSuspended = remember(project.isSuspended, project.suspensionDate) {
-                if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
-                    try {
-                        val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                        dateFormatter.isLenient = false
-                        val suspensionDate = dateFormatter.parse(project.suspensionDate)
-                        
-                        if (suspensionDate != null) {
-                            val today = Calendar.getInstance().apply {
-                                set(Calendar.HOUR_OF_DAY, 0)
-                                set(Calendar.MINUTE, 0)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }.time
-                            
-                            val suspensionDateAtMidnight = Calendar.getInstance().apply {
-                                time = suspensionDate
-                                set(Calendar.HOUR_OF_DAY, 0)
-                                set(Calendar.MINUTE, 0)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }.time
-                            
-                            // If suspension date hasn't passed, project is suspended
-                            today.time <= suspensionDateAtMidnight.time
-                        } else {
-                            false
-                        }
-                    } catch (e: Exception) {
-                        false
-                    }
-                } else {
-                    false
-                }
+            // Check if project is suspended - disable Add Expense if project is suspended
+            val isProjectSuspended = remember(project.isSuspended) {
+                project.isSuspended == true
             }
             
             Row(
@@ -596,16 +569,23 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                     }
                 }
                 
-                // Status badge: Show Draft if no expenses have been added, otherwise use project status
+                // Status badge: Priority: Suspended > Maintenance > Draft (if no expenses) > Project status
                 val hasNoExpenses = expenses.isEmpty()
-                val baseStatus = if (hasNoExpenses) "DRAFT" else (maintenanceStatus ?: project.status)
-                val isDraft = baseStatus == "DRAFT"
+                // Use isProjectSuspended for suspended status - this takes priority over everything
+                val isSuspended = isProjectSuspended
+                // If suspended, don't show Draft - show Suspended instead
+                val baseStatus = if (isSuspended) {
+                    "SUSPENDED" // Suspended takes priority
+                } else if (hasNoExpenses) {
+                    "DRAFT" // Show Draft only if not suspended
+                } else {
+                    maintenanceStatus ?: project.status
+                }
+                val isDraft = baseStatus == "DRAFT" && !isSuspended // Don't show Draft if suspended
                 val isLocked = baseStatus == "LOCKED"
                 val isInReview = baseStatus == "IN REVIEW"
                 val isReviewRejected = baseStatus == "REVIEW REJECTED"
                 val isCompleted = baseStatus == "COMPLETED"
-                // Use isProjectSuspended for suspended status
-                val isSuspended = isProjectSuspended
                 // Maintenance: maintenance date is set and hasn't passed yet
                 val isMaintenance = baseStatus == "MAINTENANCE"
                 

@@ -379,19 +379,11 @@ fun ProductionHeadProjectCard(
                         )
                     }
                     
-                    // Days left and team members
+                    // Team members
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Days left
-                        val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
-                        Text(
-                            text = "${daysLeft} days left",
-                            fontSize = 12.sp,
-                            color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336)
-                        )
-                        
                         // Team members count
                         Row(
                             verticalAlignment = Alignment.CenterVertically

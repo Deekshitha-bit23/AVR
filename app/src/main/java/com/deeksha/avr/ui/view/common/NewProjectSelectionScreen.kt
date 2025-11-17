@@ -753,17 +753,6 @@ fun NewProjectCard(
                         }
                     }
                 }
-                
-                // Days left
-                if (project.endDate != null) {
-                    val daysLeft = FormatUtils.calculateDaysLeft(project.endDate)
-                    Text(
-                        text = "$daysLeft days left",
-                        fontSize = 12.sp,
-                        color = if (daysLeft > 10) Color(0xFF4CAF50) else Color(0xFFF44336),
-                        fontWeight = FontWeight.Medium
-                        )
-                }
             }
         }
     }

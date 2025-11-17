@@ -826,7 +826,7 @@ fun ProductionHeadProjectCardWithStatus(
                 }
             }
             
-            // Right column: Status badge, edit icon, suspension reason (with warning), days left
+            // Right column: Status badge, edit icon, suspension reason (with warning)
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp)

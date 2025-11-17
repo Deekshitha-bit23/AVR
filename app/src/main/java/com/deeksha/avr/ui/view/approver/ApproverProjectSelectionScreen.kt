@@ -447,11 +447,6 @@ private fun ApproverProjectCard(
     onProjectClick: () -> Unit,
     projectNotifications: List<com.deeksha.avr.model.Notification> = emptyList()
 ) {
-    // Calculate days left
-    val daysLeft = if (project.endDate != null) {
-        FormatUtils.calculateDaysLeft(project.endDate)
-    } else 0
-    
     // Get project initials for badge
     val projectInitials = (project.code ?: "").ifEmpty { project.name.split(" ").take(2).map { it.firstOrNull()?.uppercaseChar() ?: "" }.joinToString("").ifEmpty { project.name.take(2).uppercase() } }
     
@@ -518,7 +513,7 @@ private fun ApproverProjectCard(
             
             Spacer(modifier = Modifier.height(12.dp))
             
-            // Right column - Date, Days Left, Members
+            // Right column - Date, Members
             if (project.startDate != null && project.endDate != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -550,14 +545,6 @@ private fun ApproverProjectCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.End
                     ) {
-                        // Days left
-                        Text(
-                            text = if (daysLeft >= 0) "$daysLeft days left" else "Overdue by ${-daysLeft} days",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (daysLeft >= 0) Color(0xFF4CAF50) else Color.Red
-                        )
-                        
                         // Members
                         Row(
                             verticalAlignment = Alignment.CenterVertically

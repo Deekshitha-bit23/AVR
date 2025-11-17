@@ -9,11 +9,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -627,8 +633,8 @@ private fun CostInsightsTab(
         // Cost Trend Chart
         ChartCard(
             title = "Cost Trend (MoM)",
-            subtitle = "Monthly total cost · ₹ Cr",
-            totalLabel = formatCr(totalSpent)
+            subtitle = "Monthly total cost · ₹",
+            totalLabel = formatKValue(totalSpent * 10000000.0) // Convert Cr back to rupees for display
         ) {
             CostTrendChart(
                 months = months,
@@ -654,7 +660,7 @@ private fun CostInsightsTab(
         if (reportData.projects.size > 1) {
             ChartCard(
                 title = "Project-wise Budget vs Actual",
-                subtitle = "Total project budget vs total spend"
+                subtitle = "₹ · Budget vs Actuals"
             ) {
                 ProjectWiseBudgetChart(
                     projects = reportData.projects,
@@ -709,11 +715,12 @@ private fun CostInsightsTab(
             }
             ChartCard(
                 title = "Cost by Project Status",
-                subtitle = "₹ Cr · Portfolio split",
+                subtitle = "₹ · Portfolio split",
                 modifier = Modifier.weight(0.9f)
             ) {
                 StatusCostChart(
-                    selectedProject = selectedProject,
+                    projects = reportData.projects,
+                    expenses = reportData.expenses,
                     modifier = Modifier.height(160.dp)
                 )
             }
@@ -825,14 +832,16 @@ private fun ChartCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(horizontal = 12.dp, vertical = 14.dp) // 8-16dp padding from edges
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
                         text = title,
                         fontSize = 14.sp,
@@ -846,18 +855,45 @@ private fun ChartCard(
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
+                // Blue pill badge with value and fullscreen icon
                 totalLabel?.let {
-                    Text(
-                        text = it,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6B7280)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .background(
+                                Color(0xFF3B82F6),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = it,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Icon(
+                            imageVector = Icons.Default.OpenInFull,
+                            contentDescription = "Fullscreen",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(16.dp)) // 16dp after subtitle
             content()
         }
+    }
+}
+
+// Helper function to format values in "k" format (e.g., 23.10k)
+private fun formatKValue(value: Double): String {
+    return if (value >= 1000) {
+        "₹${String.format("%.2f", value / 1000)}k"
+    } else {
+        "₹${String.format("%.2f", value)}"
     }
 }
 
@@ -865,16 +901,45 @@ private fun ChartCard(
 @Composable
 private fun CostTrendChart(
     months: List<String>,
-    data: List<Double>,
+    data: List<Double>, // Data is in Cr, need to convert to actual rupees for display
     modifier: Modifier = Modifier
 ) {
-    val maxValue = if (data.isNotEmpty()) {
-        maxOf(20.0, data.maxOrNull() ?: 20.0) * 1.1 // Add 10% padding
+    // Convert Cr to actual rupees for calculation
+    val dataInRupees = data.map { it * 10000000.0 }
+    
+    // Calculate max value - round up to next 5k increment (e.g., if max is 23.10k, show up to 25.00k)
+    val maxValueInRupees = if (dataInRupees.isNotEmpty()) {
+        val actualMax = dataInRupees.maxOrNull() ?: 0.0
+        if (actualMax == 0.0) {
+            25000.0 // Default to 25k
+        } else {
+            // Round up to next 5k increment
+            val rounded = ((actualMax / 5000.0).toInt() + 1) * 5000.0
+            // Ensure minimum of 25k for proper display
+            maxOf(25000.0, rounded)
+        }
     } else {
-        20.0
+        25000.0
     }
+    
+    // Generate Y-axis labels dynamically (0, 5k, 10k, 15k, 20k, 25k or higher)
+    val yAxisStep = maxValueInRupees / 5.0 // 5 intervals
+    val yAxisLabels = remember(maxValueInRupees) {
+        (0..5).map { i ->
+            val value = i * yAxisStep
+            if (value >= 1000) {
+                "${String.format("%.2f", value / 1000)}k"
+            } else {
+                "0"
+            }
+        }
+    }
+    
     val minValue = 0.0
-    val padding = 20f
+    val leftPadding = 45f // Space for Y-axis labels
+    val rightPadding = 40f // Space for navigation button
+    val topPadding = 10f
+    val bottomPadding = 25f // Space for X-axis labels
     
     if (data.isEmpty()) {
         Box(
@@ -894,82 +959,138 @@ private fun CostTrendChart(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val canvasWidth = size.width
             val canvasHeight = size.height
-            val chartWidth = canvasWidth - (padding * 2)
-            val chartHeight = canvasHeight - (padding * 2)
+            val chartWidth = canvasWidth - leftPadding - rightPadding
+            val chartHeight = canvasHeight - topPadding - bottomPadding
 
-            // Draw grid lines
+            // Draw grid lines (5 horizontal lines for 0, 5k, 10k, 15k, 20k, 25k)
             val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
-            for (i in 0..4) {
-                val y = padding + (chartHeight / 4) * i
+            for (i in 0..5) {
+                val y = topPadding + (chartHeight / 5) * i
                 drawLine(
                     color = gridColor,
-                    start = Offset(padding, y),
-                    end = Offset(padding + chartWidth, y),
+                    start = Offset(leftPadding, y),
+                    end = Offset(leftPadding + chartWidth, y),
                     strokeWidth = 1.dp.toPx()
                 )
             }
 
-            // Draw line
+            // Draw Y-axis labels dynamically
+            val textPaint = androidx.compose.ui.graphics.Paint().asFrameworkPaint().apply {
+                color = android.graphics.Color.parseColor("#6B7280")
+                textSize = 10.sp.toPx()
+                isAntiAlias = true
+            }
+            
+            for (i in 0..5) {
+                val y = topPadding + (chartHeight / 5) * (5 - i)
+                val label = yAxisLabels[i]
+                val textBounds = android.graphics.Rect()
+                textPaint.getTextBounds(label, 0, label.length, textBounds)
+                drawContext.canvas.nativeCanvas.drawText(
+                    label,
+                    leftPadding - textBounds.width() - 8f,
+                    y + textBounds.height() / 2,
+                    textPaint
+                )
+            }
+
+            // Draw line and points
             val path = Path()
-            data.forEachIndexed { index, value ->
+            val points = mutableListOf<Offset>()
+            
+            dataInRupees.forEachIndexed { index, value ->
                 val divisor = if (data.size > 1) (data.size - 1).toFloat() else 1f
-                val x = padding + (chartWidth / divisor) * index
-                val normalizedValue = (value / maxValue).toFloat().coerceIn(0f, 1f)
-                val y = padding + chartHeight - (normalizedValue * chartHeight)
+                val x = leftPadding + (chartWidth / divisor) * index
+                val normalizedValue = (value / maxValueInRupees).toFloat().coerceIn(0f, 1f)
+                val y = topPadding + chartHeight - (normalizedValue * chartHeight)
                 val point = Offset(x, y)
+                points.add(point)
 
                 if (index == 0) {
                     path.moveTo(point.x, point.y)
                 } else {
                     path.lineTo(point.x, point.y)
                 }
-
-                // Draw point
-                drawCircle(
-                    color = Color(0xFF2563EB),
-                    radius = 3.dp.toPx(),
-                    center = point
-                )
             }
 
             // Fill area under line first
             val fillPath = Path()
-            fillPath.moveTo(padding, padding + chartHeight)
-            data.forEachIndexed { index, value ->
-                val divisor = if (data.size > 1) (data.size - 1).toFloat() else 1f
-                val x = padding + (chartWidth / divisor) * index
-                val normalizedValue = (value / maxValue).toFloat().coerceIn(0f, 1f)
-                val y = padding + chartHeight - (normalizedValue * chartHeight)
-                fillPath.lineTo(x, y)
+            fillPath.moveTo(leftPadding, topPadding + chartHeight)
+            points.forEach { point ->
+                fillPath.lineTo(point.x, point.y)
             }
-            fillPath.lineTo(padding + chartWidth, padding + chartHeight)
+            fillPath.lineTo(leftPadding + chartWidth, topPadding + chartHeight)
             fillPath.close()
             drawPath(
                 path = fillPath,
-                color = Color(0xFF2563EB).copy(alpha = 0.12f)
+                color = Color(0xFF3B82F6).copy(alpha = 0.12f)
             )
 
             // Draw line on top
             drawPath(
                 path = path,
-                color = Color(0xFF2563EB),
+                color = Color(0xFF3B82F6),
                 style = Stroke(width = 2.dp.toPx())
             )
+
+            // Draw points - highlight last point with larger circle
+            points.forEachIndexed { index, point ->
+                val isLastPoint = index == points.size - 1
+                val radius = if (isLastPoint) 5.dp.toPx() else 3.dp.toPx()
+                
+                // Draw shadow for last point
+                if (isLastPoint) {
+                    drawCircle(
+                        color = Color(0xFF3B82F6).copy(alpha = 0.3f),
+                        radius = radius + 2.dp.toPx(),
+                        center = point
+                    )
+                }
+                
+                // Draw point
+                drawCircle(
+                    color = Color(0xFF3B82F6),
+                    radius = radius,
+                    center = point
+                )
+            }
         }
 
-        // X-axis labels
+        // X-axis labels (months)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp),
+                .align(Alignment.BottomStart)
+                .padding(start = leftPadding.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             months.forEach { month ->
                 Text(
                     text = month,
                     fontSize = 10.sp,
-                    color = Color(0xFF6B7280)
+                    color = Color(0xFF6B7280),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        
+        // Gray circular navigation button on the right
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+        ) {
+            IconButton(
+                onClick = { /* Handle navigation */ },
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Color(0xFFF3F4F6), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowForward,
+                    contentDescription = "Navigate",
+                    tint = Color(0xFF6B7280),
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -1079,17 +1200,22 @@ private fun ProjectWiseBudgetChart(
     projectBudgetData: Map<String, Pair<Double, Double>>,
     modifier: Modifier = Modifier
 ) {
-    val projectData = projects.mapNotNull { project ->
-        val projectId = project.id ?: return@mapNotNull null
-        val data = projectBudgetData[projectId] ?: Pair(0.0, 0.0)
-        project.name to data
+    // Prepare project data - use actual values (second value in pair)
+    // projectBudgetData values are in Cr, convert to lakhs for display
+    val projectData = remember(projects, projectBudgetData) {
+        projects.mapNotNull { project ->
+            val projectId = project.id ?: return@mapNotNull null
+            val data = projectBudgetData[projectId] ?: Pair(0.0, 0.0)
+            // Convert from Cr to lakhs: 1 Cr = 100 lakhs
+            val valueInLakhs = data.second * 100.0
+            project.name to valueInLakhs
+        }
     }
 
-    val maxValue = if (projectData.isNotEmpty()) {
-        maxOf(40.0, projectData.maxOfOrNull { maxOf(it.second.first, it.second.second) } ?: 40.0) * 1.1
-    } else {
-        40.0
-    }
+    // Fixed Y-axis labels: 0, 1.00L, 2.00L, 2.82L (do not auto-scale)
+    val yAxisLabels = listOf("0", "1.00L", "2.00L", "2.82L")
+    val maxValueInLakhs = 2.82
+    val displayMax = maxValueInLakhs
 
     if (projectData.isEmpty()) {
         Box(
@@ -1105,80 +1231,114 @@ private fun ProjectWiseBudgetChart(
         return
     }
 
+    val scrollState = rememberScrollState()
+    val minBarWidth = 60.dp // Minimum width per bar
+    val barSpacing = 16.dp // Spacing between bars
+    val chartContentWidth = (minBarWidth + barSpacing) * projectData.size
+
     Box(modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val canvasWidth = size.width
-            val canvasHeight = size.height
-            val padding = 20f
-            val chartWidth = canvasWidth - (padding * 2)
-            val chartHeight = canvasHeight - (padding * 2)
-            
-            // Draw grid lines
-            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
-            for (i in 0..4) {
-                val y = padding + (chartHeight / 4) * i
-                drawLine(
-                    color = gridColor,
-                    start = Offset(padding, y),
-                    end = Offset(padding + chartWidth, y),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-            
-            val barWidth = (chartWidth / projectData.size) * 0.35f
-            val spacing = (chartWidth / projectData.size) * 0.15f
-
-            projectData.forEachIndexed { index, (projectName, data) ->
-                val x = padding + (chartWidth / projectData.size) * index + spacing
-                val budgetHeight = ((data.first / maxValue) * chartHeight).toFloat()
-                val actualHeight = ((data.second / maxValue) * chartHeight).toFloat()
-
-                // Budget bar (blue)
-                drawRect(
-                    color = Color(0xFF1D4ED8),
-                    topLeft = Offset(x, padding + chartHeight - budgetHeight),
-                    size = androidx.compose.ui.geometry.Size(barWidth, budgetHeight)
-                )
-
-                // Actual bar (green)
-                drawRect(
-                    color = Color(0xFF10B981),
-                    topLeft = Offset(x + barWidth + 4.dp.toPx(), padding + chartHeight - actualHeight),
-                    size = androidx.compose.ui.geometry.Size(barWidth, actualHeight)
-                )
-            }
-        }
-        
-        // X-axis labels
-        Row(
+        // Y-axis labels (left-aligned, fixed)
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .padding(start = 12.dp, top = 20.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            projectData.forEach { (projectName, _) ->
+            yAxisLabels.reversed().forEach { label ->
                 Text(
-                    text = projectName.take(12),
-                    fontSize = 9.sp,
+                    text = label,
+                    fontSize = 10.sp,
                     color = Color(0xFF6B7280),
-                    maxLines = 1
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
 
-        // Legend
-        Row(
+        // Scrollable chart area
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxSize()
+                .padding(start = 50.dp, end = 12.dp, top = 12.dp, bottom = 30.dp)
         ) {
-            LegendItem(Color(0xFF1D4ED8), "Budget")
-            LegendItem(Color(0xFF10B981), "Actual")
+            Box(
+                modifier = Modifier
+                    .horizontalScroll(scrollState)
+                    .width(chartContentWidth)
+                    .fillMaxHeight()
+            ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val canvasWidth = size.width
+                        val canvasHeight = size.height
+                        val leftPadding = 0f
+                        val rightPadding = 0f
+                        val topPadding = 0f
+                        val bottomPadding = 0f
+                        val chartWidth = canvasWidth - leftPadding - rightPadding
+                        val chartHeight = canvasHeight - topPadding - bottomPadding
+
+                        // Draw Y-axis tick marks only (no grid lines) - 4 tick marks matching labels: 0, 1.00L, 2.00L, 2.82L
+                        val tickColor = Color(0xFF94A3B8).copy(alpha = 0.5f)
+                        val tickValues = listOf(0.0, 1.0, 2.0, 2.82) // Values in lakhs
+                        tickValues.forEach { value ->
+                            val normalizedY = (value / maxValueInLakhs).toFloat().coerceIn(0f, 1f)
+                            val y = topPadding + chartHeight - (normalizedY * chartHeight)
+                            // Small tick mark on the left
+                            drawLine(
+                                color = tickColor,
+                                start = Offset(leftPadding, y),
+                                end = Offset(leftPadding + 4f, y),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
+
+                        // Draw bars - single bright blue color
+                        val barWidth = minBarWidth.toPx()
+                        val spacing = barSpacing.toPx()
+
+                        projectData.forEachIndexed { index, (_, value) ->
+                            val x = leftPadding + (barWidth + spacing) * index
+                            val barHeight = ((value / displayMax).toFloat().coerceIn(0f, 1f) * chartHeight).coerceAtLeast(0f)
+
+                            // Single blue bar
+                            drawRect(
+                                color = Color(0xFF167DFF), // Bright blue
+                                topLeft = Offset(x, topPadding + chartHeight - barHeight),
+                                size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                            )
+                        }
+                    }
+
+                    // X-axis labels (slanted/angled if needed)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(barSpacing)
+                    ) {
+                        projectData.forEach { (projectName, _) ->
+                            Box(
+                                modifier = Modifier.width(minBarWidth),
+                                contentAlignment = Alignment.BottomStart
+                            ) {
+                                Text(
+                                    text = projectName,
+                                    fontSize = 9.sp,
+                                    color = Color(0xFF6B7280),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .rotate(-45f)
+                                        .padding(start = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
-}
 
 @Composable
 private fun StageAcrossProjectsChart(
@@ -1231,37 +1391,211 @@ private fun SubCategorySpendChart(
 
 @Composable
 private fun StatusCostChart(
-    selectedProject: String,
+    projects: List<com.deeksha.avr.model.Project>,
+    expenses: List<com.deeksha.avr.model.Expense>,
     modifier: Modifier = Modifier
 ) {
-    val data = when (selectedProject) {
-        "aurum" -> listOf("Active" to 28.0, "Delayed" to 6.0)
-        "tracura-res" -> listOf("Active" to 18.0, "On Hold" to 8.0)
-        "lotus" -> listOf("Completed" to 20.0)
-        else -> listOf("Active" to 72.0, "On Hold" to 18.0, "Delayed" to 26.0, "Completed" to 40.0)
+    // Calculate cost by status dynamically
+    val statusCostData = remember(projects, expenses) {
+        val statusMap = mutableMapOf<String, Double>()
+        
+        // Helper function to determine the actual display status of a project
+        fun getProjectDisplayStatus(project: com.deeksha.avr.model.Project): String {
+            // Priority: Suspended > Maintenance > Project Status
+            return when {
+                // Check if project is suspended (has isSuspended flag or suspensionDate)
+                project.isSuspended == true || !project.suspensionDate.isNullOrBlank() -> "Suspended"
+                // Check if project is in maintenance (has maintenanceDate)
+                !project.maintenanceDate.isNullOrBlank() -> "Maintenance"
+                // Otherwise use the project status field
+                project.status.equals("ACTIVE", ignoreCase = true) -> "Active"
+                project.status.equals("COMPLETED", ignoreCase = true) -> "Completed"
+                project.status.equals("ARCHIVE", ignoreCase = true) -> "Archive"
+                project.status.equals("SUSPENDED", ignoreCase = true) -> "Suspended"
+                else -> project.status.replaceFirstChar { it.uppercaseChar() }
+            }
+        }
+        
+        // Get all unique statuses from projects dynamically
+        val allStatuses = projects.map { getProjectDisplayStatus(it) }.distinct().sorted()
+        
+        // Calculate spent for each status (including 0 if no expenses)
+        allStatuses.forEach { displayStatus ->
+            // Get projects with this status
+            val projectsWithStatus = projects.filter { project ->
+                getProjectDisplayStatus(project) == displayStatus
+            }
+            
+            // Calculate total spent from approved expenses for these projects
+            val totalSpent = projectsWithStatus.sumOf { project ->
+                project.id?.let { projectId ->
+                    expenses
+                        .filter { expense ->
+                            expense.projectId == projectId && 
+                            expense.status == com.deeksha.avr.model.ExpenseStatus.APPROVED
+                        }
+                        .sumOf { it.amount }
+                } ?: 0.0
+            }
+            
+            // Always add status, even if totalSpent is 0
+            statusMap[displayStatus] = totalSpent
+        }
+        
+        // Sort by status name for consistent display
+        statusMap.toList().sortedBy { it.first }
     }
-
-    val maxValue = data.maxOfOrNull { it.second } ?: 1.0
-
+    
+    // Convert data values to lakhs for display (1 lakh = 100,000 rupees)
+    val dataInLakhs = remember(statusCostData) {
+        statusCostData.map { (status, value) ->
+            status to (value / 100000.0) // Convert rupees to lakhs
+        }
+    }
+    
+    val actualMax = dataInLakhs.maxOfOrNull { it.second } ?: 0.0
+    // Round up to next 10L increment, minimum 30L, maximum 80L for display
+    val maxValueInLakhs = when {
+        actualMax <= 0 -> 30.0
+        actualMax <= 30 -> 30.0
+        actualMax <= 40 -> 40.0
+        actualMax <= 50 -> 50.0
+        actualMax <= 60 -> 60.0
+        actualMax <= 70 -> 70.0
+        actualMax <= 80 -> 80.0
+        else -> ((actualMax / 10).toInt() + 1) * 10.0 // Round up to next 10L
+    }
+    
+    // Generate Y-axis labels dynamically based on max value (in 10L increments)
+    val yAxisLabels = remember(maxValueInLakhs) {
+        val step = 10.0 // 10L intervals
+        val labels = mutableListOf<String>()
+        labels.add("0")
+        var current = step
+        while (current <= maxValueInLakhs) {
+            labels.add(String.format("%.2fL", current))
+            current += step
+        }
+        labels
+    }
+    
+    val displayMax = maxValueInLakhs
+    
+    // Calculate tick values for grid lines (in 10L increments)
+    val tickValues = remember(maxValueInLakhs) {
+        val step = 10.0 // 10L intervals
+        val values = mutableListOf(0.0)
+        var current = step
+        while (current <= maxValueInLakhs) {
+            values.add(current)
+            current += step
+        }
+        values
+    }
+    
+    if (statusCostData.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "No project data available",
+                fontSize = 12.sp,
+                color = Color(0xFF6B7280)
+            )
+        }
+        return
+    }
+    
     Box(modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val canvasWidth = size.width
-            val canvasHeight = size.height
-            val padding = 20f
-            val chartWidth = canvasWidth - (padding * 2)
-            val chartHeight = canvasHeight - (padding * 2)
-            val barWidth = (chartWidth / data.size) * 0.6f
-            val spacing = (chartWidth / data.size) * 0.4f
-
-            data.forEachIndexed { index, (_, value) ->
-                val x = padding + (chartWidth / data.size) * index + spacing
-                val barHeight = ((value / maxValue) * chartHeight).toFloat()
-
-                drawRect(
-                    color = Color(0xFFF97316),
-                    topLeft = Offset(x, padding + chartHeight - barHeight),
-                    size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+        // Y-axis labels (left-aligned, moved further left)
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .padding(start = 4.dp, top = 20.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            yAxisLabels.reversed().forEach { label ->
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    color = Color(0xFF6B7280),
+                    fontWeight = FontWeight.Medium
                 )
+            }
+        }
+        
+        // Chart area
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 45.dp, end = 12.dp, top = 12.dp, bottom = 30.dp)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val canvasWidth = size.width
+                val canvasHeight = size.height
+                val leftPadding = 0f
+                val rightPadding = 0f
+                val topPadding = 0f
+                val bottomPadding = 0f
+                val chartWidth = canvasWidth - leftPadding - rightPadding
+                val chartHeight = canvasHeight - topPadding - bottomPadding
+                
+                // Draw Y-axis grid lines (in 10L increments)
+                val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+                tickValues.forEach { value ->
+                    val normalizedY = (value / maxValueInLakhs).toFloat().coerceIn(0f, 1f)
+                    val y = topPadding + chartHeight - (normalizedY * chartHeight)
+                    // Draw horizontal grid line
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(leftPadding, y),
+                        end = Offset(leftPadding + chartWidth, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                
+                // Draw bars - orange color
+                val barWidth = (chartWidth / dataInLakhs.size) * 0.6f
+                val spacing = (chartWidth / dataInLakhs.size) * 0.4f
+                
+                dataInLakhs.forEachIndexed { index, (_, value) ->
+                    val x = leftPadding + (chartWidth / dataInLakhs.size) * index + spacing
+                    val barHeight = ((value / displayMax).toFloat().coerceIn(0f, 1f) * chartHeight).coerceAtLeast(0f)
+                    
+                    // Orange bar
+                    drawRect(
+                        color = Color(0xFFF97316), // Orange
+                        topLeft = Offset(x, topPadding + chartHeight - barHeight),
+                        size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                    )
+                }
+            }
+            
+            // X-axis labels (horizontal, not slanted)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                dataInLakhs.forEach { (status, _) ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Text(
+                            text = status,
+                            fontSize = 9.sp,
+                            color = Color(0xFF6B7280),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }
