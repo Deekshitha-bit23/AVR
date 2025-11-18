@@ -29,6 +29,12 @@ import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import android.util.Log
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,6 +52,37 @@ fun ProductionHeadProjectsTab(
     val isLoading by projectViewModel.isLoading.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val currentUser = authState.user
+    
+    // Business name state
+    var businessName by remember { mutableStateOf("Business") } // Default fallback
+    val scope = rememberCoroutineScope()
+    
+    // Fetch business name from customer data
+    LaunchedEffect(Unit) {
+        scope.launch {
+            try {
+                val firebaseUser = FirebaseAuth.getInstance().currentUser
+                if (firebaseUser != null) {
+                    // For Production Head, their UID is the customerId
+                    val customerId = firebaseUser.uid
+                    val firestore = FirebaseFirestore.getInstance()
+                    val customerDoc = firestore.collection("customers")
+                        .document(customerId)
+                        .get()
+                        .await()
+                    
+                    if (customerDoc.exists()) {
+                        val fetchedBusinessName = customerDoc.getString("businessName")
+                        if (!fetchedBusinessName.isNullOrBlank()) {
+                            businessName = fetchedBusinessName
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("ProductionHeadProjectsTab", "Error fetching business name: ${e.message}")
+            }
+        }
+    }
     
     // Filter state
     var selectedFilter by remember { mutableStateOf("All") }
@@ -274,9 +311,9 @@ fun ProductionHeadProjectsTab(
                 .background(Color.White)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Left: Business/User Name
+            // Left: Business Name
             Text(
-                text = currentUser?.name ?: "User",
+                text = businessName,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
@@ -800,11 +837,51 @@ fun ProductionHeadProjectCardWithStatus(
                         )
                     }
                 }
+            }
+            
+            // Right column: Status badge, edit icon, date range
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Date range if available - moved to right side
+                // Format date in "MMM dd, yyyy" format (e.g., "Apr 12, 2024 - Dec 30, 2026")
+                val formattedDateRange = remember(project.startDate, project.endDate) {
+                    if (project.startDate != null && !project.startDate.isNullOrBlank()) {
+                        val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                        val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+                        try {
+                            val startDate = inputFormatter.parse(project.startDate)
+                            if (project.endDate != null && !project.endDate.isNullOrBlank()) {
+                                val endDate = inputFormatter.parse(project.endDate)
+                                if (startDate != null && endDate != null) {
+                                    "${outputFormatter.format(startDate)} - ${outputFormatter.format(endDate)}"
+                                } else {
+                                    "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
+                                }
+                            } else {
+                                if (startDate != null) {
+                                    outputFormatter.format(startDate)
+                                } else {
+                                    FormatUtils.formatDate(project.startDate)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            if (project.endDate != null && !project.endDate.isNullOrBlank()) {
+                                "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
+                            } else {
+                                FormatUtils.formatDate(project.startDate)
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                }
                 
-                // Date range if available
-                if (project.startDate != null && !project.startDate.isNullOrBlank()) {
+                if (formattedDateRange != null) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
                     ) {
                         Icon(
                             Icons.Default.DateRange,
@@ -814,23 +891,12 @@ fun ProductionHeadProjectCardWithStatus(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (project.endDate != null && !project.endDate.isNullOrBlank()) {
-                                "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
-                            } else {
-                                "${FormatUtils.formatDate(project.startDate)} -"
-                            },
+                            text = formattedDateRange,
                             fontSize = 12.sp,
                             color = Color.Gray
                         )
                     }
                 }
-            }
-            
-            // Right column: Status badge, edit icon, suspension reason (with warning)
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
                 // Status badge and edit icon row
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),

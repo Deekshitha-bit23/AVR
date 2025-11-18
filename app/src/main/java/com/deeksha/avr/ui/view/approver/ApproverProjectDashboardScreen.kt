@@ -128,28 +128,59 @@ private fun TruncatedTextWithPopup(
     val shouldTruncate = text.length > maxLength
     val displayText = if (shouldTruncate) text.take(maxLength) else text
     
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start
-    ) {
-        Text(
-            text = displayText,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            color = color,
-            textAlign = textAlign
-        )
-        if (shouldTruncate) {
+    if (textAlign == TextAlign.Center) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = displayText,
+                    fontSize = fontSize,
+                    fontWeight = fontWeight,
+                    color = color,
+                    textAlign = textAlign
+                )
+                if (shouldTruncate) {
+                    Text(
+                        text = "...",
+                        fontSize = fontSize,
+                        fontWeight = fontWeight,
+                        color = color,
+                        modifier = Modifier
+                            .clickable { showPopup = true }
+                            .padding(start = 2.dp)
+                    )
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start
+        ) {
             Text(
-                text = "...",
+                text = displayText,
                 fontSize = fontSize,
                 fontWeight = fontWeight,
                 color = color,
-                modifier = Modifier
-                    .clickable { showPopup = true }
-                    .padding(start = 2.dp)
+                textAlign = textAlign
             )
+            if (shouldTruncate) {
+                Text(
+                    text = "...",
+                    fontSize = fontSize,
+                    fontWeight = fontWeight,
+                    color = color,
+                    modifier = Modifier
+                        .clickable { showPopup = true }
+                        .padding(start = 2.dp)
+                )
+            }
         }
     }
     
@@ -347,14 +378,14 @@ fun ApproverProjectDashboardScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (projectBudgetSummary.project != null) {
-                            TruncatedTextWithPopup(
+                            Text(
                                 text = projectBudgetSummary.project?.name ?: "",
-                                maxLength = 10,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             

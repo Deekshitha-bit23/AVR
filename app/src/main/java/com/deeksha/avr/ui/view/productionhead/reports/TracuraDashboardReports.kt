@@ -93,6 +93,7 @@ fun formatNumber(value: Float): String {
 @Composable
 fun TracuraDashboardReports(
     onNavigateBack: () -> Unit,
+    onNavigateToProject: ((String) -> Unit)? = null,
     overallReportsViewModel: OverallReportsViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel()
 ) {
@@ -670,7 +671,8 @@ fun TracuraDashboardReports(
                         allPhases = allPhases,
                         allExpenses = allExpenses,
                         startDate = startDate,
-                        endDate = endDate
+                        endDate = endDate,
+                        onNavigateToProject = onNavigateToProject
                     )
                 }
             }
@@ -702,10 +704,22 @@ fun TracuraDashboardReports(
 
 fun updateDateRangeString(startDate: Date?, endDate: Date?, onUpdate: (String) -> Unit) {
     if (startDate != null && endDate != null) {
-        val formatter = SimpleDateFormat("dd MMM", Locale.getDefault())
-        val startStr = formatter.format(startDate)
-        val endStr = formatter.format(endDate)
-        onUpdate("$startStr - $endStr")
+        // Use compact format: "dd MMM - dd MMM" or "dd - dd MMM" if same month
+        val dayFormatter = SimpleDateFormat("dd", Locale.getDefault())
+        val monthFormatter = SimpleDateFormat("MMM", Locale.getDefault())
+        val startDay = dayFormatter.format(startDate)
+        val endDay = dayFormatter.format(endDate)
+        val startMonth = monthFormatter.format(startDate)
+        val endMonth = monthFormatter.format(endDate)
+        
+        val formattedRange = if (startMonth == endMonth) {
+            // Same month: "16 - 17 May"
+            "$startDay - $endDay $startMonth"
+        } else {
+            // Different months: "16 May - 16 Nov"
+            "$startDay $startMonth - $endDay $endMonth"
+        }
+        onUpdate(formattedRange)
     } else if (startDate != null) {
         val formatter = SimpleDateFormat("dd MMM", Locale.getDefault())
         onUpdate(formatter.format(startDate))
@@ -779,13 +793,13 @@ fun FilterRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Date Range Filter
+            // Date Range Filter - Give it more space (1.2x weight)
             FilterButton(
                 label = "DATE RANGE",
                 value = selectedDateRange,
                 icon = Icons.Default.DateRange,
                 onClick = onDateRangeClick,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1.2f)
             )
             
             // Project Status Filter
@@ -949,6 +963,9 @@ fun FilterButton(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -956,16 +973,18 @@ fun FilterButton(
                         Icon(
                             icon,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(14.dp), // Smaller icon for date range
                             tint = Color(0xFF6B7280)
                         )
                     }
                     Text(
                         text = value,
-                        fontSize = 13.sp,
+                        fontSize = if (icon == Icons.Default.DateRange) 11.sp else 12.sp, // Smaller font for date range
                         color = Color(0xFF111827),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = if (icon == Icons.Default.DateRange) 1 else 2, // Single line for date range
+                        overflow = if (icon == Icons.Default.DateRange) TextOverflow.Ellipsis else TextOverflow.Visible, // Ellipsis for date range if too long
+                        lineHeight = if (icon == Icons.Default.DateRange) 14.sp else 16.sp, // Compact line height for date range
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
                 Icon(
@@ -2148,8 +2167,16 @@ fun ProjectInsightsContent(
     allPhases: Map<String, List<Phase>> = emptyMap(),
     allExpenses: List<Expense> = emptyList(),
     startDate: Date? = null,
-    endDate: Date? = null
+    endDate: Date? = null,
+    onNavigateToProject: ((String) -> Unit)? = null
 ) {
+    // State for category detail bottom sheet
+    var showCategoryDetailSheet by remember { mutableStateOf(false) }
+    var selectedCategoryName by remember { mutableStateOf<String?>(null) }
+    
+    // State for suspension reason detail bottom sheet
+    var showSuspensionReasonDetailSheet by remember { mutableStateOf(false) }
+    var selectedSuspensionReason by remember { mutableStateOf<String?>(null) }
     // Calculate active projects month-over-month based on selected dates and filters
     val activeProjectsData = remember(projects, selectedProjectStatus, selectedStage, selectedDepartment, startDate, endDate, allPhases, allExpenses) {
         // Get date range for calculation - use provided dates or default to last 6 months
@@ -2336,10 +2363,12 @@ fun ProjectInsightsContent(
         }
         
         // Projects Percentage by Status - Calculate from all projects
+        // Only show: ACTIVE, COMPLETED, MAINTENANCE, ARCHIVE, SUSPENDED
         val projectsPercentageByStatus = remember(projects) {
             // Helper function to determine the actual display status of a project
-            fun getProjectDisplayStatus(project: Project): String {
+            fun getProjectDisplayStatus(project: Project): String? {
                 // Priority: Suspended > Maintenance > Project Status
+                // Only return valid statuses: Active, Completed, Maintenance, Archive, Suspended
                 return when {
                     project.isSuspended == true || !project.suspensionDate.isNullOrBlank() -> "Suspended"
                     !project.maintenanceDate.isNullOrBlank() -> "Maintenance"
@@ -2347,9 +2376,7 @@ fun ProjectInsightsContent(
                     project.status.equals("COMPLETED", ignoreCase = true) -> "Completed"
                     project.status.equals("ARCHIVE", ignoreCase = true) -> "Archive"
                     project.status.equals("SUSPENDED", ignoreCase = true) -> "Suspended"
-                    project.status.equals("LOCKED", ignoreCase = true) -> "LOCKED"
-                    project.status.equals("IN REVIEW", ignoreCase = true) -> "IN REVIEW"
-                    else -> project.status.replaceFirstChar { it.uppercaseChar() }
+                    else -> null // Filter out other statuses
                 }
             }
             
@@ -2357,19 +2384,21 @@ fun ProjectInsightsContent(
             if (projects.isEmpty()) {
                 emptyList()
             } else {
-                // Count projects by status
+                // Count projects by status (only valid statuses)
                 val statusCounts = mutableMapOf<String, Int>()
                 projects.forEach { project ->
                     val displayStatus = getProjectDisplayStatus(project)
-                    statusCounts[displayStatus] = (statusCounts[displayStatus] ?: 0) + 1
+                    if (displayStatus != null) {
+                        statusCounts[displayStatus] = (statusCounts[displayStatus] ?: 0) + 1
+                    }
                 }
                 
-                // Calculate percentages
+                // Calculate percentages and keep counts, then sort by percentage descending
                 val totalProjects = projects.size
                 statusCounts.map { (status, count) ->
                     val percentage = (count.toDouble() / totalProjects.toDouble()) * 100.0
-                    Pair(status, percentage)
-                }.sortedByDescending { it.second } // Sort by percentage descending
+                    Triple(status, percentage, count) // Include count for tooltip
+                }.sortedByDescending { it.second } // Sort by percentage descending (highest first)
             }
         }
         
@@ -2383,7 +2412,9 @@ fun ProjectInsightsContent(
                 HorizontalBarChartForPercentage(
                     labels = projectsPercentageByStatus.map { it.first },
                     values = projectsPercentageByStatus.map { it.second },
+                    projectCounts = projectsPercentageByStatus.map { it.third }, // Pass counts
                     modifier = Modifier.height(chartHeight)
+                    // No onStatusClick - tooltip only, no bottom sheet
                 )
             }
         }
@@ -2499,9 +2530,36 @@ fun ProjectInsightsContent(
                 HorizontalBarChartForCount(
                     labels = subCategoryActivityData.map { it.first },
                     values = subCategoryActivityData.map { it.second },
-                    modifier = Modifier.height(chartHeight)
+                    modifier = Modifier.height(chartHeight),
+                    onCategoryClick = { categoryName ->
+                        selectedCategoryName = categoryName
+                        showCategoryDetailSheet = true
+                    }
                 )
             }
+        }
+        
+        // Category Detail Bottom Sheet
+        if (showCategoryDetailSheet && selectedCategoryName != null) {
+            CategoryDetailBottomSheet(
+                categoryName = selectedCategoryName!!,
+                projects = projects,
+                allExpenses = allExpenses,
+                selectedStage = selectedStage,
+                selectedDepartment = selectedDepartment,
+                selectedProjectStatus = selectedProjectStatus,
+                startDate = startDate,
+                endDate = endDate,
+                allPhases = allPhases,
+                onDismiss = {
+                    showCategoryDetailSheet = false
+                    selectedCategoryName = null
+                },
+                onProjectClick = { projectId ->
+                    // Handle project click if needed
+                    // You can navigate to project details here
+                }
+            )
         }
         
         // Delay Days vs Extra Cost
@@ -2519,15 +2577,57 @@ fun ProjectInsightsContent(
             )
         }
         
-        // Suspended Projects by Reason
-        ChartCard(
-            title = "Suspended Projects by Reason",
-            subtitle = "Current FY"
-        ) {
-            HorizontalBarChart(
-                labels = listOf("Payment Milestone Delay", "Design Change", "Material Shortage", "Approval Pending"),
-                values = listOf(5.0, 3.0, 4.0, 2.0),
-                modifier = Modifier.height(160.dp)
+        // Suspended Projects by Reason - Calculate from projects
+        val suspensionReasonData = remember(projects) {
+            val reasonCountMap = mutableMapOf<String, Int>()
+            
+            // Count suspension reasons from all suspended projects
+            projects.forEach { project ->
+                if (project.isSuspended == true && !project.suspensionReason.isNullOrBlank()) {
+                    val reason = project.suspensionReason.trim()
+                    reasonCountMap[reason] = reasonCountMap.getOrDefault(reason, 0) + 1
+                }
+            }
+            
+            // Convert to list of pairs and sort by count in descending order
+            reasonCountMap.map { (reason, count) -> Pair(reason, count.toDouble()) }
+                .sortedByDescending { it.second }
+        }
+        
+        if (suspensionReasonData.isNotEmpty()) {
+            ChartCard(
+                title = "Suspended Projects by Reason",
+                subtitle = "Current FY"
+            ) {
+                // Calculate height based on number of reasons
+                val chartHeight = maxOf(160.dp, (suspensionReasonData.size * 40).dp)
+                HorizontalBarChartForSuspensionReasons(
+                    labels = suspensionReasonData.map { it.first },
+                    values = suspensionReasonData.map { it.second },
+                    modifier = Modifier.height(chartHeight),
+                    onReasonClick = { reasonName ->
+                        selectedSuspensionReason = reasonName
+                        showSuspensionReasonDetailSheet = true
+                    }
+                )
+            }
+        }
+        
+        // Suspension Reason Detail Bottom Sheet
+        if (showSuspensionReasonDetailSheet && selectedSuspensionReason != null) {
+            SuspensionReasonDetailBottomSheet(
+                reasonName = selectedSuspensionReason!!,
+                projects = projects,
+                onDismiss = {
+                    showSuspensionReasonDetailSheet = false
+                    selectedSuspensionReason = null
+                },
+                onProjectClick = { projectId ->
+                    // Close bottom sheet and navigate to project
+                    showSuspensionReasonDetailSheet = false
+                    selectedSuspensionReason = null
+                    onNavigateToProject?.invoke(projectId)
+                }
             )
         }
     }
@@ -4089,8 +4189,14 @@ fun BarChart(
 fun HorizontalBarChartForCount(
     labels: List<String>,
     values: List<Double>, // Values are counts (number of expenses)
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCategoryClick: ((String) -> Unit)? = null // Callback when tooltip is clicked
 ) {
+    // State for tracking selected bar and tooltip position
+    var selectedBarIndex by remember { mutableStateOf<Int?>(null) }
+    var tooltipPosition by remember { mutableStateOf<Offset?>(null) }
+    val density = LocalDensity.current
+    
     // Calculate max value for X-axis - round up to nice number (0, 200, 400, 600, 800, etc.)
     // This needs to be outside Canvas so it can be used in both Canvas and X-axis labels
     val displayMax = remember(values) {
@@ -4109,79 +4215,1113 @@ fun HorizontalBarChartForCount(
     }
     
     Box(modifier = modifier.fillMaxWidth()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            if (labels.isEmpty()) return@Canvas
-            
-            val leftPadding = 120.dp.toPx() // Space for Y-axis category labels
-            val rightPadding = 20.dp.toPx()
-            val topPadding = 20.dp.toPx()
-            val bottomPadding = 30.dp.toPx() // Space for X-axis labels
-            val chartWidth = size.width - leftPadding - rightPadding
-            val chartHeight = size.height - topPadding - bottomPadding
-            
-            val barHeight = (chartHeight / labels.size) * 0.6f
-            val spacing = (chartHeight / labels.size) * 0.4f
-            
-            // Draw grid lines (vertical lines for X-axis counts)
-            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
-            for (i in 0..4) {
-                val x = leftPadding + (chartWidth / 4) * i
-                drawLine(
-                    color = gridColor,
-                    start = Offset(x, topPadding),
-                    end = Offset(x, topPadding + chartHeight),
-                    strokeWidth = 1.dp.toPx()
-                )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { tapOffset ->
+                        if (labels.isEmpty()) return@detectTapGestures
+                        
+                        val leftPadding = 120.dp.toPx()
+                        val rightPadding = 20.dp.toPx()
+                        val topPadding = 20.dp.toPx()
+                        val bottomPadding = 30.dp.toPx()
+                        val chartWidth = size.width - leftPadding - rightPadding
+                        val chartHeight = size.height - topPadding - bottomPadding
+                        val barHeight = (chartHeight / labels.size) * 0.6f
+                        val spacing = (chartHeight / labels.size) * 0.4f
+                        
+                        // Check if tap is within chart area
+                        if (tapOffset.x >= leftPadding && tapOffset.x <= size.width - rightPadding &&
+                            tapOffset.y >= topPadding && tapOffset.y <= size.height - bottomPadding) {
+                            
+                            // Calculate which bar was clicked
+                            val clickedIndex = labels.indices.firstOrNull { index ->
+                                val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
+                                val barWidth = (values[index] / displayMax * chartWidth).toFloat()
+                                
+                                // Check if tap is within the bar bounds
+                                tapOffset.y >= y && tapOffset.y <= y + barHeight &&
+                                tapOffset.x >= leftPadding && tapOffset.x <= leftPadding + barWidth
+                            }
+                            
+                            if (clickedIndex != null) {
+                                selectedBarIndex = clickedIndex
+                                // Position tooltip above the bar, centered horizontally
+                                val barY = topPadding + (chartHeight / labels.size) * clickedIndex + spacing / 2
+                                val barWidth = (values[clickedIndex] / displayMax * chartWidth).toFloat()
+                                val tooltipX = leftPadding + (barWidth / 2)
+                                tooltipPosition = Offset(tooltipX, barY - 10.dp.toPx())
+                            } else {
+                                // Click outside bars - hide tooltip
+                                selectedBarIndex = null
+                                tooltipPosition = null
+                            }
+                        } else {
+                            // Click outside chart area - hide tooltip
+                            selectedBarIndex = null
+                            tooltipPosition = null
+                        }
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (labels.isEmpty()) return@Canvas
+                
+                val leftPadding = 120.dp.toPx() // Space for Y-axis category labels
+                val rightPadding = 20.dp.toPx()
+                val topPadding = 20.dp.toPx()
+                val bottomPadding = 30.dp.toPx() // Space for X-axis labels
+                val chartWidth = size.width - leftPadding - rightPadding
+                val chartHeight = size.height - topPadding - bottomPadding
+                
+                val barHeight = (chartHeight / labels.size) * 0.6f
+                val spacing = (chartHeight / labels.size) * 0.4f
+                
+                // Draw grid lines (vertical lines for X-axis counts)
+                val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+                for (i in 0..4) {
+                    val x = leftPadding + (chartWidth / 4) * i
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(x, topPadding),
+                        end = Offset(x, topPadding + chartHeight),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                
+                // Draw horizontal bars with blue color
+                labels.forEachIndexed { index, _ ->
+                    val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
+                    val barWidth = (values[index] / displayMax * chartWidth).toFloat()
+                    
+                    // Highlight selected bar with slightly different color
+                    val barColor = if (selectedBarIndex == index) {
+                        Color(0xFF2563EB) // Darker blue for selected
+                    } else {
+                        Color(0xFF3B82F6) // Normal blue color
+                    }
+                    
+                    drawRect(
+                        color = barColor,
+                        topLeft = Offset(leftPadding, y),
+                        size = Size(barWidth, barHeight)
+                    )
+                }
             }
             
-            // Draw horizontal bars with blue color
-            labels.forEachIndexed { index, _ ->
-                val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
-                val barWidth = (values[index] / displayMax * chartWidth).toFloat()
-                
-                drawRect(
-                    color = Color(0xFF3B82F6), // Blue color
-                    topLeft = Offset(leftPadding, y),
-                    size = Size(barWidth, barHeight)
-                )
+            // Y-axis labels (category names on left) - aligned with bars
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .padding(start = 8.dp, top = 20.dp, bottom = 30.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                labels.forEach { label ->
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        color = Color(0xFF6B7280),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(110.dp)
+                    )
+                }
+            }
+            
+            // X-axis labels (counts at bottom) - show as integers (0, 200, 400, 600, 800)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 120.dp, end = 20.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                for (i in 0..4) {
+                    val value = ((displayMax / 4) * i).toInt()
+                    Text(
+                        text = value.toString(),
+                        fontSize = 10.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            }
+            
+            // Tooltip overlay - show when a bar is selected
+            selectedBarIndex?.let { index ->
+                tooltipPosition?.let { position ->
+                    if (index < labels.size && index < values.size) {
+                        val categoryName = labels[index]
+                        val expenseCount = values[index].toInt()
+                        
+                        // Convert position from pixels to dp for layout and center tooltip
+                        val tooltipX = with(density) { position.x.toDp() }
+                        val tooltipY = with(density) { position.y.toDp() }
+                        
+                        // Tooltip bubble - positioned above the bar, centered horizontally
+                        Box(
+                            modifier = Modifier
+                                .offset(x = tooltipX - 90.dp, y = tooltipY - 75.dp) // Center tooltip above bar
+                                .background(
+                                    color = Color(0xFFE0F2FE), // Light blue background
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable(enabled = onCategoryClick != null) {
+                                    onCategoryClick?.invoke(categoryName)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // Category name in bold
+                                Text(
+                                    text = categoryName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF111827) // Dark black
+                                )
+                                
+                                // Icon and expense count
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Description,
+                                        contentDescription = "Expenses",
+                                        tint = Color(0xFF3B82F6), // Blue icon
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Expenses",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF6B7280) // Grey text
+                                    )
+                                    Text(
+                                        text = expenseCount.toString(),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF111827) // Dark black
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        
-        // Y-axis labels (category names on left) - aligned with bars
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CategoryDetailBottomSheet(
+    categoryName: String,
+    projects: List<Project>,
+    allExpenses: List<Expense>,
+    selectedStage: Set<String>,
+    selectedDepartment: String,
+    selectedProjectStatus: Set<String>,
+    startDate: Date?,
+    endDate: Date?,
+    allPhases: Map<String, List<Phase>>,
+    onDismiss: () -> Unit,
+    onProjectClick: ((String) -> Unit)? = null
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    // Calculate date range for last 30 days
+    val calendar = Calendar.getInstance()
+    val today = calendar.time
+    calendar.add(Calendar.DAY_OF_YEAR, -30)
+    val thirtyDaysAgo = calendar.time
+    
+    // Use provided date range if available, otherwise use last 30 days
+    val filterStartDate = startDate ?: thirtyDaysAgo
+    val filterEndDate = endDate ?: today
+    
+    // Filter expenses for this category
+    val categoryExpenses = remember(categoryName, projects, allExpenses, selectedStage, selectedDepartment, selectedProjectStatus, startDate, endDate, allPhases) {
+        allExpenses.filter { expense ->
+            // Match category
+            val matchesCategory = expense.category?.trim()?.equals(categoryName.trim(), ignoreCase = true) == true
+            if (!matchesCategory) return@filter false
+            
+            // Match project
+            val matchesProject = projects.any { it.id == expense.projectId }
+            if (!matchesProject) return@filter false
+            
+            // Match status - only count APPROVED expenses
+            val matchesStatus = expense.status == ExpenseStatus.APPROVED
+            if (!matchesStatus) return@filter false
+            
+            // Filter by date range
+            val matchesDateRange = try {
+                val expenseDate = expense.submittedAt?.toDate() ?: expense.date?.toDate()
+                if (expenseDate != null) {
+                    val expenseCal = Calendar.getInstance().apply { time = expenseDate }
+                    val startCal = Calendar.getInstance().apply {
+                        time = filterStartDate
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    val endCal = Calendar.getInstance().apply {
+                        time = filterEndDate
+                        set(Calendar.HOUR_OF_DAY, 23)
+                        set(Calendar.MINUTE, 59)
+                        set(Calendar.SECOND, 59)
+                        set(Calendar.MILLISECOND, 999)
+                    }
+                    !expenseCal.before(startCal) && !expenseCal.after(endCal)
+                } else {
+                    false
+                }
+            } catch (e: Exception) {
+                false
+            }
+            if (!matchesDateRange) return@filter false
+            
+            // Filter by stage
+            val matchesStage = if (selectedStage.isEmpty()) {
+                true
+            } else {
+                val projectId = expense.projectId
+                val phases = allPhases[projectId] ?: emptyList()
+                if (phases.isEmpty()) {
+                    true
+                } else {
+                    val expensePhaseId = expense.phaseId
+                    if (expensePhaseId.isNullOrBlank()) {
+                        true
+                    } else {
+                        selectedStage.any { stageName ->
+                            phases.any { it.phaseName == stageName && it.id == expensePhaseId }
+                        }
+                    }
+                }
+            }
+            if (!matchesStage) return@filter false
+            
+            // Filter by department
+            val matchesDepartment = if (selectedDepartment == "all") {
+                true
+            } else {
+                val expenseDept = expense.department?.trim() ?: ""
+                val selectedDept = selectedDepartment.trim()
+                expenseDept.equals(selectedDept, ignoreCase = true)
+            }
+            if (!matchesDepartment) return@filter false
+            
+            true
+        }
+    }
+    
+    // Get unique project IDs from expenses
+    val projectIds = categoryExpenses.mapNotNull { it.projectId }.distinct()
+    
+    // Get projects that have expenses in this category
+    val categoryProjects = remember(projectIds, projects) {
+        projects.filter { it.id in projectIds }
+    }
+    
+    // Count expenses and projects
+    val expenseCount = categoryExpenses.size
+    val projectCount = categoryProjects.size
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFFF5F5F7), // Light gray background
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+    ) {
         Column(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .padding(start = 8.dp, top = 20.dp, bottom = 30.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+                .padding(bottom = 32.dp)
         ) {
-            labels.forEach { label ->
+            // Header with Done button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Title
                 Text(
-                    text = label,
-                    fontSize = 10.sp,
-                    color = Color(0xFF6B7280),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(110.dp)
+                    text = categoryName,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111111),
+                    modifier = Modifier.weight(1f)
                 )
+                
+                // Done button
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Done",
+                        fontSize = 17.sp,
+                        color = Color(0xFF3B82F6), // Blue color
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(20.dp))
+            
+            // Summary stats row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Expenses count
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = expenseCount.toString(),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF3B82F6) // Blue
+                    )
+                    Text(
+                        text = "Expenses",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280) // Gray
+                    )
+                }
+                
+                // Divider
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(40.dp)
+                        .background(Color(0xFFE5E7EB))
+                )
+                
+                // Projects count
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = projectCount.toString(),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF10B981) // Green
+                    )
+                    Text(
+                        text = "Projects",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280) // Gray
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Projects list
+            if (categoryProjects.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No projects found",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            } else {
+                categoryProjects.forEach { project ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = onProjectClick != null) {
+                                onProjectClick?.invoke(project.id ?: "")
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Project icon
+                            Icon(
+                                imageVector = Icons.Default.Business,
+                                contentDescription = "Project",
+                                tint = Color(0xFF3B82F6), // Blue icon
+                                modifier = Modifier.size(24.dp)
+                            )
+                            
+                            Spacer(modifier = Modifier.width(12.dp))
+                            
+                            // Project name
+                            Text(
+                                text = project.name,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF111827),
+                                modifier = Modifier.weight(1f)
+                            )
+                            
+                            // Chevron
+                            if (onProjectClick != null) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = "Navigate",
+                                    tint = Color(0xFF9CA3AF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-        
-        // X-axis labels (counts at bottom) - show as integers (0, 200, 400, 600, 800)
-        Row(
+    }
+}
+
+@Composable
+fun HorizontalBarChartForSuspensionReasons(
+    labels: List<String>,
+    values: List<Double>, // Values are counts (number of projects)
+    modifier: Modifier = Modifier,
+    onReasonClick: ((String) -> Unit)? = null // Callback when tooltip is clicked
+) {
+    // State for tracking selected bar and tooltip position
+    var selectedBarIndex by remember { mutableStateOf<Int?>(null) }
+    var tooltipPosition by remember { mutableStateOf<Offset?>(null) }
+    val density = LocalDensity.current
+    
+    // Calculate max value for X-axis - round up to nice number
+    val displayMax = remember(values) {
+        val maxCount = values.maxOrNull() ?: 0.0
+        when {
+            maxCount == 0.0 -> 1.0
+            maxCount <= 1.0 -> 1.0
+            maxCount <= 2.0 -> 2.0
+            maxCount <= 5.0 -> 5.0
+            maxCount <= 10.0 -> 10.0
+            else -> {
+                ((ceil(maxCount / 5.0).toInt()) * 5).toDouble()
+            }
+        }
+    }
+    
+    Box(modifier = modifier.fillMaxWidth()) {
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 120.dp, end = 20.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { tapOffset ->
+                        if (labels.isEmpty()) return@detectTapGestures
+                        
+                        val leftPadding = 120.dp.toPx()
+                        val rightPadding = 20.dp.toPx()
+                        val topPadding = 20.dp.toPx()
+                        val bottomPadding = 30.dp.toPx()
+                        val chartWidth = size.width - leftPadding - rightPadding
+                        val chartHeight = size.height - topPadding - bottomPadding
+                        val barHeight = (chartHeight / labels.size) * 0.6f
+                        val spacing = (chartHeight / labels.size) * 0.4f
+                        
+                        // Check if tap is within chart area
+                        if (tapOffset.x >= leftPadding && tapOffset.x <= size.width - rightPadding &&
+                            tapOffset.y >= topPadding && tapOffset.y <= size.height - bottomPadding) {
+                            
+                            // Calculate which bar was clicked
+                            val clickedIndex = labels.indices.firstOrNull { index ->
+                                val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
+                                val barWidth = (values[index] / displayMax * chartWidth).toFloat()
+                                
+                                // Check if tap is within the bar bounds
+                                tapOffset.y >= y && tapOffset.y <= y + barHeight &&
+                                tapOffset.x >= leftPadding && tapOffset.x <= leftPadding + barWidth
+                            }
+                            
+                            if (clickedIndex != null) {
+                                selectedBarIndex = clickedIndex
+                                // Position tooltip above the bar, centered horizontally
+                                val barY = topPadding + (chartHeight / labels.size) * clickedIndex + spacing / 2
+                                val barWidth = (values[clickedIndex] / displayMax * chartWidth).toFloat()
+                                val tooltipX = leftPadding + (barWidth / 2)
+                                tooltipPosition = Offset(tooltipX, barY - 10.dp.toPx())
+                            } else {
+                                // Click outside bars - hide tooltip
+                                selectedBarIndex = null
+                                tooltipPosition = null
+                            }
+                        } else {
+                            // Click outside chart area - hide tooltip
+                            selectedBarIndex = null
+                            tooltipPosition = null
+                        }
+                    }
+                }
         ) {
-            for (i in 0..4) {
-                val value = ((displayMax / 4) * i).toInt()
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (labels.isEmpty()) return@Canvas
+                
+                val leftPadding = 120.dp.toPx() // Space for Y-axis category labels
+                val rightPadding = 20.dp.toPx()
+                val topPadding = 20.dp.toPx()
+                val bottomPadding = 30.dp.toPx() // Space for X-axis labels
+                val chartWidth = size.width - leftPadding - rightPadding
+                val chartHeight = size.height - topPadding - bottomPadding
+                
+                val barHeight = (chartHeight / labels.size) * 0.6f
+                val spacing = (chartHeight / labels.size) * 0.4f
+                
+                // Draw grid lines (vertical lines for X-axis counts)
+                val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+                val numGridLines = if (displayMax <= 5) displayMax.toInt() else 5
+                for (i in 0..numGridLines) {
+                    val x = leftPadding + (chartWidth / numGridLines) * i
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(x, topPadding),
+                        end = Offset(x, topPadding + chartHeight),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                
+                // Draw horizontal bars with orange color
+                labels.forEachIndexed { index, _ ->
+                    val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
+                    val barWidth = (values[index] / displayMax * chartWidth).toFloat()
+                    
+                    // Highlight selected bar with slightly different color
+                    val barColor = if (selectedBarIndex == index) {
+                        Color(0xFFEA580C) // Darker orange for selected
+                    } else {
+                        Color(0xFFF97316) // Normal orange color
+                    }
+                    
+                    drawRect(
+                        color = barColor,
+                        topLeft = Offset(leftPadding, y),
+                        size = Size(barWidth, barHeight)
+                    )
+                }
+            }
+            
+            // Y-axis labels (reason names on left) - aligned with bars
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .padding(start = 8.dp, top = 20.dp, bottom = 30.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                labels.forEach { label ->
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        color = Color(0xFF6B7280),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(110.dp)
+                    )
+                }
+            }
+            
+            // X-axis labels (counts at bottom)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 120.dp, end = 20.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val numLabels = if (displayMax <= 5) displayMax.toInt() else 5
+                for (i in 0..numLabels) {
+                    val value = ((displayMax / numLabels) * i)
+                    Text(
+                        text = if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value),
+                        fontSize = 10.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            }
+            
+            // Tooltip overlay - show when a bar is selected
+            selectedBarIndex?.let { index ->
+                tooltipPosition?.let { position ->
+                    if (index < labels.size && index < values.size) {
+                        val reasonName = labels[index]
+                        val projectCount = values[index].toInt()
+                        
+                        // Convert position from pixels to dp for layout and center tooltip
+                        val tooltipX = with(density) { position.x.toDp() }
+                        val tooltipY = with(density) { position.y.toDp() }
+                        
+                        // Tooltip bubble - positioned above the bar, centered horizontally
+                        Box(
+                            modifier = Modifier
+                                .offset(x = tooltipX - 90.dp, y = tooltipY - 75.dp) // Center tooltip above bar
+                                .background(
+                                    color = Color(0xFFFEF3C7), // Light beige/yellow background (matching reference)
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable(enabled = onReasonClick != null) {
+                                    onReasonClick?.invoke(reasonName)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // Reason name in bold
+                                Text(
+                                    text = reasonName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF111827) // Dark black
+                                )
+                                
+                                // Icon and project count
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // Orange circular icon
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .background(
+                                                color = Color(0xFFF97316), // Orange
+                                                shape = androidx.compose.foundation.shape.CircleShape
+                                            )
+                                    )
+                                    Text(
+                                        text = "Projects",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF6B7280) // Grey text
+                                    )
+                                    Text(
+                                        text = projectCount.toString(),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF111827) // Dark black
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SuspensionReasonDetailBottomSheet(
+    reasonName: String,
+    projects: List<Project>,
+    onDismiss: () -> Unit,
+    onProjectClick: ((String) -> Unit)? = null
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    // Filter projects by suspension reason
+    val suspendedProjects = remember(reasonName, projects) {
+        projects.filter { project ->
+            project.isSuspended == true &&
+            project.suspensionReason?.trim()?.equals(reasonName.trim(), ignoreCase = true) == true
+        }
+    }
+    
+    // Count projects
+    val projectCount = suspendedProjects.size
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFFF5F5F7), // Light gray background
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header with Done button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Title
                 Text(
-                    text = value.toString(),
-                    fontSize = 10.sp,
-                    color = Color(0xFF6B7280)
+                    text = reasonName,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111111),
+                    modifier = Modifier.weight(1f)
                 )
+                
+                // Done button
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Done",
+                        fontSize = 17.sp,
+                        color = Color(0xFF3B82F6), // Blue color
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(20.dp))
+            
+            // Summary stats row - Only show Projects count (centered)
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = projectCount.toString(),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF97316) // Orange (matching reference)
+                    )
+                    Text(
+                        text = "Projects",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280) // Gray
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Projects list
+            if (suspendedProjects.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No projects found",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            } else {
+                suspendedProjects.forEach { project ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = onProjectClick != null) {
+                                onProjectClick?.invoke(project.id ?: "")
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Project icon - Orange (matching reference)
+                            Icon(
+                                imageVector = Icons.Default.Business,
+                                contentDescription = "Project",
+                                tint = Color(0xFFF97316), // Orange icon (matching reference)
+                                modifier = Modifier.size(24.dp)
+                            )
+                            
+                            Spacer(modifier = Modifier.width(12.dp))
+                            
+                            // Project name
+                            Text(
+                                text = project.name,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF111827),
+                                modifier = Modifier.weight(1f)
+                            )
+                            
+                            // Chevron
+                            if (onProjectClick != null) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = "Navigate",
+                                    tint = Color(0xFF9CA3AF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProjectStatusDetailBottomSheet(
+    statusName: String,
+    projects: List<Project>,
+    onDismiss: () -> Unit,
+    onProjectClick: ((String) -> Unit)? = null
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    // Helper function to determine the actual display status of a project
+    fun getProjectDisplayStatus(project: Project): String {
+        // Priority: Suspended > Maintenance > Project Status
+        return when {
+            project.isSuspended == true || !project.suspensionDate.isNullOrBlank() -> "Suspended"
+            !project.maintenanceDate.isNullOrBlank() -> "Maintenance"
+            project.status.equals("ACTIVE", ignoreCase = true) -> "Active"
+            project.status.equals("COMPLETED", ignoreCase = true) -> "Completed"
+            project.status.equals("ARCHIVE", ignoreCase = true) -> "Archive"
+            project.status.equals("SUSPENDED", ignoreCase = true) -> "Suspended"
+            project.status.equals("LOCKED", ignoreCase = true) -> "LOCKED"
+            project.status.equals("IN REVIEW", ignoreCase = true) -> "IN REVIEW"
+            else -> project.status.replaceFirstChar { it.uppercaseChar() }
+        }
+    }
+    
+    // Filter projects by status
+    val statusProjects = remember(statusName, projects) {
+        projects.filter { project ->
+            val displayStatus = getProjectDisplayStatus(project)
+            displayStatus.equals(statusName, ignoreCase = true)
+        }
+    }
+    
+    // Count projects
+    val projectCount = statusProjects.size
+    
+    // Calculate percentage
+    val percentage = if (projects.isNotEmpty()) {
+        (projectCount.toDouble() / projects.size.toDouble()) * 100.0
+    } else {
+        0.0
+    }
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFFF5F5F7), // Light gray background
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header with Done button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Title
+                Text(
+                    text = statusName,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111111),
+                    modifier = Modifier.weight(1f)
+                )
+                
+                // Done button
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Done",
+                        fontSize = 17.sp,
+                        color = Color(0xFF3B82F6), // Blue color
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(20.dp))
+            
+            // Summary stats row - Percentage and Projects count
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Percentage
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "${String.format("%.1f", percentage)}%",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF3B82F6) // Blue
+                    )
+                    Text(
+                        text = "Percentage",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280) // Gray
+                    )
+                }
+                
+                // Divider
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(40.dp)
+                        .background(Color(0xFFE5E7EB))
+                )
+                
+                // Projects count
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = projectCount.toString(),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF10B981) // Green
+                    )
+                    Text(
+                        text = "Projects",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280) // Gray
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Projects list
+            if (statusProjects.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No projects found",
+                        fontSize = 14.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            } else {
+                statusProjects.forEach { project ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = onProjectClick != null) {
+                                onProjectClick?.invoke(project.id ?: "")
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Project icon - Use status color
+                            val statusColor = when {
+                                statusName.equals("Active", ignoreCase = true) -> Color(0xFF10B981) // Green
+                                statusName.equals("Suspended", ignoreCase = true) -> Color(0xFFF97316) // Orange
+                                statusName.equals("Completed", ignoreCase = true) -> Color(0xFF3B82F6) // Blue
+                                statusName.equals("Maintenance", ignoreCase = true) -> Color(0xFFA855F7) // Purple
+                                statusName.equals("Archive", ignoreCase = true) -> Color(0xFF6B7280) // Gray
+                                statusName.equals("LOCKED", ignoreCase = true) -> Color(0xFF9C27B0) // Purple
+                                statusName.equals("IN REVIEW", ignoreCase = true) -> Color(0xFF6366F1) // Indigo
+                                else -> Color(0xFF6B7280) // Default gray
+                            }
+                            
+                            Icon(
+                                imageVector = Icons.Default.Business,
+                                contentDescription = "Project",
+                                tint = statusColor, // Use status color for icon
+                                modifier = Modifier.size(24.dp)
+                            )
+                            
+                            Spacer(modifier = Modifier.width(12.dp))
+                            
+                            // Project name
+                            Text(
+                                text = project.name,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF111827),
+                                modifier = Modifier.weight(1f)
+                            )
+                            
+                            // Chevron
+                            if (onProjectClick != null) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = "Navigate",
+                                    tint = Color(0xFF9CA3AF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -4191,10 +5331,68 @@ fun HorizontalBarChartForCount(
 fun HorizontalBarChartForPercentage(
     labels: List<String>,
     values: List<Double>, // Values are already in percentages (0-100)
-    modifier: Modifier = Modifier
+    projectCounts: List<Int> = emptyList(), // Project counts for each status
+    modifier: Modifier = Modifier,
+    onStatusClick: ((String) -> Unit)? = null // Callback when tooltip is clicked
 ) {
+    // State for tracking selected bar and tooltip position
+    var selectedBarIndex by remember { mutableStateOf<Int?>(null) }
+    var tooltipPosition by remember { mutableStateOf<Offset?>(null) }
+    val density = LocalDensity.current
+    
     Box(modifier = modifier.fillMaxWidth()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { tapOffset ->
+                        if (labels.isEmpty()) return@detectTapGestures
+                        
+                        val leftPadding = 120.dp.toPx()
+                        val rightPadding = 20.dp.toPx()
+                        val topPadding = 20.dp.toPx()
+                        val bottomPadding = 30.dp.toPx()
+                        val chartWidth = size.width - leftPadding - rightPadding
+                        val chartHeight = size.height - topPadding - bottomPadding
+                        val barHeight = (chartHeight / labels.size) * 0.6f
+                        val spacing = (chartHeight / labels.size) * 0.4f
+                        val maxValue = 100.0
+                        
+                        // Check if tap is within chart area
+                        if (tapOffset.x >= leftPadding && tapOffset.x <= size.width - rightPadding &&
+                            tapOffset.y >= topPadding && tapOffset.y <= size.height - bottomPadding) {
+                            
+                            // Calculate which bar was clicked
+                            val clickedIndex = labels.indices.firstOrNull { index ->
+                                val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
+                                val barWidth = (values[index] / maxValue * chartWidth).toFloat()
+                                
+                                // Check if tap is within the bar bounds
+                                tapOffset.y >= y && tapOffset.y <= y + barHeight &&
+                                tapOffset.x >= leftPadding && tapOffset.x <= leftPadding + barWidth
+                            }
+                            
+                            if (clickedIndex != null) {
+                                selectedBarIndex = clickedIndex
+                                // Position tooltip above the bar, centered horizontally
+                                val barY = topPadding + (chartHeight / labels.size) * clickedIndex + spacing / 2
+                                val barWidth = (values[clickedIndex] / maxValue * chartWidth).toFloat()
+                                val tooltipX = leftPadding + (barWidth / 2)
+                                tooltipPosition = Offset(tooltipX, barY - 10.dp.toPx())
+                            } else {
+                                // Click outside bars - hide tooltip
+                                selectedBarIndex = null
+                                tooltipPosition = null
+                            }
+                        } else {
+                            // Click outside chart area - hide tooltip
+                            selectedBarIndex = null
+                            tooltipPosition = null
+                        }
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
             if (labels.isEmpty()) return@Canvas
             
             val leftPadding = 120.dp.toPx() // Space for Y-axis status labels
@@ -4227,16 +5425,21 @@ fun HorizontalBarChartForPercentage(
                 val y = topPadding + (chartHeight / labels.size) * index + spacing / 2
                 val barWidth = (values[index] / maxValue * chartWidth).toFloat()
                 
-                // Assign colors based on status
-                val barColor = when {
+                // Assign colors based on status (matching reference image)
+                val baseColor = when {
                     status.equals("Active", ignoreCase = true) -> Color(0xFF10B981) // Green
                     status.equals("Suspended", ignoreCase = true) -> Color(0xFFF97316) // Orange
                     status.equals("Completed", ignoreCase = true) -> Color(0xFF3B82F6) // Blue
                     status.equals("Maintenance", ignoreCase = true) -> Color(0xFFA855F7) // Purple
                     status.equals("Archive", ignoreCase = true) -> Color(0xFF6B7280) // Gray
-                    status.equals("LOCKED", ignoreCase = true) -> Color(0xFF9C27B0) // Purple
-                    status.equals("IN REVIEW", ignoreCase = true) -> Color(0xFF6366F1) // Indigo
                     else -> Color(0xFF6B7280) // Default gray
+                }
+                
+                // Highlight selected bar with darker color
+                val barColor = if (selectedBarIndex == index) {
+                    baseColor.copy(alpha = 0.8f) // Slightly darker for selected
+                } else {
+                    baseColor
                 }
                 
                 drawRect(
@@ -4245,16 +5448,16 @@ fun HorizontalBarChartForPercentage(
                     size = Size(barWidth, barHeight)
                 )
             }
-        }
-        
-        // Y-axis labels (status names on left) - aligned with bars
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .padding(start = 8.dp, top = 20.dp, bottom = 30.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
+            }
+            
+            // Y-axis labels (status names on left) - aligned with bars
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .padding(start = 8.dp, top = 20.dp, bottom = 30.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
             labels.forEach { label ->
                 Text(
                     text = label,
@@ -4267,21 +5470,98 @@ fun HorizontalBarChartForPercentage(
             }
         }
         
-        // X-axis labels (percentages at bottom)
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 120.dp, end = 20.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            for (i in 0..4) {
-                val value = (100 / 4) * i
-                Text(
-                    text = "${value}%",
-                    fontSize = 10.sp,
-                    color = Color(0xFF6B7280)
-                )
+            // X-axis labels (percentages at bottom)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 120.dp, end = 20.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                for (i in 0..4) {
+                    val value = (100 / 4) * i
+                    Text(
+                        text = "${value}%",
+                        fontSize = 10.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                }
+            }
+            
+            // Tooltip overlay - show when a bar is selected
+            selectedBarIndex?.let { index ->
+                tooltipPosition?.let { position ->
+                    if (index < labels.size && index < values.size) {
+                        val statusName = labels[index]
+                        val percentage = values[index]
+                        val projectCount = if (index < projectCounts.size) projectCounts[index] else 0
+                        
+                        // Convert position from pixels to dp for layout and center tooltip
+                        val tooltipX = with(density) { position.x.toDp() }
+                        val tooltipY = with(density) { position.y.toDp() }
+                        
+                        // Get status color for the dot (matching reference)
+                        val statusColor = when {
+                            statusName.equals("Active", ignoreCase = true) -> Color(0xFF10B981) // Green
+                            statusName.equals("Suspended", ignoreCase = true) -> Color(0xFFF97316) // Orange
+                            statusName.equals("Completed", ignoreCase = true) -> Color(0xFF3B82F6) // Blue
+                            statusName.equals("Maintenance", ignoreCase = true) -> Color(0xFFA855F7) // Purple
+                            statusName.equals("Archive", ignoreCase = true) -> Color(0xFF6B7280) // Gray
+                            else -> Color(0xFF6B7280) // Default gray
+                        }
+                        
+                        // Tooltip bubble - positioned above the bar, centered horizontally (static, not clickable)
+                        Box(
+                            modifier = Modifier
+                                .offset(x = tooltipX - 100.dp, y = tooltipY - 75.dp) // Center tooltip above bar
+                                .background(
+                                    color = Color(0xFFFEF3C7), // Light beige/yellow background (matching reference)
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // Status name in bold
+                                Text(
+                                    text = statusName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF111827) // Dark black
+                                )
+                                
+                                // Percentage and project count row
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // Colored circular dot matching the bar color
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .background(
+                                                color = statusColor,
+                                                shape = androidx.compose.foundation.shape.CircleShape
+                                            )
+                                    )
+                                    Text(
+                                        text = "${String.format("%.1f", percentage)}%",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF111827) // Dark black
+                                    )
+                                    Text(
+                                        text = "$projectCount projects",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF6B7280) // Grey text
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -4980,7 +6260,10 @@ fun DateRangePickerDialog(
     onEndDateSelected: (Date) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var showStartPicker by remember { mutableStateOf(true) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    
     val startDatePickerState = rememberDatePickerState(
         initialSelectedDateMillis = startDate?.time
     )
@@ -4988,26 +6271,244 @@ fun DateRangePickerDialog(
         initialSelectedDateMillis = endDate?.time
     )
     
-    if (showStartPicker) {
-        DatePickerDialog(
-            title = "Select Start Date",
-            datePickerState = startDatePickerState,
-            onDateSelected = {
-                onStartDateSelected(it)
-                showStartPicker = false
+    // Date formatter for display (e.g., "Jun 30, 2024")
+    val dateFormatter = remember {
+        java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+    }
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            // Header with Cancel, Title, and Done
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Cancel button
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Cancel",
+                        fontSize = 17.sp,
+                        color = Color(0xFF3B82F6), // Blue color
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                
+                // Title
+                Text(
+                    text = "Date Range",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111111),
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center
+                )
+                
+                // Done button
+                TextButton(
+                    onClick = {
+                        // Update dates if pickers were used
+                        startDatePickerState.selectedDateMillis?.let { millis ->
+                            onStartDateSelected(Date(millis))
+                        }
+                        endDatePickerState.selectedDateMillis?.let { millis ->
+                            onEndDateSelected(Date(millis))
+                        }
+                        onDismiss()
+                    }
+                ) {
+                    Text(
+                        text = "Done",
+                        fontSize = 17.sp,
+                        color = Color(0xFF3B82F6), // Blue color
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // SELECT DATE RANGE section header
+            Text(
+                text = "SELECT DATE RANGE",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF6B7280), // Gray
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            
+            // Date fields container
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                color = Color.White
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Start Date field
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showStartDatePicker = true },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Start Date",
+                            fontSize = 16.sp,
+                            color = Color(0xFF111827),
+                            fontWeight = FontWeight.Normal
+                        )
+                        
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFFF3F4F6) // Light gray pill background
+                        ) {
+                            Text(
+                                text = if (startDate != null) {
+                                    dateFormatter.format(startDate)
+                                } else {
+                                    "Select date"
+                                },
+                                fontSize = 14.sp,
+                                color = Color(0xFF111827),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    
+                    // Divider
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFFE5E7EB))
+                    )
+                    
+                    // End Date field
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showEndDatePicker = true },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "End Date",
+                            fontSize = 16.sp,
+                            color = Color(0xFF111827),
+                            fontWeight = FontWeight.Normal
+                        )
+                        
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFFF3F4F6) // Light gray pill background
+                        ) {
+                            Text(
+                                text = if (endDate != null) {
+                                    dateFormatter.format(endDate)
+                                } else {
+                                    "Select date"
+                                },
+                                fontSize = 14.sp,
+                                color = Color(0xFF111827),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            // Descriptive text
+            Text(
+                text = "Choose a date range to filter the reports data",
+                fontSize = 14.sp,
+                color = Color(0xFF6B7280), // Gray
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+    }
+    
+    // Start Date Picker Dialog
+    if (showStartDatePicker) {
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { showStartDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        startDatePickerState.selectedDateMillis?.let { millis ->
+                            onStartDateSelected(Date(millis))
+                        }
+                        showStartDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
             },
-            onDismiss = onDismiss
-        )
-    } else {
-        DatePickerDialog(
-            title = "Select End Date",
-            datePickerState = endDatePickerState,
-            onDateSelected = {
-                onEndDateSelected(it)
-                onDismiss()
+            dismissButton = {
+                TextButton(onClick = { showStartDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = startDatePickerState)
+        }
+    }
+    
+    // End Date Picker Dialog
+    if (showEndDatePicker) {
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { showEndDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        endDatePickerState.selectedDateMillis?.let { millis ->
+                            onEndDateSelected(Date(millis))
+                        }
+                        showEndDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
             },
-            onDismiss = { showStartPicker = true }
-        )
+            dismissButton = {
+                TextButton(onClick = { showEndDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = endDatePickerState)
+        }
     }
 }
 

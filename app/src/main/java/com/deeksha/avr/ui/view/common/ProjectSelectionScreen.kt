@@ -38,6 +38,7 @@ import java.text.NumberFormat
 import java.util.*
 import com.deeksha.avr.viewmodel.AuthViewModel
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Search
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +59,22 @@ fun ProjectSelectionScreen(
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val notifications by notificationViewModel.notifications.collectAsState()
     val isNotificationsLoading by notificationViewModel.isLoading.collectAsState()
+    
+    // Search state
+    var searchQuery by remember { mutableStateOf("") }
+    
+    // Filter projects based on search query
+    val filteredProjects = remember(projects, searchQuery) {
+        if (searchQuery.isBlank()) {
+            projects
+        } else {
+            projects.filter { project ->
+                project.name.contains(searchQuery, ignoreCase = true) ||
+                project.code?.contains(searchQuery, ignoreCase = true) == true ||
+                project.description?.contains(searchQuery, ignoreCase = true) == true
+            }
+        }
+    }
     
     // Get current user from AuthViewModel
     val authState by authViewModel.authState.collectAsState()
@@ -353,10 +370,38 @@ fun ProjectSelectionScreen(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color.Black,
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             )
             
-
+            // Search bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                placeholder = {
+                    Text(
+                        text = "Search projects",
+                        color = Color.Gray
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = Color.Gray
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = Color(0xFF4285F4),
+                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                )
+            )
             
             when {
                 isLoading && projects.isEmpty() -> {
@@ -471,14 +516,14 @@ fun ProjectSelectionScreen(
                     ) {
                         item {
                             Text(
-                                text = "Found ${projects.size} project${if (projects.size != 1) "s" else ""}:",
+                                text = "Found ${filteredProjects.size} project${if (filteredProjects.size != 1) "s" else ""}:",
                                 fontSize = 14.sp,
                                 color = Color(0xFF4CAF50),
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
-                        items(projects) { project ->
+                        items(filteredProjects) { project ->
                             ProjectCard(
                                 project = project,
                                 onProjectClick = { project.id?.let { onProjectSelected(it) } },

@@ -149,6 +149,17 @@ fun ReviewProjectScreen(
                             val handoverDateString = handoverDate?.let { dateFormatter.format(it) }
                             val maintenanceDateString = maintenanceDate?.let { dateFormatter.format(it) }
                             
+                            // Calculate project endDate from the last phase's end date
+                            val projectEndDate = phasesToSave.lastOrNull()?.endDate?.let { endDateStr ->
+                                try {
+                                    val parsedDate = dateFormatter.parse(endDateStr)
+                                    parsedDate?.let { com.google.firebase.Timestamp(it) }
+                                } catch (e: Exception) {
+                                    Log.e("ReviewProjectScreen", "Error parsing last phase end date: ${e.message}")
+                                    null
+                                }
+                            }
+                            
                             if (projectIdForResubmission != null) {
                                 // Update existing project for resubmission
                                 viewModel.updateProject(
@@ -159,7 +170,7 @@ fun ReviewProjectScreen(
                                     location = location,
                                     currency = currency,
                                     startDate = plannedStartDate?.let { com.google.firebase.Timestamp(it) } ?: com.google.firebase.Timestamp.now(),
-                                    endDate = null,
+                                    endDate = projectEndDate,
                                     handoverDate = handoverDateString,
                                     maintenanceDate = maintenanceDateString,
                                     totalBudget = calculatedBudget,
@@ -179,7 +190,7 @@ fun ReviewProjectScreen(
                                     location = location,
                                     currency = currency,
                                     startDate = plannedStartDate?.let { com.google.firebase.Timestamp(it) } ?: com.google.firebase.Timestamp.now(),
-                                    endDate = null,
+                                    endDate = projectEndDate,
                                     handoverDate = handoverDateString,
                                     maintenanceDate = maintenanceDateString,
                                     totalBudget = calculatedBudget, // Use calculated budget from phases

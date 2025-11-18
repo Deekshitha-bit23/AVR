@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +40,11 @@ import android.util.Log
 import java.util.*
 import com.deeksha.avr.viewmodel.AuthViewModel
 import kotlinx.coroutines.delay
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,12 +67,59 @@ fun ApproverProjectSelectionScreen(
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val notifications by notificationViewModel.notifications.collectAsState()
     
+    // Search state
+    var searchQuery by remember { mutableStateOf("") }
+    
+    // Filter projects based on search query
+    val filteredProjects = remember(projects, searchQuery) {
+        if (searchQuery.isBlank()) {
+            projects
+        } else {
+            projects.filter { project ->
+                project.name.contains(searchQuery, ignoreCase = true) ||
+                project.code?.contains(searchQuery, ignoreCase = true) == true ||
+                project.description?.contains(searchQuery, ignoreCase = true) == true
+            }
+        }
+    }
+    
     // Get current user from AuthViewModel
     val authState by authViewModel.authState.collectAsState()
     val currentUser = authState.user
     
     // Use currentUser.uid if available, otherwise fall back to passed currentUserId
     val effectiveUserId = currentUser?.phone ?: "1234567891"
+    
+    // Business name state
+    var businessName by remember { mutableStateOf("Your Projects") } // Default fallback
+    val scope = rememberCoroutineScope()
+    
+    // Fetch business name from customer data
+    LaunchedEffect(currentUser) {
+        scope.launch {
+            try {
+                // Get customerId from user document
+                val customerId = currentUser?.customerId
+                if (customerId != null && customerId.isNotBlank()) {
+                    val firestore = FirebaseFirestore.getInstance()
+                    val customerDoc = firestore.collection("customers")
+                        .document(customerId)
+                        .get()
+                        .await()
+                    
+                    if (customerDoc.exists()) {
+                        val fetchedBusinessName = customerDoc.getString("businessName")
+                        if (!fetchedBusinessName.isNullOrBlank()) {
+                            businessName = fetchedBusinessName
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("ApproverProjectSelection", "Error fetching business name: ${e.message}")
+                // Keep default "Your Projects" on error
+            }
+        }
+    }
     
     // Track if we've attempted to load projects
     var hasAttemptedProjectLoad by remember { mutableStateOf(false) }
@@ -142,12 +195,14 @@ fun ApproverProjectSelectionScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.White)
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             // Notification, Overall Reports icon and hamburger menu on the right
             var showMenu by remember { mutableStateOf(false) }
             Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Notification icon with badge
@@ -388,18 +443,18 @@ fun ApproverProjectSelectionScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                        .padding(horizontal = 24.dp, vertical = 4.dp)
                 ) {
                     // Title - iOS style
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp),
+                            .padding(bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Your Projects",
+                        text = businessName,
                             fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                             color = Color.Black
@@ -410,13 +465,43 @@ fun ApproverProjectSelectionScreen(
                         text = "${projects.size} ${if (projects.size == 1) "project" else "projects"}",
                         fontSize = 15.sp,
                         color = Color(0xFF666666),
-                        modifier = Modifier.padding(bottom = 20.dp)
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    
+                    // Search bar
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        placeholder = {
+                            Text(
+                                text = "Search projects",
+                                color = Color.Gray
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = Color.Gray
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            focusedBorderColor = Color(0xFF4285F4),
+                            unfocusedBorderColor = Color(0xFFE0E0E0)
+                        )
                     )
                     
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(projects) { project ->
+                        items(filteredProjects) { project ->
                             NewProjectCard(
                                 project = project,
                                 onProjectClick = { 

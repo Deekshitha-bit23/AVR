@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,6 +62,22 @@ fun ProductionHeadProjectSelectionScreen(
     
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val notifications by notificationViewModel.notifications.collectAsState()
+    
+    // Search state
+    var searchQuery by remember { mutableStateOf("") }
+    
+    // Filter projects based on search query
+    val filteredProjects = remember(projects, searchQuery) {
+        if (searchQuery.isBlank()) {
+            projects
+        } else {
+            projects.filter { project ->
+                project.name.contains(searchQuery, ignoreCase = true) ||
+                project.code?.contains(searchQuery, ignoreCase = true) == true ||
+                project.description?.contains(searchQuery, ignoreCase = true) == true
+            }
+        }
+    }
     
     // Get current user from AuthViewModel
     val authState by authViewModel.authState.collectAsState()
@@ -199,14 +216,44 @@ fun ProductionHeadProjectSelectionScreen(
                 text = "${projects.size} projects",
                 fontSize = 16.sp,
                 color = Color.Gray,
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            
+            // Search bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                placeholder = {
+                    Text(
+                        text = "Search projects",
+                        color = Color.Gray
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = Color.Gray
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = Color(0xFF4285F4),
+                    unfocusedBorderColor = Color(0xFFE0E0E0)
+                )
             )
             
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(projects) { project ->
+                items(filteredProjects) { project ->
                     ProductionHeadProjectCard(
                         project = project,
                         onClick = { 

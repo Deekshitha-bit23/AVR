@@ -9,11 +9,13 @@ import com.deeksha.avr.viewmodel.ProjectViewModel
 @Composable
 fun ProductionHeadOverallReports(
     onNavigateBack: () -> Unit,
+    onNavigateToProject: ((String) -> Unit)? = null,
     overallReportsViewModel: OverallReportsViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel()
 ) {
     TracuraDashboardReports(
         onNavigateBack = onNavigateBack,
+        onNavigateToProject = onNavigateToProject,
         overallReportsViewModel = overallReportsViewModel,
         projectViewModel = projectViewModel
     )

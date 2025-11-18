@@ -1393,7 +1393,10 @@ fun AppNavHost(
         
         composable(Screen.ProductionHeadOverallReports.route) {
             ProductionHeadOverallReports(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToProject = { projectId ->
+                    navController.navigate(Screen.ProductionHeadProjectDashboard.createRoute(projectId))
+                }
             )
         }
         
