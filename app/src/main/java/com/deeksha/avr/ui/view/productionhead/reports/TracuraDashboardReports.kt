@@ -40,8 +40,10 @@ import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.viewmodel.OverallReportsViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
@@ -96,6 +98,36 @@ fun TracuraDashboardReports(
 ) {
     val projects by projectViewModel.projects.collectAsState()
     val scope = rememberCoroutineScope()
+    
+    // Business name state
+    var businessName by remember { mutableStateOf("Tracura") } // Default fallback
+    
+    // Fetch business name from customer data
+    LaunchedEffect(Unit) {
+        scope.launch {
+            try {
+                val firebaseUser = FirebaseAuth.getInstance().currentUser
+                if (firebaseUser != null) {
+                    // For Production Head, their UID is the customerId
+                    val customerId = firebaseUser.uid
+                    val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    val customerDoc = firestore.collection("customers")
+                        .document(customerId)
+                        .get()
+                        .await()
+                    
+                    if (customerDoc.exists()) {
+                        val fetchedBusinessName = customerDoc.getString("businessName")
+                        if (!fetchedBusinessName.isNullOrBlank()) {
+                            businessName = fetchedBusinessName
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("TracuraDashboard", "Error fetching business name: ${e.message}")
+            }
+        }
+    }
     
     // Tab state
     var selectedTab by remember { mutableStateOf(0) } // 0 = Cost Insights, 1 = Project Insights
@@ -433,75 +465,85 @@ fun TracuraDashboardReports(
     
     Scaffold(
         topBar = {
-            // Dark header matching reference
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF0F172A)) // Dark primary color
+            // Light grey rounded card header matching reference
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFFF3F4F6), // Light grey background
+                shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
             ) {
-                // Header content
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(Color(0xFFF3F4F6))
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Tracura",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight(650),
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Portfolio · Cost & Project Insights",
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.75f),
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.size(40.dp)
+                    // Header content with close button on left and centered title
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 24.dp, bottom = 16.dp) // Add top padding to move down from status bar
                     ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color(0xFF60A5FA), // Light blue
-                            modifier = Modifier.size(24.dp)
+                        // Close button on left
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .align(Alignment.CenterStart)
+                                .padding(start = 20.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = Color(0xFF60A5FA), // Light blue
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        
+                        // Title and subtitle - centered
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = businessName,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF111827), // Dark black
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Reports & Analytics",
+                                fontSize = 12.sp,
+                                color = Color(0xFF6B7280), // Light grey
+                                modifier = Modifier.padding(top = 4.dp),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    
+                    // Tabs with pill-shaped buttons
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TabButton(
+                            text = "Cost Insights",
+                            isSelected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TabButton(
+                            text = "Project Insights",
+                            isSelected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
-                
-                // Tabs with underline indicator
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                ) {
-                    TabButton(
-                        text = "COST INSIGHTS",
-                        isSelected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TabButton(
-                        text = "PROJECT INSIGHTS",
-                        isSelected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                
-                // Divider below tabs
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.18f))
-                        .padding(top = 14.dp)
-                )
             }
         }
     ) { paddingValues ->
@@ -677,34 +719,25 @@ fun TabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    Surface(
         modifier = modifier
-            .clickable { onClick() }
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        contentAlignment = Alignment.Center
+            .clickable { onClick() },
+        shape = RoundedCornerShape(999.dp), // Pill shape
+        color = if (isSelected) Color(0xFF2563EB) else Color.White, // Blue when selected, white when not
+        border = if (!isSelected) BorderStroke(1.dp, Color(0xFFE5E7EB)) else null
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 16.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = text,
                 fontSize = 13.sp,
-                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.8f),
-                fontWeight = if (isSelected) FontWeight(600) else FontWeight.Normal
+                color = if (isSelected) Color.White else Color(0xFF111827), // White when selected, black when not
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.56f)
-                        .height(3.dp)
-                        .background(Color(0xFF60A5FA), RoundedCornerShape(999.dp)) // Light blue indicator
-                )
-            } else {
-                // Invisible box to maintain spacing
-                Spacer(modifier = Modifier.height(3.dp))
-            }
         }
     }
 }
