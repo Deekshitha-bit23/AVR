@@ -35,8 +35,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -284,15 +287,13 @@ fun ApproverProjectDashboardScreen(
     // Pull-to-refresh state
     var isRefreshing by remember { mutableStateOf(false) }
     
-    // Load project data when screen starts (only initial load)
+    // Load project data when screen starts
     LaunchedEffect(projectId) {
         approverProjectViewModel.loadProjectBudgetSummary(projectId)
         temporaryApproverViewModel.loadTemporaryApprovers(projectId)
-        // Initialize notifications for this user
         authState.user?.uid?.let { userId ->
             notificationViewModel.loadNotifications(userId)
         }
-        // Load phase request count in background for badge (only for Production Head)
         if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
             approverProjectViewModel.loadPhaseRequestCount(projectId)
         }
@@ -535,8 +536,8 @@ fun ApproverProjectDashboardScreen(
             )
             
             when {
-                // Skip loading screen for Production Head users - show content directly
-                isLoading && authState.user?.role != UserRole.PRODUCTION_HEAD -> {
+                // Only show loading if we don't have project data yet
+                isLoading && selectedProject?.id != projectId -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -662,6 +663,8 @@ fun ApproverProjectDashboardScreen(
                                             userRole = authState.user?.role,
                                             projectId = projectId,
                                             expenseRepository = null, // Using ViewModel's expense data instead
+                                            showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
+                                            onEditClick = { /* Not used in Project Overview, but required parameter */ },
                                             approverProjectViewModel = approverProjectViewModel,
                                             plannedStartDate = selectedProject?.startDate // Pass project's planned start date
                                         )
@@ -1447,6 +1450,154 @@ private fun ProjectOverviewSection(
     
     Spacer(modifier = Modifier.height(16.dp))
     
+    // Project Dates Card - Planned, Handover, Maintenance
+    val project = projectBudgetSummary.project
+    val allPhases = approverProjectViewModel.allPhases.collectAsState().value
+    
+    // Calculate dates
+    val plannedDate = project?.startDate
+    val handoverDate = remember(allPhases) {
+        // Get the last created phase's end date (sort by creation timestamp)
+        allPhases
+            .sortedByDescending { it.createdAt } // Last created phase
+            .firstOrNull()
+            ?.endDate
+    }
+    val maintenanceDate = remember(handoverDate) {
+        if (handoverDate != null) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val handoverDateObj = dateFormatter.parse(handoverDate)
+                if (handoverDateObj != null) {
+                    val calendar = java.util.Calendar.getInstance()
+                    calendar.time = handoverDateObj
+                    calendar.add(java.util.Calendar.DAY_OF_MONTH, 30) // Add 30 days
+                    dateFormatter.format(calendar.time)
+                } else null
+            } catch (e: Exception) {
+                null
+            }
+        } else null
+    }
+    
+    
+    if (plannedDate != null || handoverDate != null || maintenanceDate != null) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Planned Date
+                if (plannedDate != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DateRange,
+                                contentDescription = "Planned",
+                                tint = Color(0xFF4285F4),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Planned:",
+                                fontSize = 14.sp,
+                                color = Color(0xFF666666),
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        Text(
+                            text = plannedDate,
+                            fontSize = 14.sp,
+                            color = Color.Black,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                
+                // Handover Date
+                if (handoverDate != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Handover",
+                                tint = Color(0xFF4285F4),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Handover:",
+                                fontSize = 14.sp,
+                                color = Color(0xFF666666),
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        Text(
+                            text = handoverDate,
+                            fontSize = 14.sp,
+                            color = Color.Black,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                
+                // Maintenance Date
+                if (maintenanceDate != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Maintenance",
+                                tint = Color(0xFFFF9800),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Maintenance:",
+                                fontSize = 14.sp,
+                                color = Color(0xFF666666),
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        Text(
+                            text = maintenanceDate,
+                            fontSize = 14.sp,
+                            color = Color.Black,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+    
     // Dynamic Overview Cards in 2x2 Grid
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1653,12 +1804,33 @@ private fun ProjectOverviewSection(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     // Status text - matching other cards' main value size
-                    Text(
-                        text = displayStatus,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
+                    // Show Eye icon beside IN REVIEW status
+                    if (isInReview) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = "In Review",
+                                tint = Color(0xFF9C27B0), // Purple color
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = displayStatus,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = displayStatus,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                    }
                     
                     Spacer(modifier = Modifier.height(4.dp))
                     
@@ -2322,7 +2494,8 @@ private fun PhaseBudgetsSection(
     // Phase is completed if:
     // 1. isEnabled is false (manually completed via "Complete Phase" action), OR
     // 2. today > end date (end date has passed)
-    val isPhaseCompleted = remember(endDate, currentPhase?.isEnabled) {
+    // Include allPhases in remember key to ensure recalculation when phases are updated
+    val isPhaseCompleted = remember(endDate, allPhases, currentPhase?.isEnabled) {
         // First check if phase is disabled (manually completed)
         if (currentPhase?.isEnabled == false) {
             return@remember true
@@ -2404,7 +2577,7 @@ private fun PhaseBudgetsSection(
             ) {
                 // Left side: Phase name and days remaining stacked vertically
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     // Phase name
                     TruncatedTextWithPopup(
@@ -2415,72 +2588,96 @@ private fun PhaseBudgetsSection(
                         color = Color.Black
                     )
                     
-                    // Days remaining with clock icon
+                    // Days remaining with clock icon - color coded by urgency
+                    val daysRemainingColor = when {
+                        daysRemaining <= 10 -> Color(0xFFF44336) // Red for 10 days or less
+                        daysRemaining > 10 && daysRemaining <= 15 -> Color(0xFFFFC107) // Yellow for 11-15 days
+                        else -> Color(0xFF4CAF50) // Green for more than 15 days
+                    }
+                    
+                    // State to store the width of days remaining row
+                    var daysRemainingWidth by remember { mutableStateOf(0.dp) }
+                    val density = LocalDensity.current
+                    
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.onGloballyPositioned { coordinates ->
+                            daysRemainingWidth = with(density) { coordinates.size.width.toDp() }
+                        }
                     ) {
                         Icon(
                             imageVector = Icons.Default.AccessTime,
                             contentDescription = null,
-                            tint = Color(0xFF999999),
+                            tint = daysRemainingColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = daysText,
                             fontSize = 12.sp,
-                            color = Color(0xFF999999),
-                            fontWeight = FontWeight.Normal
+                            color = daysRemainingColor,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     
                     // Total Budget below days remaining with purple chip label
                     if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        // Light purple background card
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF3E5F5)),
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        // Purple background container matching iOS design - width at least matches days remaining, can expand
+                        if (daysRemainingWidth > 0.dp) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(min = daysRemainingWidth)
+                                    .background(
+                                        color = Color(0xFFA78BFA).copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                // "Total" text
+                            Row(
+                                modifier = Modifier.wrapContentWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // "Total" text with its own background
                                 Text(
                                     text = "Total",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF9C27B0)
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF9C27B0),
+                                    modifier = Modifier
+                                        .background(
+                                            color = Color(0xFFA78BFA).copy(alpha = 0.15f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                                 
-                                // Budget amount
+                                // Budget amount - no truncation, full amount displayed
                                 Text(
                                     text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
-                                    fontSize = 16.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF9C27B0)
                                 )
+                            }
                             }
                         }
                     }
                     
                 }
                 
-                // Right side: Active and Extended chips (vertical), toggle, and plus button
+                // Right side: Active chip, then vertically aligned three dots, plus icon, and toggle
                 if (isOngoing) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         // Active, Extended, and Completed chips stacked vertically
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalAlignment = Alignment.End
                         ) {
-                            // Completed chip - show if phase is completed (today > end date)
+                            // Completed chip - show if phase is completed (end date is today or passed)
                             if (isPhaseCompleted) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), // Soft red background
@@ -2532,44 +2729,186 @@ private fun PhaseBudgetsSection(
                             }
                         }
                         
-                        // Toggle switch - only for Production Head
+                        // Row: Toggle on left, Column (Three dots above Plus icon) on right
                         if (userRole == UserRole.PRODUCTION_HEAD) {
-                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                            Switch(
-                                checked = activeState,
-                                onCheckedChange = { newVal ->
-                                    if (isToggleEnabled) {
-                                        activeState = newVal
-                                        onToggleActive(newVal)
-                                    }
-                                },
-                                enabled = isToggleEnabled,
-                                modifier = Modifier.scale(0.9f),
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF007AFF),
-                                    uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = Color(0xFFBDBDBD),
-                                    disabledCheckedThumbColor = Color(0xFFCCCCCC),
-                                    disabledCheckedTrackColor = Color(0xFFE0E0E0),
-                                    disabledUncheckedThumbColor = Color(0xFFCCCCCC),
-                                    disabledUncheckedTrackColor = Color(0xFFE0E0E0)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Toggle switch
+                                var activeState by remember(phaseId) { mutableStateOf(isActive) }
+                                Switch(
+                                    checked = activeState,
+                                    onCheckedChange = { newVal ->
+                                        if (isToggleEnabled) {
+                                            activeState = newVal
+                                            onToggleActive(newVal)
+                                        }
+                                    },
+                                    enabled = isToggleEnabled,
+                                    modifier = Modifier.scale(0.9f),
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF007AFF),
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = Color(0xFFBDBDBD),
+                                        disabledCheckedThumbColor = Color(0xFFCCCCCC),
+                                        disabledCheckedTrackColor = Color(0xFFE0E0E0),
+                                        disabledUncheckedThumbColor = Color(0xFFCCCCCC),
+                                        disabledUncheckedTrackColor = Color(0xFFE0E0E0)
+                                    )
                                 )
-                            )
-                        }
-                        
-                        // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
-                        if (showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) {
+                                
+                                // Column: Three dots above Plus icon (vertically aligned)
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    // Three dots menu - show if phase start date is in the future OR for Production Head
+                                    // Hide three dots menu if phase is completed
+                                    if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
+                                        var showMenu by remember { mutableStateOf(false) }
+                                        Box {
+                                            IconButton(
+                                                onClick = { showMenu = true },
+                                                modifier = Modifier.size(20.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.MoreHoriz,
+                                                    contentDescription = "More options",
+                                                    tint = Color(0xFF666666),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            
+                                            DropdownMenu(
+                                                expanded = showMenu,
+                                                onDismissRequest = { showMenu = false }
+                                            ) {
+                                                // Start Now option - show if phase start date is in the future
+                                                if (showStartNowOption) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Start Now") },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            // Update phase start date to today
+                                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                                val today = java.util.Calendar.getInstance().apply {
+                                                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                                    set(java.util.Calendar.MINUTE, 0)
+                                                                    set(java.util.Calendar.SECOND, 0)
+                                                                    set(java.util.Calendar.MILLISECOND, 0)
+                                                                }.time
+                                                                val todayFormatted = dateFormatter.format(today)
+                                                                
+                                                                // Get phase from ViewModel
+                                                                val allPhasesList = approverProjectViewModel.allPhases.value
+                                                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                                if (currentPhase != null) {
+                                                                    approverProjectViewModel.updatePhaseDetails(
+                                                                        projectId = projectId,
+                                                                        phaseId = phaseId,
+                                                                        phaseName = currentPhase.phaseName,
+                                                                        startDate = todayFormatted,
+                                                                        endDate = currentPhase.endDate
+                                                                    )
+                                                                } else {
+                                                                    // If phase not found in allPhases, just update the start date
+                                                                    approverProjectViewModel.updatePhaseDetails(
+                                                                        projectId = projectId,
+                                                                        phaseId = phaseId,
+                                                                        phaseName = title, // Use the title parameter
+                                                                        startDate = todayFormatted,
+                                                                        endDate = endDate
+                                                                    )
+                                                                }
+                                                                
+                                                                android.widget.Toast.makeText(
+                                                                    context,
+                                                                    "Phase started. Start date set to today.",
+                                                                    android.widget.Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                                
+                                                // Complete Phase option - only for Production Head
+                                                // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
+                                                if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Complete Phase") },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            // Handle complete phase action
+                                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                                // Format today's date as dd/MM/yyyy
+                                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                                val calendar = java.util.Calendar.getInstance()
+                                                                calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                                calendar.set(java.util.Calendar.MINUTE, 0)
+                                                                calendar.set(java.util.Calendar.SECOND, 0)
+                                                                calendar.set(java.util.Calendar.MILLISECOND, 0)
+                                                                val today = calendar.time
+                                                                val todayFormatted = dateFormatter.format(today)
+                                                                
+                                                                android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
+                                                                android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
+                                                                android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
+                                                                android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
+                                                                
+                                                                // Complete phase: update both endDate and isEnabled in a single operation
+                                                                approverProjectViewModel.completePhase(
+                                                                    projectId = projectId,
+                                                                    phaseId = phaseId,
+                                                                    endDate = todayFormatted
+                                                                )
+                                                                
+                                                                android.widget.Toast.makeText(
+                                                                    context,
+                                                                    "Phase completed. End date set to today.",
+                                                                    android.widget.Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    
+                                    // Plus icon
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .background(Color(0xFF007AFF), CircleShape)
+                                            .clickable { showAddDeptSheet = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "Add Department",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (showStartNowOption && !isPhaseCompleted) {
+                            // For non-Production Head users, show only three dots if Start Now option is available
+                            // Hide three dots menu if phase is completed
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(
-                                    onClick = { showMenu = true }
+                                    onClick = { showMenu = true },
+                                    modifier = Modifier.size(20.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.MoreVert,
+                                        imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More options",
-                                        tint = Color(0xFF007AFF),
-                                        modifier = Modifier.size(24.dp)
+                                        tint = Color(0xFF666666),
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 
@@ -2577,122 +2916,61 @@ private fun PhaseBudgetsSection(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false }
                                 ) {
-                                    // Start Now option - show if phase start date is in the future
-                                    if (showStartNowOption) {
-                                        DropdownMenuItem(
-                                            text = { Text("Start Now") },
-                                            onClick = {
-                                                showMenu = false
-                                                // Update phase start date to today
-                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                    val today = java.util.Calendar.getInstance().apply {
-                                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                        set(java.util.Calendar.MINUTE, 0)
-                                                        set(java.util.Calendar.SECOND, 0)
-                                                        set(java.util.Calendar.MILLISECOND, 0)
-                                                    }.time
-                                                    val todayFormatted = dateFormatter.format(today)
-                                                    
-                                                    // Get phase from ViewModel
-                                                    val allPhasesList = approverProjectViewModel.allPhases.value
-                                                    val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
-                                                    if (currentPhase != null) {
-                                                        approverProjectViewModel.updatePhaseDetails(
-                                                            projectId = projectId,
-                                                            phaseId = phaseId,
-                                                            phaseName = currentPhase.phaseName,
-                                                            startDate = todayFormatted,
-                                                            endDate = currentPhase.endDate
-                                                        )
-                                                    } else {
-                                                        // If phase not found in allPhases, just update the start date
-                                                        approverProjectViewModel.updatePhaseDetails(
-                                                            projectId = projectId,
-                                                            phaseId = phaseId,
-                                                            phaseName = title, // Use the title parameter
-                                                            startDate = todayFormatted,
-                                                            endDate = endDate
-                                                        )
-                                                    }
-                                                    
-                                                    android.widget.Toast.makeText(
-                                                        context,
-                                                        "Phase started. Start date set to today.",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
-                                            }
-                                        )
-                                    }
-                                    
-                                    // Complete Phase option - only for Production Head in All Phases view
-                                    // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
-                                    if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
-                                        DropdownMenuItem(
-                                            text = { Text("Complete Phase") },
-                                            onClick = {
-                                                showMenu = false
-                                                // Handle complete phase action
-                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                    // Format today's date as dd/MM/yyyy
-                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                    val calendar = java.util.Calendar.getInstance()
-                                                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                    calendar.set(java.util.Calendar.MINUTE, 0)
-                                                    calendar.set(java.util.Calendar.SECOND, 0)
-                                                    calendar.set(java.util.Calendar.MILLISECOND, 0)
-                                                    val today = calendar.time
-                                                    val todayFormatted = dateFormatter.format(today)
-                                                    
-                                                    android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
-                                                    
-                                                    // Complete phase: update both endDate and isEnabled in a single operation
-                                                    approverProjectViewModel.completePhase(
+                                    DropdownMenuItem(
+                                        text = { Text("Start Now") },
+                                        onClick = {
+                                            showMenu = false
+                                            // Update phase start date to today
+                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                val today = java.util.Calendar.getInstance().apply {
+                                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    set(java.util.Calendar.MINUTE, 0)
+                                                    set(java.util.Calendar.SECOND, 0)
+                                                    set(java.util.Calendar.MILLISECOND, 0)
+                                                }.time
+                                                val todayFormatted = dateFormatter.format(today)
+                                                
+                                                // Get phase from ViewModel
+                                                val allPhasesList = approverProjectViewModel.allPhases.value
+                                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                if (currentPhase != null) {
+                                                    approverProjectViewModel.updatePhaseDetails(
                                                         projectId = projectId,
                                                         phaseId = phaseId,
-                                                        endDate = todayFormatted
+                                                        phaseName = currentPhase.phaseName,
+                                                        startDate = todayFormatted,
+                                                        endDate = currentPhase.endDate
                                                     )
-                                                    
-                                                    android.widget.Toast.makeText(
-                                                        context,
-                                                        "Phase completed. End date set to today.",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
+                                                } else {
+                                                    // If phase not found in allPhases, just update the start date
+                                                    approverProjectViewModel.updatePhaseDetails(
+                                                        projectId = projectId,
+                                                        phaseId = phaseId,
+                                                        phaseName = title, // Use the title parameter
+                                                        startDate = todayFormatted,
+                                                        endDate = endDate
+                                                    )
                                                 }
+                                                
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Phase started. Start date set to today.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
                                             }
-                                        )
-                                    }
+                                        }
+                                    )
                                 }
-                            }
-                        }
-                        
-                        // Plus icon - only for Production Head
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .background(Color(0xFF007AFF), CircleShape)
-                                    .clickable { showAddDeptSheet = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Add Department",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
                         }
                     }
                 }
             }
             
-            // Edit icon row below (only for Production Head in All Phases view)
-            if (showEditButton) {
+            // Edit icon row below (only for Production Head in All Phases view - not in main Project Overview)
+            // Only show edit icon in "View All Phases" (when showDaysRemaining = false), not in main Project Overview
+            if (showEditButton && !showDaysRemaining) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2722,7 +3000,7 @@ private fun PhaseBudgetsSection(
             ) {
                 // Left side: Phase name and dates stacked vertically
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     // Phase name with edit icon beside it
                     Row(
@@ -2754,7 +3032,7 @@ private fun PhaseBudgetsSection(
                     
                     // Start Date and End Date - stacked vertically
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         // Start Date
                         if (startDate != null) {
@@ -2799,6 +3077,48 @@ private fun PhaseBudgetsSection(
                         }
                     }
                     
+                    // Total Budget below dates with purple chip label (same as when showDaysRemaining is true)
+                    if (totalPhaseBudget > 0 || phaseExpensesTotal > 0) {
+                        // Purple background container matching iOS design
+                        Box(
+                            modifier = Modifier
+                                .wrapContentWidth()
+                                .background(
+                                    color = Color(0xFFA78BFA).copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.wrapContentWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // "Total" text with its own background
+                                Text(
+                                    text = "Total",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFA78BFA),
+                                    modifier = Modifier
+                                        .background(
+                                            color = Color(0xFFA78BFA).copy(alpha = 0.15f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                                
+                                // Budget amount - no truncation, full amount displayed
+                                Text(
+                                    text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFA78BFA)
+                                )
+                            }
+                        }
+                    }
+                    
                 }
                 
                 // Right side: Active and Extended chips (vertical), toggle, and plus button
@@ -2812,7 +3132,7 @@ private fun PhaseBudgetsSection(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalAlignment = Alignment.Start
                         ) {
-                            // Completed chip - show if phase is completed (today > end date)
+                            // Completed chip - show if phase is completed (end date is today or passed)
                             if (isPhaseCompleted) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), // Soft red background
@@ -2897,15 +3217,15 @@ private fun PhaseBudgetsSection(
                     }
                     
                     // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
-                    // This should show even if phase is not ongoing (start date in future)
-                    if (showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) {
+                    // Hide three dots menu if phase is completed
+                    if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(
                                     onClick = { showMenu = true }
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.MoreVert,
+                                        imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More options",
                                         tint = Color(0xFF007AFF),
                                         modifier = Modifier.size(24.dp)
@@ -3044,7 +3364,7 @@ private fun PhaseBudgetsSection(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        // Completed chip - show if phase is completed (today > end date)
+                        // Completed chip - show if phase is completed (end date is today or passed)
                         if (isPhaseCompleted) {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), // Soft red background
@@ -3126,14 +3446,15 @@ private fun PhaseBudgetsSection(
                         }
                         
                         // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
-                        if (showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) {
+                        // Hide three dots menu if phase is completed
+                        if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(
                                     onClick = { showMenu = true }
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.MoreVert,
+                                        imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More options",
                                         tint = Color(0xFF007AFF),
                                         modifier = Modifier.size(24.dp)
@@ -3250,7 +3571,7 @@ private fun PhaseBudgetsSection(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Add Department",
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }

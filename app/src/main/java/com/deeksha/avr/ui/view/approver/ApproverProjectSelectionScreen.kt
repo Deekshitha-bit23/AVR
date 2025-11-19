@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.Project
+import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.viewmodel.ApproverProjectViewModel
 import com.deeksha.avr.viewmodel.NotificationViewModel
 import com.deeksha.avr.ui.common.NotificationBadgeComponent
@@ -393,6 +394,9 @@ fun ApproverProjectSelectionScreen(
                 }
             }
             projects.isEmpty() -> {
+                // Check if user is a production head
+                val isProductionHead = currentUser?.role == UserRole.PRODUCTION_HEAD
+                
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -401,40 +405,57 @@ fun ApproverProjectSelectionScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(16.dp)
                     ) {
-                        Text(
-                            text = "📋 No Projects Available",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Gray
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "No projects found for review.",
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "User ID: $effectiveUserId",
-                            fontSize = 12.sp,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = { 
-                                hasAttemptedProjectLoad = false
-                                if (effectiveUserId.isNotEmpty() && effectiveUserId != "1234567891") {
-                                    approverProjectViewModel.loadProjects(effectiveUserId)
-                                } else {
-                                    approverProjectViewModel.loadProjects()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF4285F4)
+                        if (isProductionHead) {
+                            // Production Head first login message
+                            Text(
+                                text = "🎯 Create Your First Project",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Gray
                             )
-                        ) {
-                            Text("Retry Loading Projects")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Get started by creating your first project to manage expenses and track your budget.",
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            // Approver message
+                            Text(
+                                text = "📋 No Projects Available",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Gray
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "No projects found for review.",
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "User ID: $effectiveUserId",
+                                fontSize = 12.sp,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = { 
+                                    hasAttemptedProjectLoad = false
+                                    if (effectiveUserId.isNotEmpty() && effectiveUserId != "1234567891") {
+                                        approverProjectViewModel.loadProjects(effectiveUserId)
+                                    } else {
+                                        approverProjectViewModel.loadProjects()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF4285F4)
+                                )
+                            ) {
+                                Text("Retry Loading Projects")
+                            }
                         }
                     }
                 }

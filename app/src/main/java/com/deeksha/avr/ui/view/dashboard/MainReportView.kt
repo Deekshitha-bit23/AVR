@@ -679,6 +679,7 @@ private fun CostInsightsTab(
                 StageAcrossProjectsChart(
                     selectedStage = selectedStage,
                     stageBudgetData = reportData.stageBudgetData,
+                    projects = reportData.projects,
                     modifier = Modifier.height(150.dp)
                 )
             } else {
@@ -1344,10 +1345,155 @@ private fun ProjectWiseBudgetChart(
 private fun StageAcrossProjectsChart(
     selectedStage: String,
     stageBudgetData: Map<String, Map<String, Pair<Double, Double>>>,
+    projects: List<com.deeksha.avr.model.Project>,
     modifier: Modifier = Modifier
 ) {
-    // Implementation similar to StageBudgetChart but across projects
-    StageBudgetChart("all", selectedStage, stageBudgetData, modifier)
+    // Extract project data for the selected stage
+    val projectData = remember(selectedStage, stageBudgetData, projects) {
+        projects.mapNotNull { project ->
+            val projectId = project.id ?: return@mapNotNull null
+            val projectStages = stageBudgetData[projectId] ?: emptyMap()
+            val stageData = projectStages[selectedStage] ?: return@mapNotNull null
+            
+            // Only include projects that have data for this stage
+            if (stageData.first > 0 || stageData.second > 0) {
+                Triple(project.name, stageData.first, stageData.second) // name, budget, actual
+            } else {
+                null
+            }
+        }
+    }
+    
+    if (projectData.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "No projects found with the selected stage.",
+                fontSize = 12.sp,
+                color = Color(0xFF6B7280)
+            )
+        }
+        return
+    }
+    
+    val labels = projectData.map { it.first }
+    val budgetData = projectData.map { it.second }
+    val actualData = projectData.map { it.third }
+    
+    val maxValue = maxOf(
+        40.0,
+        max(budgetData.maxOrNull() ?: 0.0, actualData.maxOrNull() ?: 0.0)
+    )
+    
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val leftPadding = 50.dp.toPx() // Space for Y-axis labels
+            val rightPadding = 20.dp.toPx()
+            val topPadding = 20.dp.toPx()
+            val bottomPadding = 60.dp.toPx() // Space for X-axis labels and legend
+            val chartWidth = canvasWidth - leftPadding - rightPadding
+            val chartHeight = canvasHeight - topPadding - bottomPadding
+            
+            // Draw grid lines
+            val gridColor = Color(0xFF94A3B8).copy(alpha = 0.25f)
+            for (i in 0..4) {
+                val y = topPadding + (chartHeight / 4) * i
+                drawLine(
+                    color = gridColor,
+                    start = Offset(leftPadding, y),
+                    end = Offset(leftPadding + chartWidth, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            
+            val groupWidth = chartWidth / labels.size
+            val barWidth = groupWidth * 0.35f
+            val barGap = 4.dp.toPx() // Small gap between Budget and Actual bars
+            
+            labels.forEachIndexed { index, _ ->
+                val groupStartX = leftPadding + groupWidth * index
+                val groupCenterX = groupStartX + groupWidth / 2
+                val totalBarsWidth = (barWidth * 2) + barGap
+                val barsStartX = groupCenterX - totalBarsWidth / 2
+                
+                // Budget bar (blue)
+                val budgetHeight = ((budgetData[index] / maxValue) * chartHeight).toFloat()
+                drawRect(
+                    color = Color(0xFF1D4ED8),
+                    topLeft = Offset(barsStartX, topPadding + chartHeight - budgetHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, budgetHeight)
+                )
+                
+                // Actual bar (green)
+                val actualHeight = ((actualData[index] / maxValue) * chartHeight).toFloat()
+                drawRect(
+                    color = Color(0xFF10B981),
+                    topLeft = Offset(barsStartX + barWidth + barGap, topPadding + chartHeight - actualHeight),
+                    size = androidx.compose.ui.geometry.Size(barWidth, actualHeight)
+                )
+            }
+        }
+        
+        // Y-axis labels (Budget values)
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .padding(start = 4.dp, top = 20.dp, bottom = 60.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            for (i in 4 downTo 0) {
+                val value = (maxValue / 4) * i
+                Text(
+                    text = String.format("%.2f", value) + " Cr",
+                    fontSize = 10.sp,
+                    color = Color(0xFF6B7280)
+                )
+            }
+        }
+        
+        // X-axis labels (Project names) and Legend below
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 50.dp, vertical = 4.dp)
+        ) {
+            // Project names
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                labels.forEach { label ->
+                    Text(
+                        text = label,
+                        fontSize = 9.sp,
+                        color = Color(0xFF6B7280),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Legend (Budget and Actual) - centered below project names
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                LegendItem(Color(0xFF1D4ED8), "Budget")
+                Spacer(modifier = Modifier.width(16.dp))
+                LegendItem(Color(0xFF10B981), "Actual")
+            }
+        }
+    }
 }
 
 @Composable

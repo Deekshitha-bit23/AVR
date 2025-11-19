@@ -28,6 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.viewmodel.ProductionHeadViewModel
 import com.deeksha.avr.utils.FormatUtils
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -46,7 +47,8 @@ fun ProductionHeadProjectsTab(
     onNavigateToOverallReports: () -> Unit = {},
     onLogout: () -> Unit,
     projectViewModel: ProjectViewModel = hiltViewModel(),
-    authViewModel: AuthViewModel = hiltViewModel()
+    authViewModel: AuthViewModel = hiltViewModel(),
+    productionHeadViewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     val projects by projectViewModel.projects.collectAsState()
     val isLoading by projectViewModel.isLoading.collectAsState()
@@ -88,6 +90,9 @@ fun ProductionHeadProjectsTab(
     var selectedFilter by remember { mutableStateOf("All") }
     var showFilterDropdown by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    
+    // Search state
+    var searchQuery by remember { mutableStateOf("") }
     
     val filterOptions = listOf("All", "Active", "Completed", "Suspended", "Maintenance", "Draft", "Locked")
     
@@ -163,9 +168,10 @@ fun ProductionHeadProjectsTab(
         return statusPriority[displayStatus] ?: 99
     }
     
-    // Filter projects based on selected filter
-    val filteredProjects = remember(projects, selectedFilter) {
-        val filtered = when (selectedFilter) {
+    // Filter projects based on selected filter and search query
+    val filteredProjects = remember(projects, selectedFilter, searchQuery) {
+        // First apply status filter
+        val statusFiltered = when (selectedFilter) {
             "Active" -> projects.filter { 
                 val suspensionStatus = if (it.isSuspended == true && !it.suspensionDate.isNullOrBlank()) {
                     try {
@@ -291,8 +297,22 @@ fun ProductionHeadProjectsTab(
             "Locked" -> projects.filter { it.status == "LOCKED" }
             else -> projects
         }
+        
+        // Then apply search filter if query is not empty
+        val searchFiltered = if (searchQuery.isNotBlank()) {
+            statusFiltered.filter { project ->
+                project.name.contains(searchQuery, ignoreCase = true) ||
+                project.description.contains(searchQuery, ignoreCase = true) ||
+                project.client.contains(searchQuery, ignoreCase = true) ||
+                project.location.contains(searchQuery, ignoreCase = true) ||
+                (project.categories?.any { it.contains(searchQuery, ignoreCase = true) } == true)
+            }
+        } else {
+            statusFiltered
+        }
+        
         // Sort by status priority
-        filtered.sortedBy { getProjectStatusPriority(it) }
+        searchFiltered.sortedBy { getProjectStatusPriority(it) }
     }
     
     Box(
@@ -406,6 +426,52 @@ fun ProductionHeadProjectsTab(
             }
         }
         
+        // Search Bar
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            placeholder = {
+                Text(
+                    text = "Search projects...",
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Search",
+                    tint = Color.Gray,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { searchQuery = "" }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Clear search",
+                            tint = Color.Gray,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Color(0xFF1976D2),
+                unfocusedBorderColor = Color(0xFFE0E0E0),
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White
+            )
+        )
+        
         // Project Count
         Text(
             text = "${filteredProjects.size} projects",
@@ -468,7 +534,14 @@ fun ProductionHeadProjectsTab(
                                 }
                             }
                         },
-                        onEditClick = { project.id?.let { onNavigateToEditProject(it) } }
+                        onEditClick = { 
+                            project.id?.let { projectId ->
+                                // Preload project data instantly for smooth navigation
+                                productionHeadViewModel.preloadProjectForEdit(project)
+                                // Navigate immediately - state will propagate during navigation
+                                onNavigateToEditProject(projectId)
+                            }
+                        }
                     )
                 }
             }

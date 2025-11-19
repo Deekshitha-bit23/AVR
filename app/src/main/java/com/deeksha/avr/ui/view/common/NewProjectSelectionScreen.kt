@@ -716,6 +716,16 @@ fun NewProjectCard(
                                         .background(statusColor)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
+                                // Show Eye icon beside IN REVIEW status
+                                if (isInReview) {
+                                    Icon(
+                                        imageVector = Icons.Default.Visibility,
+                                        contentDescription = "In Review",
+                                        tint = Color(0xFF9C27B0), // Purple color
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                         Text(
                                     text = statusText,
                                     fontSize = 12.sp,

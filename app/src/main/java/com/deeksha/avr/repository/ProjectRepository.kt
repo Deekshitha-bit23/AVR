@@ -1276,6 +1276,28 @@ class ProjectRepository @Inject constructor(
             if (endDate != null) {
                 updateData["endDate"] = endDate
                 Log.d("ProjectRepository", "📅 Updating phase end date to: $endDate")
+                
+                // Check if the new end date is in the future
+                // If so, set isEnabled to true to make the phase active again
+                try {
+                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    val endDateObj = dateFormatter.parse(endDate)
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    // If new end date is in the future (greater than today), enable the phase
+                    if (endDateObj != null && endDateObj.time > today.time) {
+                        updateData["isEnabled"] = true
+                        Log.d("ProjectRepository", "✅ New end date is in the future, setting isEnabled to true")
+                    }
+                } catch (e: Exception) {
+                    Log.e("ProjectRepository", "⚠️ Error parsing end date for isEnabled check: ${e.message}")
+                    // Continue with update even if date parsing fails
+                }
             }
             
             // Use the correct path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}

@@ -131,7 +131,7 @@ class ProductionHeadViewModel @Inject constructor(
     }
     
     init {
-        loadUsers()
+        loadUsers(showLoading = false) // Load users in background without showing loading
         // Removed loadAllExistingPhases() from init - it will be loaded on-demand when needed
         // This significantly improves initial load time
     }
@@ -173,9 +173,11 @@ class ProductionHeadViewModel @Inject constructor(
         }
     }
     
-    fun loadUsers() {
+    fun loadUsers(showLoading: Boolean = false) {
         viewModelScope.launch {
-            _isLoading.value = true
+            if (showLoading) {
+                _isLoading.value = true
+            }
             try {
                 // Get current user's customer ID (their UID)
                 val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
@@ -228,7 +230,9 @@ class ProductionHeadViewModel @Inject constructor(
                 android.util.Log.e("ProductionHeadViewModel", "❌ Error loading users: ${e.message}", e)
                 _error.value = "Failed to load users: ${e.message}"
             } finally {
-                _isLoading.value = false
+                if (showLoading) {
+                    _isLoading.value = false
+                }
             }
         }
     }
@@ -554,8 +558,32 @@ class ProductionHeadViewModel @Inject constructor(
         loadUsers()
     }
     
+    // Preload project data instantly (for smooth navigation)
+    fun preloadProjectForEdit(project: Project) {
+        _editingProject.value = project
+        _isEditMode.value = true
+        
+        // Load project data into form
+        _totalBudget.value = project.budget
+        
+        // Convert department budgets map to list
+        val deptBudgets = project.departmentBudgets?.map { (dept, budget) ->
+            DepartmentBudget(dept, budget)
+        } ?: emptyList()
+        _departmentBudgets.value = deptBudgets
+        calculateTotalAllocated()
+        
+        android.util.Log.d("ProductionHeadViewModel", "✅ Preloaded project for editing: ${project.name}")
+    }
+    
     // Project Edit Methods
     fun loadProjectForEdit(projectId: String) {
+        // If project is already loaded and matches, don't reload
+        if (_editingProject.value?.id == projectId) {
+            android.util.Log.d("ProductionHeadViewModel", "✅ Project already loaded, skipping reload")
+            return
+        }
+        
         viewModelScope.launch {
             _isLoading.value = true
             try {

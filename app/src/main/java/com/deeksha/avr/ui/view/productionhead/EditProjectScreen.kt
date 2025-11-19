@@ -55,6 +55,9 @@ fun EditProjectScreen(
     val editingProject by viewModel.editingProject.collectAsState()
     val isEditMode by viewModel.isEditMode.collectAsState()
     
+    // Track if we've attempted to load the project
+    var hasAttemptedLoad by remember { mutableStateOf(false) }
+    
     val availableUsers by viewModel.availableUsers.collectAsState()
     val availableApprovers by viewModel.availableApprovers.collectAsState()
     val departmentBudgets by viewModel.departmentBudgets.collectAsState()
@@ -154,10 +157,27 @@ fun EditProjectScreen(
     // Add Team Member sheet state
     var showAddTeamMemberSheet by remember { mutableStateOf(false) }
     
-    // Load project for editing when screen opens
-    LaunchedEffect(projectId) {
-        viewModel.loadProjectForEdit(projectId)
-        tempApproverViewModel.loadTemporaryApprovers(projectId)
+    // Check immediately if project is preloaded and handle loading
+    LaunchedEffect(projectId, editingProject?.id) {
+        // If project is already preloaded, mark as attempted immediately
+        if (editingProject?.id == projectId) {
+            hasAttemptedLoad = true
+            android.util.Log.d("EditProjectScreen", "✅ Project already preloaded")
+            tempApproverViewModel.loadTemporaryApprovers(projectId)
+        } else if (!hasAttemptedLoad) {
+            // Only load if we haven't attempted yet
+            viewModel.loadProjectForEdit(projectId)
+            tempApproverViewModel.loadTemporaryApprovers(projectId)
+        }
+    }
+    
+    // Mark as attempted when project loads or error occurs
+    LaunchedEffect(editingProject?.id, error) {
+        if (editingProject?.id == projectId) {
+            hasAttemptedLoad = true
+        } else if (error != null && editingProject == null && !hasAttemptedLoad) {
+            hasAttemptedLoad = true
+        }
     }
     
     // Update dates when project status changes
@@ -252,10 +272,13 @@ fun EditProjectScreen(
     }
     
     // Update form when project is loaded - use project ID, suspension state, dates, and status as key to ensure updates
+    // This runs immediately when project is preloaded
     LaunchedEffect(editingProject?.id, editingProject?.isSuspended, editingProject?.suspensionDate, editingProject?.suspensionReason, editingProject?.status, editingProject?.startDate, editingProject?.handoverDate, editingProject?.maintenanceDate) {
         editingProject?.let { project ->
-            try {
-                android.util.Log.d("EditProjectScreen", "Loading project for edit: ${project.name}, status: ${project.status}, maintenanceDate: ${project.maintenanceDate}")
+            // Only populate if this is the project we're editing
+            if (project.id == projectId) {
+                try {
+                    android.util.Log.d("EditProjectScreen", "Loading project for edit: ${project.name}, status: ${project.status}, maintenanceDate: ${project.maintenanceDate}")
             projectName = project.name
             description = project.description
             client = project.client
@@ -363,9 +386,10 @@ fun EditProjectScreen(
                 selectedSuspensionReason = null
                 suspensionNotes = ""
             }
-            } catch (e: Exception) {
-                android.util.Log.e("EditProjectScreen", "❌ Error loading project data: ${e.message}", e)
-                // Don't crash - just log the error
+                } catch (e: Exception) {
+                    android.util.Log.e("EditProjectScreen", "❌ Error loading project data: ${e.message}", e)
+                    // Don't crash - just log the error
+                }
             }
         }
     }
@@ -511,14 +535,16 @@ fun EditProjectScreen(
             )
         }
         
-        if (isLoading) {
+        // Show loading only if we're actively loading project AND it's not already preloaded
+        // Don't show loading if project is already available, even if users are still loading
+        if (isLoading && editingProject?.id != projectId && !hasAttemptedLoad) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(color = Color(0xFF4285F4))
             }
-        } else if (editingProject != null) {
+        } else if (editingProject?.id == projectId) {
             val selectedManager = availableApprovers.find { it.phone == selectedManagerId }
             val selectedTeamMembersList = availableUsers.filter { it.phone in selectedTeamMembers }
             
@@ -1453,13 +1479,21 @@ fun EditProjectScreen(
                     Spacer(modifier = Modifier.height(32.dp))
                 }
             }
-        } else {
-            // Project not found
+        } else if (hasAttemptedLoad && !isLoading && editingProject == null) {
+            // Only show "Project not found" if we've attempted to load and it's not loading
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Text("Project not found")
+            }
+        } else {
+            // Still waiting for preloaded data or initial load
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = Color(0xFF4285F4))
             }
         }
         
