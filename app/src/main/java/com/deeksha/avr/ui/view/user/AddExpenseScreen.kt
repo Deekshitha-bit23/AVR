@@ -239,9 +239,10 @@ fun AddExpenseScreen(
     
     // Helper function to check if phase is disabled
     fun isPhaseDisabled(phase: com.deeksha.avr.model.Phase): Boolean {
-        // Check if project is disabled (INACTIVE, COMPLETED, HANDOVER, LOCKED)
+        // Check if project is disabled (INACTIVE, COMPLETED, HANDOVER, LOCKED, IN REVIEW)
+        // For user flow: also disable IN REVIEW projects (approvers can still access them)
         val projectStatus = project.status.uppercase()
-        val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED")
+        val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED", "IN REVIEW")
         
         // Check if phase is not active
         if (!phase.isEnabled) return true
@@ -298,7 +299,8 @@ fun AddExpenseScreen(
     }
     
     // Check if project is disabled (including LOCKED status - when planned date > current date)
-    val isProjectDisabled = project.status.uppercase() in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED")
+    // For user flow: also disable IN REVIEW projects (approvers can still access them)
+    val isProjectDisabled = project.status.uppercase() in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED", "IN REVIEW")
     
     // Predefined category options for USER role with an 'Other' option
     val predefinedCategories = remember {

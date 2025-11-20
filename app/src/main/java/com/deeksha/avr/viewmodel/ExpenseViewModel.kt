@@ -302,10 +302,12 @@ class ExpenseViewModel @Inject constructor(
                 val project = _selectedProject.value
                 if (project != null) {
                     val projectStatus = project.status.uppercase()
-                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED")
+                    // For user flow: disable IN REVIEW projects (approvers can still access them via different flows)
+                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED", "IN REVIEW")
                     if (isProjectDisabled) {
                         val errorMessage = when (projectStatus) {
                             "LOCKED" -> "Cannot add expense: Project is locked until planned start date."
+                            "IN REVIEW" -> "Cannot add expense: Project is under review. Please wait for approval."
                             else -> "Cannot add expense: Project is disabled."
                         }
                         _error.value = errorMessage
@@ -600,8 +602,8 @@ class ExpenseViewModel @Inject constructor(
                     _successMessage.value = if (expenseId != null) "Expense updated successfully! ✅" else "Expense submitted successfully! ✅"
                     _isSubmitting.value = false
                     
-                    // Reduced delay for faster navigation while still showing success message
-                    delay(1000) // Reduced from 3 seconds to 1 second
+                    // Minimal delay for faster navigation - notifications are sent asynchronously
+                    delay(300) // Reduced to 300ms for faster submission
                     _successMessage.value = null
                     onSuccess()
                 } else {

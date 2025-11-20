@@ -677,15 +677,23 @@ fun ProjectCard(
     val isReviewRejected = displayStatus == "REVIEW REJECTED"
     val isCompleted = displayStatus == "COMPLETED"
     val isArchived = displayStatus == "ARCHIVED"
-    val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
+    // Check if project is suspended (check both displayStatus and project.status)
+    val isSuspended = displayStatus == "SUSPENDED" || project.status == "SUSPENDED"
     val isMaintenance = displayStatus == "MAINTENANCE"
+    
+    // Check if it's standby (suspended without reason and without suspension date - no active phases)
+    // Standby = project is SUSPENDED but has no suspensionDate and no suspensionReason (auto-suspended due to no active phases)
+    val isStandby = isSuspended && 
+                   project.suspensionDate.isNullOrBlank() && 
+                   project.suspensionReason.isNullOrBlank()
     
     val statusColor = when {
         isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
         isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
         isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
         isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
-        isSuspended -> Color(0xFFFF9800) // Orange for SUSPENDED
+        isStandby -> Color(0xFFFF9800) // Orange for STANDBY
+        isSuspended -> Color(0xFFF44336) // Red for SUSPENDED (with reason)
         isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
         isArchived -> Color(0xFF9E9E9E) // Gray for ARCHIVE
         isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
@@ -697,15 +705,16 @@ fun ProjectCard(
         isLocked -> Color(0xFFE8EAF6) // Light indigo background
         isInReview -> Color(0xFFE0F7FA) // Light cyan background
         isReviewRejected -> Color(0xFFFFEBEE) // Light red background
-        isSuspended -> Color(0xFFFFF3E0) // Light orange background
+        isStandby -> Color(0xFFFFF3E0) // Light orange background for STANDBY
+        isSuspended -> Color(0xFFFFEBEE) // Light red background for SUSPENDED
         isCompleted -> Color(0xFFE3F2FD) // Light blue background
         isArchived -> Color(0xFFEEEEEE) // Light gray background
         isMaintenance -> Color(0xFFF3E5F5) // Light purple background
         else -> Color(0xFFE8F5E9) // Light green background
     }
     
-    // Format suspension date for display
-    val suspensionDateDisplay = if (isSuspended && !project.suspensionDate.isNullOrBlank()) {
+    // Format suspension date for display (only for actual suspensions with reason, not standby)
+    val suspensionDateDisplay = if (isSuspended && !isStandby && !project.suspensionDate.isNullOrBlank()) {
         try {
             val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
             val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
@@ -722,7 +731,8 @@ fun ProjectCard(
         isDraft -> "Draft"
         isLocked -> "Locked"
         isInReview -> "IN REVIEW"
-        isReviewRejected -> "REVIEW REJECTED"
+        isReviewRejected -> "DECLINED"
+        isStandby -> "STANDBY"
         isSuspended -> "SUSPENDED"
         isCompleted -> "Completed"
         isArchived -> "Archived"

@@ -233,8 +233,13 @@ fun ExpenseListScreen(
         project.status.uppercase() == "LOCKED"
     }
     
-    // Combined check: disable Add Expense if project is suspended or locked
-    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked
+    // Check if project is IN REVIEW - disable Add Expense for users (but not for approvers)
+    val isProjectInReview = remember(project.status) {
+        project.status.uppercase() == "IN REVIEW"
+    }
+    
+    // Combined check: disable Add Expense if project is suspended, locked, or IN REVIEW (for user flow only)
+    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked || isProjectInReview
     
     Box(
         modifier = Modifier.fillMaxSize()
@@ -497,191 +502,9 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
-                
-                // Check if planned start date has passed
-                val hasPlannedStartDatePassed = remember(project.startDate) {
-                    if (project.startDate.isNullOrBlank()) {
-                        false
-                    } else {
-                        try {
-                            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                            val plannedStartDate = dateFormatter.parse(project.startDate)
-                            if (plannedStartDate != null) {
-                                val today = java.util.Calendar.getInstance().apply {
-                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                    set(java.util.Calendar.MINUTE, 0)
-                                    set(java.util.Calendar.SECOND, 0)
-                                    set(java.util.Calendar.MILLISECOND, 0)
-                                }.time
-                                
-                                val plannedStartDateAtMidnight = java.util.Calendar.getInstance().apply {
-                                    time = plannedStartDate
-                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                    set(java.util.Calendar.MINUTE, 0)
-                                    set(java.util.Calendar.SECOND, 0)
-                                    set(java.util.Calendar.MILLISECOND, 0)
-                                }.time
-                                
-                                today.time >= plannedStartDateAtMidnight.time
-                            } else {
-                                false
-                            }
-                        } catch (e: Exception) {
-                            false
-                        }
-                    }
-                }
-                
-                // Check maintenance date to determine badge status
-                val maintenanceStatus = remember(project.maintenanceDate) {
-                    // Check if maintenance date is set
-                    if (project.maintenanceDate.isNullOrBlank()) {
-                        null // No maintenance date, use project status
-                    } else {
-                        try {
-                            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                            dateFormatter.isLenient = false
-                            val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
-                            
-                            if (maintenanceDate != null) {
-                                val today = java.util.Calendar.getInstance().apply {
-                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                    set(java.util.Calendar.MINUTE, 0)
-                                    set(java.util.Calendar.SECOND, 0)
-                                    set(java.util.Calendar.MILLISECOND, 0)
-                                }.time
-                                
-                                val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
-                                    time = maintenanceDate
-                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                    set(java.util.Calendar.MINUTE, 0)
-                                    set(java.util.Calendar.SECOND, 0)
-                                    set(java.util.Calendar.MILLISECOND, 0)
-                                }.time
-                                
-                                // Compare dates: if today > maintenance date, it has passed
-                                val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
-                                
-                                // If maintenance date has passed (today > maintenance date), show COMPLETED
-                                // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
-                                if (isMaintenanceDatePassed) {
-                                    "COMPLETED"
-                            } else {
-                                    "MAINTENANCE"
-                                }
-                            } else {
-                                null
-                            }
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }
-                }
-                
-                // Status badge: Priority: Suspended > Maintenance > Draft (if no expenses) > Project status
-                val hasNoExpenses = expenses.isEmpty()
-                // Use isProjectSuspended for suspended status - this takes priority over everything
-                val isSuspended = isProjectSuspended
-                // If suspended, don't show Draft - show Suspended instead
-                val baseStatus = if (isSuspended) {
-                    "SUSPENDED" // Suspended takes priority
-                } else if (hasNoExpenses) {
-                    "DRAFT" // Show Draft only if not suspended
-                } else {
-                    maintenanceStatus ?: project.status
-                }
-                val isDraft = baseStatus == "DRAFT" && !isSuspended // Don't show Draft if suspended
-                val isLocked = baseStatus == "LOCKED"
-                val isInReview = baseStatus == "IN REVIEW"
-                val isReviewRejected = baseStatus == "REVIEW REJECTED"
-                val isCompleted = baseStatus == "COMPLETED"
-                // Maintenance: maintenance date is set and hasn't passed yet
-                val isMaintenance = baseStatus == "MAINTENANCE"
-                
-                // For suspended projects, show light red chip with white text
-                if (isSuspended) {
-                    Column(
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Surface(
-                            color = Color(0xFFEF5350), // Light red background
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(
-                                text = "SUSPENDED",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                } else {
-                val statusColor = when {
-                    isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
-                    isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
-                    isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
-                    isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
-                    isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
-                    isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
-                    else -> Color(0xFF4CAF50) // Green for ACTIVE
-                }
-                val statusBgColor = when {
-                    isDraft -> Color(0xFFFFF3E0) // Light orange background
-                    isLocked -> Color(0xFFE8EAF6) // Light indigo background
-                    isInReview -> Color(0xFFE0F7FA) // Light cyan background
-                    isReviewRejected -> Color(0xFFFFEBEE) // Light red background
-                    isCompleted -> Color(0xFFE3F2FD) // Light blue background
-                    isMaintenance -> Color(0xFFF3E5F5) // Light purple background
-                    else -> Color(0xFFE8F5E9) // Light green background
-                }
-                val statusText = when {
-                    isDraft -> "Draft"
-                    isLocked -> "Locked"
-                    isInReview -> "IN REVIEW"
-                    isReviewRejected -> "REVIEW REJECTED"
-                    isCompleted -> "Completed"
-                    isMaintenance -> "Maintenance"
-                    else -> "Active"
-                }
-                
-                Surface(
-                    color = statusBgColor,
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(statusColor)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        // Show Eye icon beside IN REVIEW status
-                        if (isInReview) {
-                            Icon(
-                                imageVector = Icons.Default.Visibility,
-                                contentDescription = "In Review",
-                                tint = Color(0xFF9C27B0), // Purple color
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = statusText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = statusColor
-                        )
-                    }
-                    }
-                }
             }
             
-            // Show suspension reason with yellow warning icon below the chip if suspended (right aligned)
+            // Show suspension reason with yellow warning icon if suspended (right aligned)
             if (isProjectSuspended && !project.suspensionReason.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(

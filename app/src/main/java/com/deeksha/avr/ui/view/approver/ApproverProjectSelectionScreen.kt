@@ -71,9 +71,81 @@ fun ApproverProjectSelectionScreen(
     // Search state
     var searchQuery by remember { mutableStateOf("") }
     
-    // Filter projects based on search query
+    // Sort projects by status priority: IN_REVIEW, Active, Locked, Maintenance, Completed, Suspended, Declined
+    val statusPriority = mapOf(
+        "IN REVIEW" to 0,
+        "ACTIVE" to 1,
+        "LOCKED" to 2,
+        "MAINTENANCE" to 3,
+        "COMPLETED" to 4,
+        "SUSPENDED" to 5,
+        "REVIEW REJECTED" to 6,
+        "DRAFT" to 7
+    )
+    
+    fun getProjectStatusPriority(project: Project): Int {
+        // Check if project is IN REVIEW first (highest priority)
+        if (project.status == "IN REVIEW") {
+            return statusPriority["IN REVIEW"] ?: 99
+        }
+        
+        // Check suspension status
+        val suspensionStatus = if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                if (suspensionDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = suspensionDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    if (today.time <= suspensionDateAtMidnight.time) "SUSPENDED" else null
+                } else null
+            } catch (e: Exception) { null }
+        } else null
+        
+        // Check maintenance status
+        val maintenanceStatus = if (!project.maintenanceDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                if (maintenanceDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = maintenanceDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    if (today.time > maintenanceDateAtMidnight.time) "COMPLETED" else "MAINTENANCE"
+                } else null
+            } catch (e: Exception) { null }
+        } else null
+        
+        val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+        return statusPriority[displayStatus] ?: 99
+    }
+    
+    // Filter projects based on search query and sort by status priority
     val filteredProjects = remember(projects, searchQuery) {
-        if (searchQuery.isBlank()) {
+        val filtered = if (searchQuery.isBlank()) {
             projects
         } else {
             projects.filter { project ->
@@ -82,6 +154,8 @@ fun ApproverProjectSelectionScreen(
                 project.description?.contains(searchQuery, ignoreCase = true) == true
             }
         }
+        // Sort by status priority
+        filtered.sortedBy { getProjectStatusPriority(it) }
     }
     
     // Get current user from AuthViewModel
@@ -537,7 +611,8 @@ fun ApproverProjectSelectionScreen(
                                 },
                                 onChatClick = {},
                                 projectNotifications = notifications.filter { it.projectId == project.id },
-                                showChatIcon = false
+                                showChatIcon = false,
+                                disableInReview = false // Enable IN REVIEW projects for approvers
                             )
                         }
                     }

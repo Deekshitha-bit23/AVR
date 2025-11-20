@@ -77,6 +77,83 @@ fun NewProjectSelectionScreen(
     // Use currentUser.uid if available, otherwise fall back to passed currentUserId
     val effectiveUserId = currentUser?.phone ?: "1234567891"
     
+    // Sort projects by status priority: IN_REVIEW, Active, Locked, Maintenance, Completed, Suspended, Declined
+    val statusPriority = mapOf(
+        "IN REVIEW" to 0,
+        "ACTIVE" to 1,
+        "LOCKED" to 2,
+        "MAINTENANCE" to 3,
+        "COMPLETED" to 4,
+        "SUSPENDED" to 5,
+        "REVIEW REJECTED" to 6,
+        "DRAFT" to 7
+    )
+    
+    fun getProjectStatusPriority(project: Project): Int {
+        // Check if project is IN REVIEW first (highest priority)
+        if (project.status == "IN REVIEW") {
+            return statusPriority["IN REVIEW"] ?: 99
+        }
+        
+        // Check suspension status
+        val suspensionStatus = if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val suspensionDate = dateFormatter.parse(project.suspensionDate)
+                if (suspensionDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = suspensionDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    if (today.time <= suspensionDateAtMidnight.time) "SUSPENDED" else null
+                } else null
+            } catch (e: Exception) { null }
+        } else null
+        
+        // Check maintenance status
+        val maintenanceStatus = if (!project.maintenanceDate.isNullOrBlank()) {
+            try {
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                dateFormatter.isLenient = false
+                val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+                if (maintenanceDate != null) {
+                    val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = maintenanceDate
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    if (today.time > maintenanceDateAtMidnight.time) "COMPLETED" else "MAINTENANCE"
+                } else null
+            } catch (e: Exception) { null }
+        } else null
+        
+        val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+        return statusPriority[displayStatus] ?: 99
+    }
+    
+    // Sort projects by status priority
+    val sortedProjects = remember(projects) {
+        projects.sortedBy { getProjectStatusPriority(it) }
+    }
+    
     // Track if we've attempted to refresh authentication
     var hasAttemptedAuthRefresh by remember { mutableStateOf(false) }
     
@@ -392,7 +469,7 @@ fun NewProjectSelectionScreen(
                 }
                 else -> {
                     Text(
-                        text = "${projects.size} ${if (projects.size == 1) "project" else "projects"}",
+                        text = "${sortedProjects.size} ${if (sortedProjects.size == 1) "project" else "projects"}",
                         fontSize = 15.sp,
                         color = Color(0xFF666666),
                         modifier = Modifier.padding(bottom = 20.dp)
@@ -401,7 +478,7 @@ fun NewProjectSelectionScreen(
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(projects) { project ->
+                        items(sortedProjects) { project ->
                             NewProjectCard(
                                 project = project,
                                 onProjectClick = { project.id?.let { onProjectSelected(it) } },
@@ -422,7 +499,8 @@ fun NewProjectCard(
     onProjectClick: () -> Unit,
     onChatClick: () -> Unit = {},
     projectNotifications: List<com.deeksha.avr.model.Notification> = emptyList(),
-    showChatIcon: Boolean = true
+    showChatIcon: Boolean = true,
+    disableInReview: Boolean = true // Default true for user flow, false for approver flow
 ) {
                     // Check suspension status from backend
                     val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
@@ -556,15 +634,23 @@ fun NewProjectCard(
                     val isReviewRejected = displayStatus == "REVIEW REJECTED"
                     val isCompleted = displayStatus == "COMPLETED"
                     val isArchived = displayStatus == "ARCHIVED"
-                    val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
+                    // Check if project is suspended (check both displayStatus and project.status)
+                    val isSuspended = displayStatus == "SUSPENDED" || project.status == "SUSPENDED"
                     val isMaintenance = displayStatus == "MAINTENANCE"
+                    
+                    // Check if it's standby (suspended without reason and without suspension date - no active phases)
+                    // Standby = project is SUSPENDED but has no suspensionDate and no suspensionReason (auto-suspended due to no active phases)
+                    val isStandby = isSuspended && 
+                                   project.suspensionDate.isNullOrBlank() && 
+                                   project.suspensionReason.isNullOrBlank()
     
                     val statusColor = when {
                         isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
                         isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
         isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
         isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
-        isSuspended -> Color(0xFFFF9800) // Orange for SUSPENDED
+        isStandby -> Color(0xFFFF9800) // Orange for STANDBY
+        isSuspended -> Color(0xFFF44336) // Red for SUSPENDED (with reason)
         isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
         isArchived -> Color(0xFF9E9E9E) // Gray for ARCHIVE
         isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
@@ -576,15 +662,16 @@ fun NewProjectCard(
                         isLocked -> Color(0xFFE8EAF6) // Light indigo background
         isInReview -> Color(0xFFE0F7FA) // Light cyan background
         isReviewRejected -> Color(0xFFFFEBEE) // Light red background
-                        isSuspended -> Color(0xFFFFF3E0) // Light orange background
+        isStandby -> Color(0xFFFFF3E0) // Light orange background for STANDBY
+        isSuspended -> Color(0xFFFFEBEE) // Light red background for SUSPENDED
         isCompleted -> Color(0xFFE3F2FD) // Light blue background
         isArchived -> Color(0xFFEEEEEE) // Light gray background
         isMaintenance -> Color(0xFFF3E5F5) // Light purple background
                         else -> Color(0xFFE8F5E9) // Light green background
                     }
                     
-                    // Format suspension date for display
-                    val suspensionDateDisplay = if (isSuspended && !project.suspensionDate.isNullOrBlank()) {
+                    // Format suspension date for display (only for actual suspensions with reason, not standby)
+                    val suspensionDateDisplay = if (isSuspended && !isStandby && !project.suspensionDate.isNullOrBlank()) {
                         try {
                             val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                             val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
@@ -601,7 +688,8 @@ fun NewProjectCard(
         isDraft -> "Draft"
         isLocked -> "Locked"
         isInReview -> "IN REVIEW"
-        isReviewRejected -> "REVIEW REJECTED"
+        isReviewRejected -> "DECLINED"
+        isStandby -> "STANDBY"
         isSuspended -> "SUSPENDED"
         isCompleted -> "Completed"
         isArchived -> "Archived"
@@ -609,8 +697,10 @@ fun NewProjectCard(
         else -> "Active"
     }
     
-    // Check if project is IN REVIEW - disable for User role
-    val isInReviewDisabled = isInReview
+    // Check if project is IN REVIEW - disable based on disableInReview parameter
+    // For user flow: disableInReview = true (default), so IN REVIEW projects are disabled
+    // For approver flow: disableInReview = false, so IN REVIEW projects are enabled
+    val isInReviewDisabled = isInReview && disableInReview
     
     Card(
         modifier = Modifier

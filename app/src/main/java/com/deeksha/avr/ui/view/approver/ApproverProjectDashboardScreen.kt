@@ -492,9 +492,11 @@ fun ApproverProjectDashboardScreen(
                             } else {
                                 maintenanceStatus ?: (project?.status ?: "ACTIVE")
                             }
+                            // Transform display status text - show "DECLINED" instead of "REVIEW REJECTED"
+                            val displayStatusText = if (displayStatus == "REVIEW REJECTED") "DECLINED" else displayStatus
                             android.util.Log.d("ApproverDashboard", "Display status: $displayStatus (project status: ${project?.status}, maintenanceStatus: $maintenanceStatus)")
                             Text(
-                                text = displayStatus,
+                                text = displayStatusText,
                                 fontSize = 12.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center
@@ -1078,8 +1080,17 @@ private fun ApproverNavigationDrawer(
         project?.status?.uppercase() == "LOCKED"
     }
     
-    // Combined check: disable Add Expense if project is suspended or locked
-    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked
+    // Check if project is IN REVIEW
+    val isProjectInReview = remember(project?.status) {
+        project?.status?.uppercase() == "IN REVIEW"
+    }
+    
+    // Combined check: disable Add Expense if project is suspended, locked, or IN REVIEW
+    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked || isProjectInReview
+    // Disable Pending Approvals for suspended or IN REVIEW projects
+    val isPendingApprovalsDisabled = isProjectSuspended || isProjectInReview
+    // Disable Dashboard and Chats for locked or IN REVIEW projects
+    val isDashboardAndChatsDisabled = isProjectLocked || isProjectInReview
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
         drawerContainerColor = Color(0xFFFCE4EC)
@@ -1112,18 +1123,20 @@ private fun ApproverNavigationDrawer(
             
             ColorfulDrawerMenuItem(
                 icon = Icons.Default.CheckCircle,
-                iconColor = Color.White,
-                backgroundColor = Color(0xFF4285F4),
+                iconColor = if (isDashboardAndChatsDisabled) Color(0xFF999999) else Color.White,
+                backgroundColor = if (isDashboardAndChatsDisabled) Color(0xFFCCCCCC) else Color(0xFF4285F4),
                 title = "Dashboard",
-                onClick = onNavigateToDashboard
+                onClick = { if (!isDashboardAndChatsDisabled) onNavigateToDashboard() },
+                enabled = !isDashboardAndChatsDisabled
             )
             
             ColorfulDrawerMenuItem(
                 icon = Icons.Default.Notifications,
-                iconColor = Color.White,
-                backgroundColor = Color(0xFFFF9800),
+                iconColor = if (isPendingApprovalsDisabled) Color(0xFF999999) else Color.White,
+                backgroundColor = if (isPendingApprovalsDisabled) Color(0xFFCCCCCC) else Color(0xFFFF9800),
                 title = "Pending Approvals",
-                onClick = onNavigateToPendingApprovals                              
+                onClick = { if (!isPendingApprovalsDisabled) onNavigateToPendingApprovals() },
+                enabled = !isPendingApprovalsDisabled
             )
             
             ColorfulDrawerMenuItem(
@@ -1148,10 +1161,11 @@ private fun ApproverNavigationDrawer(
             
             ColorfulDrawerMenuItem(
                 icon = Icons.Default.Person,
-                iconColor = Color.White,
-                backgroundColor = Color(0xFF00BCD4),
+                iconColor = if (isDashboardAndChatsDisabled) Color(0xFF999999) else Color.White,
+                backgroundColor = if (isDashboardAndChatsDisabled) Color(0xFFCCCCCC) else Color(0xFF00BCD4),
                 title = "Chats",
-                onClick = { onNavigateToChat(projectId, projectName) }
+                onClick = { if (!isDashboardAndChatsDisabled) onNavigateToChat(projectId, projectName) },
+                enabled = !isDashboardAndChatsDisabled
             )
         }
     }
@@ -1923,16 +1937,31 @@ private fun ProjectOverviewSection(
                     val isReviewRejected = displayStatus == "REVIEW REJECTED"
                     val isCompleted = displayStatus == "COMPLETED"
                     val isArchived = displayStatus == "ARCHIVED"
-                    // Suspended: check backend suspension fields
-                    val isSuspended = displayStatus == "SUSPENDED" && project?.isSuspended == true
+                    // Check if project is suspended (check both displayStatus and project.status)
+                    val isSuspended = displayStatus == "SUSPENDED" || project?.status == "SUSPENDED"
                     // Maintenance: maintenance date is set and hasn't passed yet
                     val isMaintenance = displayStatus == "MAINTENANCE"
+                    
+                    // Check if it's standby (suspended without reason and without suspension date - no active phases)
+                    // Standby = project is SUSPENDED but has no suspensionDate and no suspensionReason (auto-suspended due to no active phases)
+                    val isStandby = isSuspended && 
+                                   (project?.suspensionDate.isNullOrBlank()) && 
+                                   (project?.suspensionReason.isNullOrBlank())
+                    
+                    // Transform display status text - show "DECLINED" instead of "REVIEW REJECTED", "STANDBY" instead of "SUSPENDED" when no reason
+                    val displayStatusText = when {
+                        displayStatus == "REVIEW REJECTED" -> "DECLINED"
+                        isStandby -> "STANDBY"
+                        else -> displayStatus
+                    }
+                    
                     val statusColor = when {
                         isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
                         isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
                         isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
                         isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
-                        isSuspended -> Color(0xFFFF9800) // Orange for SUSPENDED
+                        isStandby -> Color(0xFFFF9800) // Orange for STANDBY
+                        isSuspended -> Color(0xFFF44336) // Red for SUSPENDED (with reason)
                         isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
                         isArchived -> Color(0xFF9E9E9E) // Gray for ARCHIVE
                         isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
@@ -1965,7 +1994,7 @@ private fun ProjectOverviewSection(
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
-                                text = displayStatus,
+                                text = displayStatusText,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black,
@@ -1975,7 +2004,7 @@ private fun ProjectOverviewSection(
                         }
                     } else if (isMaintenance) {
                         Text(
-                            text = displayStatus,
+                            text = displayStatusText,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black,
@@ -1984,7 +2013,7 @@ private fun ProjectOverviewSection(
                         )
                     } else {
                         Text(
-                            text = displayStatus,
+                            text = displayStatusText,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
