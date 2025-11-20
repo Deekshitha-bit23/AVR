@@ -35,6 +35,7 @@ import com.deeksha.avr.viewmodel.TemporaryApproverViewModel
 fun ApproverNotificationScreen(
     onNavigateBack: () -> Unit,
     onNavigateToApproverProjectDashboard: (String) -> Unit,
+    onNavigateToApproverProjectReview: (String) -> Unit = { _ -> }, // Navigation to project review screen
     onNavigateToPendingApprovals: (String) -> Unit,
     onNavigateToChat: (String, String, String) -> Unit = { _, _, _ -> }, // projectId, chatId, otherUserName
     notificationViewModel: NotificationViewModel = hiltViewModel(),
@@ -224,6 +225,7 @@ fun ApproverNotificationScreen(
                                 handleApproverNotificationClick(
                                     notification = notification,
                                     onNavigateToApproverProjectDashboard = onNavigateToApproverProjectDashboard,
+                                    onNavigateToApproverProjectReview = onNavigateToApproverProjectReview,
                                     onNavigateToPendingApprovals = onNavigateToPendingApprovals,
                                     onNavigateToChat = onNavigateToChat,
                                     onMarkAsRead = {
@@ -355,6 +357,7 @@ private fun ApproverNotificationItem(
 private fun handleApproverNotificationClick(
     notification: Notification,
     onNavigateToApproverProjectDashboard: (String) -> Unit,
+    onNavigateToApproverProjectReview: (String) -> Unit,
     onNavigateToPendingApprovals: (String) -> Unit,
     onNavigateToChat: (String, String, String) -> Unit,
     onMarkAsRead: () -> Unit
@@ -369,6 +372,10 @@ private fun handleApproverNotificationClick(
                 // For delegation removed notifications, just mark as read and don't navigate
                 // The notification will disappear from the list
                 return
+            }
+            NotificationType.PROJECT_ASSIGNMENT -> {
+                // For new project assignments, navigate to project review screen
+                onNavigateToApproverProjectReview(notification.projectId)
             }
             NotificationType.EXPENSE_SUBMITTED -> {
                 // Navigate to pending approvals for new expense submissions

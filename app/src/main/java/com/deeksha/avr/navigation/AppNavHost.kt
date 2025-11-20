@@ -946,6 +946,9 @@ fun AppNavHost(
                 onNavigateToApproverProjectDashboard = { projectId ->
                     navController.navigate(Screen.ApproverProjectDashboard.createRoute(projectId))
                 },
+                onNavigateToApproverProjectReview = { projectId ->
+                    navController.navigate(Screen.ApproverProjectReview.createRoute(projectId))
+                },
                 onNavigateToPendingApprovals = { projectId ->
                     navController.navigate(Screen.ProjectPendingApprovals.createRoute(projectId))
                 },

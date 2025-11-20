@@ -7,6 +7,7 @@ import java.util.Date
  */
 data class ProjectDraft(
     val id: String = java.util.UUID.randomUUID().toString(), // Unique ID for each draft
+    val projectId: String? = null, // ID of the project if this draft is for an existing project
     val projectName: String = "",
     val description: String = "",
     val client: String = "",

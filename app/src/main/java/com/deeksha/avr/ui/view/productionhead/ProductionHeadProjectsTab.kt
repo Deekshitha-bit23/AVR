@@ -713,17 +713,35 @@ fun ProductionHeadProjectCardWithStatus(
     }
     
     // Check maintenance date
-    val maintenanceStatus = remember(project.maintenanceDate) {
-        if (project.maintenanceDate.isNullOrBlank()) {
-            null
+    // If project is IN REVIEW, skip maintenance check
+    val isProjectInReview = project.status == "IN REVIEW"
+    
+    val maintenanceStatus = remember(project.maintenanceDate, project.handoverDate, project.status) {
+        // If project is IN REVIEW, don't check maintenance dates
+        if (isProjectInReview) {
+            return@remember null
+        }
+        
+        // Check if both handover and maintenance dates are set
+        if (project.handoverDate.isNullOrBlank() || project.maintenanceDate.isNullOrBlank()) {
+            null // Missing dates, use project status
         } else {
             try {
                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                 dateFormatter.isLenient = false
+                val handoverDate = dateFormatter.parse(project.handoverDate)
                 val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
                 
-                if (maintenanceDate != null) {
+                if (handoverDate != null && maintenanceDate != null) {
                     val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = handoverDate
                         set(java.util.Calendar.HOUR_OF_DAY, 0)
                         set(java.util.Calendar.MINUTE, 0)
                         set(java.util.Calendar.SECOND, 0)
@@ -738,12 +756,31 @@ fun ProductionHeadProjectCardWithStatus(
                         set(java.util.Calendar.MILLISECOND, 0)
                     }.time
                     
+                    // Check if handover date has passed
+                    val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
+                    // Check if maintenance date has passed
                     val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
                     
-                    if (isMaintenanceDatePassed) {
+                    // Calculate days since maintenance date passed
+                    val daysSinceMaintenance = if (isMaintenanceDatePassed) {
+                        val diffInMillis = today.time - maintenanceDateAtMidnight.time
+                        val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
+                        diffInDays
+                    } else {
+                        0L
+                    }
+                    
+                    // Show MAINTENANCE only if handover date has passed AND maintenance date hasn't passed
+                    if (isHandoverDatePassed && !isMaintenanceDatePassed) {
+                        "MAINTENANCE"
+                    } else if (isMaintenanceDatePassed && daysSinceMaintenance >= 30) {
+                        // If 30 days have passed since maintenance date, show ARCHIVED
+                        "ARCHIVED"
+                    } else if (isMaintenanceDatePassed) {
+                        // Maintenance date has passed but less than 30 days, show COMPLETED
                         "COMPLETED"
                     } else {
-                        "MAINTENANCE"
+                        null // Use project status
                     }
                 } else {
                     null
@@ -754,37 +791,44 @@ fun ProductionHeadProjectCardWithStatus(
         }
     }
     
-    // Priority: Suspension > Maintenance > Project Status
-    val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+    // Priority: IN REVIEW (always show) > Suspension > Maintenance > Project Status
+    val displayStatus = if (isProjectInReview) {
+        "IN REVIEW"
+    } else {
+        suspensionStatus ?: maintenanceStatus ?: project.status
+    }
     
     val isDraft = displayStatus == "DRAFT"
     val isLocked = displayStatus == "LOCKED"
     val isInReview = displayStatus == "IN REVIEW"
     val isReviewRejected = displayStatus == "REVIEW REJECTED"
     val isCompleted = displayStatus == "COMPLETED"
+    val isArchived = displayStatus == "ARCHIVED"
     val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
     val isMaintenance = displayStatus == "MAINTENANCE"
     
     val statusColor = when {
-        isDraft -> Color(0xFFFF9800)
-        isLocked -> Color(0xFF9C27B0)
-        isInReview -> Color(0xFF9C27B0)
-        isReviewRejected -> Color(0xFFF44336)
-        isSuspended -> Color(0xFFD32F2F)
-        isCompleted -> Color(0xFF9E9E9E)
-        isMaintenance -> Color(0xFFFFC107)
-        else -> Color(0xFF4CAF50)
+        isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
+        isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
+        isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
+        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
+        isSuspended -> Color(0xFFFF9800) // Orange for SUSPENDED
+        isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
+        isArchived -> Color(0xFF9E9E9E) // Gray for ARCHIVE
+        isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
+        else -> Color(0xFF4CAF50) // Green for ACTIVE
     }
     
     val statusBgColor = when {
-        isDraft -> Color(0xFFFFF3E0)
-        isLocked -> Color(0xFFF3E5F5)
-        isInReview -> Color(0xFFF3E5F5)
-        isReviewRejected -> Color(0xFFFFEBEE)
-        isSuspended -> Color(0xFFFFEBEE)
-        isCompleted -> Color(0xFFF5F5F5)
-        isMaintenance -> Color(0xFFFFF8E1)
-        else -> Color(0xFFE8F5E9)
+        isDraft -> Color(0xFFFFF3E0) // Light orange background
+        isLocked -> Color(0xFFE8EAF6) // Light indigo background
+        isInReview -> Color(0xFFE0F7FA) // Light cyan background
+        isReviewRejected -> Color(0xFFFFEBEE) // Light red background
+        isSuspended -> Color(0xFFFFF3E0) // Light orange background
+        isCompleted -> Color(0xFFE3F2FD) // Light blue background
+        isArchived -> Color(0xFFEEEEEE) // Light gray background
+        isMaintenance -> Color(0xFFF3E5F5) // Light purple background
+        else -> Color(0xFFE8F5E9) // Light green background
     }
     
     // Format suspension date for display
@@ -808,6 +852,7 @@ fun ProductionHeadProjectCardWithStatus(
         isReviewRejected -> "REVIEW REJECTED"
         isSuspended -> "SUSPENDED"
         isCompleted -> "Completed"
+        isArchived -> "Archived"
         isMaintenance -> "Maintenance"
         else -> "Active"
     }
@@ -917,59 +962,6 @@ fun ProductionHeadProjectCardWithStatus(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Date range if available - moved to right side
-                // Format date in "MMM dd, yyyy" format (e.g., "Apr 12, 2024 - Dec 30, 2026")
-                val formattedDateRange = remember(project.startDate, project.endDate) {
-                    if (project.startDate != null && !project.startDate.isNullOrBlank()) {
-                        val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                        val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
-                        try {
-                            val startDate = inputFormatter.parse(project.startDate)
-                            if (project.endDate != null && !project.endDate.isNullOrBlank()) {
-                                val endDate = inputFormatter.parse(project.endDate)
-                                if (startDate != null && endDate != null) {
-                                    "${outputFormatter.format(startDate)} - ${outputFormatter.format(endDate)}"
-                                } else {
-                                    "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
-                                }
-                            } else {
-                                if (startDate != null) {
-                                    outputFormatter.format(startDate)
-                                } else {
-                                    FormatUtils.formatDate(project.startDate)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            if (project.endDate != null && !project.endDate.isNullOrBlank()) {
-                                "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
-                            } else {
-                                FormatUtils.formatDate(project.startDate)
-                            }
-                        }
-                    } else {
-                        null
-                    }
-                }
-                
-                if (formattedDateRange != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Icon(
-                            Icons.Default.DateRange,
-                            contentDescription = null,
-                            tint = Color.Gray,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = formattedDateRange,
-                            fontSize = 12.sp,
-                            color = Color.Gray
-                        )
-                    }
-                }
                 // Status badge and edit icon row
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1036,6 +1028,112 @@ fun ProductionHeadProjectCardWithStatus(
                                 )
                             }
                         }
+                        }
+                        
+                        // Client name and Location below status badge (right-aligned)
+                        if (!project.client.isNullOrBlank() || !project.location.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // Location
+                                if (!project.location.isNullOrBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        Icon(
+                                            Icons.Default.LocationOn,
+                                            contentDescription = null,
+                                            tint = Color.Gray,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = project.location,
+                                            fontSize = 12.sp,
+                                            color = Color.Gray
+                                        )
+                                    }
+                                }
+                                
+                                // Client name
+                                if (!project.client.isNullOrBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Business,
+                                            contentDescription = null,
+                                            tint = Color.Gray,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = project.client,
+                                            fontSize = 12.sp,
+                                            color = Color.Gray
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // Date range below client/location
+                        // Format date in "MMM dd, yyyy" format (e.g., "Apr 12, 2024 - Dec 30, 2026")
+                        val formattedDateRange = remember(project.startDate, project.endDate) {
+                            if (project.startDate != null && !project.startDate.isNullOrBlank()) {
+                                val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+                                try {
+                                    val startDate = inputFormatter.parse(project.startDate)
+                                    if (project.endDate != null && !project.endDate.isNullOrBlank()) {
+                                        val endDate = inputFormatter.parse(project.endDate)
+                                        if (startDate != null && endDate != null) {
+                                            "${outputFormatter.format(startDate)} - ${outputFormatter.format(endDate)}"
+                                        } else {
+                                            "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
+                                        }
+                                    } else {
+                                        if (startDate != null) {
+                                            outputFormatter.format(startDate)
+                                        } else {
+                                            FormatUtils.formatDate(project.startDate)
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    if (project.endDate != null && !project.endDate.isNullOrBlank()) {
+                                        "${FormatUtils.formatDate(project.startDate)} - ${FormatUtils.formatDate(project.endDate)}"
+                                    } else {
+                                        FormatUtils.formatDate(project.startDate)
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                        }
+                        
+                        if (formattedDateRange != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Icon(
+                                    Icons.Default.DateRange,
+                                    contentDescription = null,
+                                    tint = Color.Gray,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = formattedDateRange,
+                                    fontSize = 12.sp,
+                                    color = Color.Gray
+                                )
+                            }
                         }
                     }
                     

@@ -799,69 +799,25 @@ class ProductionHeadViewModel @Inject constructor(
                             }
                         }
                         "MAINTENANCE" -> {
-                            // If handoverDate > current date, set handoverDate = current date
-                            if (finalHandoverDate != null && !finalHandoverDate.isNullOrBlank()) {
-                                try {
-                                    val handoverDateParsed = dateFormatter.parse(finalHandoverDate)
-                                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
-                                        time = handoverDateParsed
-                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                        set(java.util.Calendar.MINUTE, 0)
-                                        set(java.util.Calendar.SECOND, 0)
-                                        set(java.util.Calendar.MILLISECOND, 0)
-                                    }.time
-                                    
-                                    if (handoverDateParsed != null && handoverDateAtMidnight.after(today)) {
-                                        finalHandoverDate = todayString
-                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing handoverDate: ${e.message}", e)
-                                }
+                            // Always set handoverDate to today's date when status is MAINTENANCE
+                            finalHandoverDate = todayString
+                            android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
+                            
+                            // If changing from COMPLETED to MAINTENANCE, set maintenance date to 1 month from now
+                            if (originalProjectStatus == "COMPLETED") {
+                                val calendar = java.util.Calendar.getInstance()
+                                calendar.time = today
+                                calendar.add(java.util.Calendar.MONTH, 1) // Add 1 month
+                                val oneMonthFromNow = calendar.time
+                                finalMaintenanceDate = dateFormatter.format(oneMonthFromNow)
+                                android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to 1 month from now (COMPLETED -> MAINTENANCE): ${finalMaintenanceDate}")
                             }
                         }
                         "COMPLETED" -> {
-                            // If handoverDate > current date, set handoverDate = current date
-                            if (finalHandoverDate != null && !finalHandoverDate.isNullOrBlank()) {
-                                try {
-                                    val handoverDateParsed = dateFormatter.parse(finalHandoverDate)
-                                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
-                                        time = handoverDateParsed
-                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                        set(java.util.Calendar.MINUTE, 0)
-                                        set(java.util.Calendar.SECOND, 0)
-                                        set(java.util.Calendar.MILLISECOND, 0)
-                                    }.time
-                                    
-                                    if (handoverDateParsed != null && handoverDateAtMidnight.after(today)) {
-                                        finalHandoverDate = todayString
-                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for COMPLETED status: $todayString")
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing handoverDate: ${e.message}", e)
-                                }
-                            }
-                            
-                            // If maintenanceDate > current date, set maintenanceDate = current date
-                            if (finalMaintenanceDate != null && !finalMaintenanceDate.isNullOrBlank()) {
-                                try {
-                                    val maintenanceDateParsed = dateFormatter.parse(finalMaintenanceDate)
-                                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
-                                        time = maintenanceDateParsed
-                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                        set(java.util.Calendar.MINUTE, 0)
-                                        set(java.util.Calendar.SECOND, 0)
-                                        set(java.util.Calendar.MILLISECOND, 0)
-                                    }.time
-                                    
-                                    if (maintenanceDateParsed != null && maintenanceDateAtMidnight.after(today)) {
-                                        finalMaintenanceDate = todayString
-                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing maintenanceDate: ${e.message}", e)
-                                }
-                            }
+                            // Always set maintenanceDate to today's date when status is COMPLETED
+                            // Handover Date should remain unchanged (fixed according to latest phase's end date)
+                            finalMaintenanceDate = todayString
+                            android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
                         }
                     }
                 }

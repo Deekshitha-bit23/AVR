@@ -1067,10 +1067,91 @@ class ProjectRepository @Inject constructor(
                 batch.set(doc, phase)
             }
             batch.commit().await()
+            
+            // After phases are added, calculate and update handover and maintenance dates
+            calculateAndUpdateProjectDates(customerId, projectId)
+            
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error adding phases to project: ${e.message}")
             Result.failure(e)
+        }
+    }
+    
+    /**
+     * Calculate handover date (last phase's end date) and maintenance date (handover + 1 month)
+     * and update the project document
+     */
+    private suspend fun calculateAndUpdateProjectDates(customerId: String, projectId: String) {
+        try {
+            // Get all phases for this project
+            val phases = getPhasesForProject(projectId)
+            
+            if (phases.isEmpty()) {
+                Log.w("ProjectRepository", "⚠️ No phases found for project $projectId, skipping date calculation")
+                return
+            }
+            
+            // Find the last phase's end date (the phase with the latest end date)
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            var latestEndDate: java.util.Date? = null
+            var latestEndDateString: String? = null
+            
+            phases.forEach { phase ->
+                if (!phase.endDate.isNullOrBlank()) {
+                    try {
+                        val endDate = dateFormatter.parse(phase.endDate)
+                        if (endDate != null) {
+                            if (latestEndDate == null || endDate.after(latestEndDate)) {
+                                latestEndDate = endDate
+                                latestEndDateString = phase.endDate
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e("ProjectRepository", "⚠️ Error parsing phase end date: ${phase.endDate}, ${e.message}")
+                    }
+                }
+            }
+            
+            if (latestEndDateString == null) {
+                Log.w("ProjectRepository", "⚠️ No valid end dates found in phases, skipping date calculation")
+                return
+            }
+            
+            // Handover date = last phase's end date
+            val handoverDate = latestEndDateString
+            
+            // Maintenance date = handover date + 1 month
+            val maintenanceDate = if (latestEndDate != null) {
+                val calendar = java.util.Calendar.getInstance()
+                calendar.time = latestEndDate
+                calendar.add(java.util.Calendar.MONTH, 1)
+                dateFormatter.format(calendar.time)
+            } else {
+                null
+            }
+            
+            // Update project document with calculated dates
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("Projects")
+                .document(projectId)
+            
+            val updateData = mutableMapOf<String, Any>(
+                "handoverDate" to handoverDate,
+                "updatedAt" to com.google.firebase.Timestamp.now()
+            )
+            
+            if (maintenanceDate != null) {
+                updateData["maintenanceDate"] = maintenanceDate
+            }
+            
+            projectRef.update(updateData).await()
+            
+            Log.d("ProjectRepository", "✅ Updated project dates - handoverDate: $handoverDate, maintenanceDate: $maintenanceDate")
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error calculating and updating project dates: ${e.message}", e)
+            // Don't fail the entire operation if date calculation fails
         }
     }
     
@@ -1083,6 +1164,10 @@ class ProjectRepository @Inject constructor(
                 .document(projectId)
                 .collection("phases")
             val docRef = phasesCol.add(phase).await()
+            
+            // After phase is added, recalculate and update handover and maintenance dates
+            calculateAndUpdateProjectDates(customerId, projectId)
+            
             Result.success(docRef.id)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error adding phase to project: ${e.message}")
@@ -1238,6 +1323,9 @@ class ProjectRepository @Inject constructor(
                 return Result.failure(Exception("endDate was not updated correctly"))
             }
             
+            // Recalculate project handover and maintenance dates after phase completion
+            calculateAndUpdateProjectDates(customerId, projectId)
+            
             Log.d("ProjectRepository", "✅ Phase $phaseId completed successfully: endDate=$endDate, isEnabled=false")
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1309,6 +1397,11 @@ class ProjectRepository @Inject constructor(
                 .document(phaseId)
                 .update(updateData)
                 .await()
+            
+            // If end date was updated, recalculate project handover and maintenance dates
+            if (endDate != null) {
+                calculateAndUpdateProjectDates(customerId, projectId)
+            }
             
             Log.d("ProjectRepository", "✅ Phase details updated successfully (endDate: $endDate)")
             Result.success(Unit)

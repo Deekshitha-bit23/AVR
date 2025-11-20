@@ -899,7 +899,12 @@ fun NewProjectScreen(
                         IconButton(
                             onClick = { 
                                 // Save current form state as draft
+                                // Preserve the draft ID and projectId if we're updating an existing draft
+                                val existingDraftId = selectedDraftIdState
+                                val existingDraft = existingDraftId?.let { draftManager.loadDraftById(it) }
                                 val draft = ProjectDraft(
+                                    id = existingDraftId ?: java.util.UUID.randomUUID().toString(), // Use existing ID if available, otherwise generate new
+                                    projectId = projectIdForResubmission ?: existingDraft?.projectId, // Use projectIdForResubmission or existing draft's projectId
                                     projectName = projectName,
                                     description = description,
                                     client = client,

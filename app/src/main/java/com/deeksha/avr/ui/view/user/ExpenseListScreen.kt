@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -227,6 +228,14 @@ fun ExpenseListScreen(
         project.isSuspended == true
     }
     
+    // Check if project is locked - disable Add Expense if project is locked
+    val isProjectLocked = remember(project.status) {
+        project.status.uppercase() == "LOCKED"
+    }
+    
+    // Combined check: disable Add Expense if project is suspended or locked
+    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked
+    
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -367,8 +376,8 @@ fun ExpenseListScreen(
         }
         }
         
-        // Floating Action Button - Full width (disabled if project is suspended)
-        if (isProjectSuspended) {
+        // Floating Action Button - Full width (disabled if project is suspended or locked)
+        if (isAddExpenseDisabled) {
             // Disabled state - non-clickable Surface
             Surface(
                 modifier = Modifier
@@ -609,22 +618,22 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                     }
                 } else {
                 val statusColor = when {
-                    isDraft -> Color(0xFFFF9800)
-                    isLocked -> Color(0xFF9C27B0)
-                    isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
-                    isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
-                    isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
-                    isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
-                    else -> Color(0xFF34C759)
+                    isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
+                    isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
+                    isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
+                    isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
+                    isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
+                    isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
+                    else -> Color(0xFF4CAF50) // Green for ACTIVE
                 }
                 val statusBgColor = when {
-                    isDraft -> Color(0xFFFFF3E0)
-                    isLocked -> Color(0xFFF3E5F5)
-                    isInReview -> Color(0xFFF3E5F5) // Purple background for IN REVIEW
-                    isReviewRejected -> Color(0xFFFFEBEE) // Red background for REVIEW REJECTED
-                    isCompleted -> Color(0xFFF5F5F5) // Light gray background for Completed
-                    isMaintenance -> Color(0xFFFFF8E1) // Light amber background for Maintenance
-                    else -> Color(0xFFE8F5E9)
+                    isDraft -> Color(0xFFFFF3E0) // Light orange background
+                    isLocked -> Color(0xFFE8EAF6) // Light indigo background
+                    isInReview -> Color(0xFFE0F7FA) // Light cyan background
+                    isReviewRejected -> Color(0xFFFFEBEE) // Light red background
+                    isCompleted -> Color(0xFFE3F2FD) // Light blue background
+                    isMaintenance -> Color(0xFFF3E5F5) // Light purple background
+                    else -> Color(0xFFE8F5E9) // Light green background
                 }
                 val statusText = when {
                     isDraft -> "Draft"
@@ -638,7 +647,7 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                 
                 Surface(
                     color = statusBgColor,
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -647,12 +656,23 @@ fun ProjectHeaderCard(project: Project, expenses: List<Expense> = emptyList()) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(statusColor, CircleShape)
+                                .clip(CircleShape)
+                                .background(statusColor)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
+                        // Show Eye icon beside IN REVIEW status
+                        if (isInReview) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = "In Review",
+                                tint = Color(0xFF9C27B0), // Purple color
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
                         Text(
                             text = statusText,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = statusColor
                         )

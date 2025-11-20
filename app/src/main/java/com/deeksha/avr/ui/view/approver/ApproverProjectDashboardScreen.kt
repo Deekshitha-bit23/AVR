@@ -393,22 +393,42 @@ fun ApproverProjectDashboardScreen(
                             // Check maintenance date to determine badge status
                             val project = projectBudgetSummary.project
                             android.util.Log.d("ApproverDashboard", "🔍 TopBar - Project: ${project?.name}, Status: ${project?.status}, MaintenanceDate: ${project?.maintenanceDate}, StartDate: ${project?.startDate}, HandoverDate: ${project?.handoverDate}")
-                            val maintenanceStatus = remember(project?.maintenanceDate) {
-                                android.util.Log.d("ApproverDashboard", "🔍 TopBar - Remember block triggered, maintenanceDate: ${project?.maintenanceDate}")
-                                // Check if maintenance date is set
-                                if (project?.maintenanceDate.isNullOrBlank()) {
-                                    android.util.Log.d("ApproverDashboard", "❌ TopBar - Maintenance check: No maintenance date set (isNullOrBlank: ${project?.maintenanceDate.isNullOrBlank()})")
-                                    null // No maintenance date, use project status
+                            
+                            // If project is IN REVIEW, always show IN REVIEW regardless of dates
+                            val isInReview = project?.status == "IN REVIEW"
+                            
+                            val maintenanceStatus = remember(project?.maintenanceDate, project?.handoverDate, project?.status) {
+                                // If project is IN REVIEW, don't check maintenance dates
+                                if (isInReview) {
+                                    android.util.Log.d("ApproverDashboard", "✅ TopBar - Project is IN REVIEW, skipping maintenance check")
+                                    return@remember null
+                                }
+                                
+                                android.util.Log.d("ApproverDashboard", "🔍 TopBar - Remember block triggered, maintenanceDate: ${project?.maintenanceDate}, handoverDate: ${project?.handoverDate}")
+                                
+                                // Check if both handover and maintenance dates are set
+                                if (project?.handoverDate.isNullOrBlank() || project?.maintenanceDate.isNullOrBlank()) {
+                                    android.util.Log.d("ApproverDashboard", "❌ TopBar - Maintenance check: Missing dates (handoverDate: ${project?.handoverDate}, maintenanceDate: ${project?.maintenanceDate})")
+                                    null // Missing dates, use project status
                                 } else {
                                     try {
                                         val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                                         dateFormatter.isLenient = false
+                                        val handoverDate = dateFormatter.parse(project?.handoverDate)
                                         val maintenanceDate = dateFormatter.parse(project?.maintenanceDate)
                                         
-                                        android.util.Log.d("ApproverDashboard", "Maintenance check - maintenanceDate: ${project?.maintenanceDate}")
+                                        android.util.Log.d("ApproverDashboard", "Maintenance check - handoverDate: ${project?.handoverDate}, maintenanceDate: ${project?.maintenanceDate}")
                                         
-                                        if (maintenanceDate != null) {
+                                        if (handoverDate != null && maintenanceDate != null) {
                                             val today = java.util.Calendar.getInstance().apply {
+                                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                set(java.util.Calendar.MINUTE, 0)
+                                                set(java.util.Calendar.SECOND, 0)
+                                                set(java.util.Calendar.MILLISECOND, 0)
+                                            }.time
+                                            
+                                            val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                                time = handoverDate
                                                 set(java.util.Calendar.HOUR_OF_DAY, 0)
                                                 set(java.util.Calendar.MINUTE, 0)
                                                 set(java.util.Calendar.SECOND, 0)
@@ -423,25 +443,41 @@ fun ApproverProjectDashboardScreen(
                                                 set(java.util.Calendar.MILLISECOND, 0)
                                             }.time
                                             
-                                            // Compare dates: if today > maintenance date, it has passed
+                                            // Check if handover date has passed
+                                            val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
+                                            // Check if maintenance date has passed
                                             val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
-                                            // If today == maintenance date, it's still maintenance (not passed yet)
-                                            val isMaintenanceDateToday = today.time == maintenanceDateAtMidnight.time
                                             
-                                            android.util.Log.d("ApproverDashboard", "Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
-                                            android.util.Log.d("ApproverDashboard", "Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed, IsToday: $isMaintenanceDateToday")
+                                            // Calculate days since maintenance date passed
+                                            val daysSinceMaintenance = if (isMaintenanceDatePassed) {
+                                                val diffInMillis = today.time - maintenanceDateAtMidnight.time
+                                                val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
+                                                diffInDays
+                                            } else {
+                                                0L
+                                            }
                                             
-                                            // If maintenance date has passed (today > maintenance date), show COMPLETED
-                                            // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
-                                            if (isMaintenanceDatePassed) {
-                                                android.util.Log.d("ApproverDashboard", "✅ Showing COMPLETED (maintenance date has passed)")
+                                            android.util.Log.d("ApproverDashboard", "Maintenance check - Today: ${dateFormatter.format(today)}, HandoverDate: ${dateFormatter.format(handoverDateAtMidnight)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
+                                            android.util.Log.d("ApproverDashboard", "Maintenance check - IsHandoverDatePassed: $isHandoverDatePassed, IsMaintenanceDatePassed: $isMaintenanceDatePassed, DaysSinceMaintenance: $daysSinceMaintenance")
+                                            
+                                            // Show MAINTENANCE only if handover date has passed AND maintenance date hasn't passed
+                                            if (isHandoverDatePassed && !isMaintenanceDatePassed) {
+                                                android.util.Log.d("ApproverDashboard", "✅ Showing MAINTENANCE (handover passed, maintenance not passed)")
+                                                "MAINTENANCE"
+                                            } else if (isMaintenanceDatePassed && daysSinceMaintenance >= 30) {
+                                                // If 30 days have passed since maintenance date, show ARCHIVED
+                                                android.util.Log.d("ApproverDashboard", "✅ Showing ARCHIVED (30+ days since maintenance date)")
+                                                "ARCHIVED"
+                                            } else if (isMaintenanceDatePassed) {
+                                                // Maintenance date has passed but less than 30 days, show COMPLETED
+                                                android.util.Log.d("ApproverDashboard", "✅ Showing COMPLETED (maintenance date has passed, less than 30 days)")
                                                 "COMPLETED"
                                             } else {
-                                                android.util.Log.d("ApproverDashboard", "✅ Showing MAINTENANCE (maintenance date is today or future)")
-                                                "MAINTENANCE"
+                                                android.util.Log.d("ApproverDashboard", "✅ Not in maintenance period (handover not passed yet)")
+                                                null // Use project status
                                             }
                                         } else {
-                                            android.util.Log.d("ApproverDashboard", "Maintenance check: Failed to parse maintenance date")
+                                            android.util.Log.d("ApproverDashboard", "Maintenance check: Failed to parse dates")
                                             null
                                         }
                                     } catch (e: Exception) {
@@ -451,7 +487,11 @@ fun ApproverProjectDashboardScreen(
                                 }
                             }
                             
-                            val displayStatus = maintenanceStatus ?: (project?.status ?: "ACTIVE")
+                            val displayStatus = if (isInReview) {
+                                "IN REVIEW"
+                            } else {
+                                maintenanceStatus ?: (project?.status ?: "ACTIVE")
+                            }
                             android.util.Log.d("ApproverDashboard", "Display status: $displayStatus (project status: ${project?.status}, maintenanceStatus: $maintenanceStatus)")
                             Text(
                                 text = displayStatus,
@@ -1032,6 +1072,14 @@ private fun ApproverNavigationDrawer(
     val isProjectSuspended = remember(project?.isSuspended) {
         project?.isSuspended == true
     }
+    
+    // Check if project is locked - disable Add Expense if project is locked
+    val isProjectLocked = remember(project?.status) {
+        project?.status?.uppercase() == "LOCKED"
+    }
+    
+    // Combined check: disable Add Expense if project is suspended or locked
+    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
         drawerContainerColor = Color(0xFFFCE4EC)
@@ -1080,11 +1128,11 @@ private fun ApproverNavigationDrawer(
             
             ColorfulDrawerMenuItem(
                 icon = Icons.Default.Add,
-                iconColor = if (isProjectSuspended) Color(0xFF999999) else Color.White,
-                backgroundColor = if (isProjectSuspended) Color(0xFFCCCCCC) else Color(0xFF4CAF50),
+                iconColor = if (isAddExpenseDisabled) Color(0xFF999999) else Color.White,
+                backgroundColor = if (isAddExpenseDisabled) Color(0xFFCCCCCC) else Color(0xFF4CAF50),
                 title = "Add Expenses",
-                onClick = { if (!isProjectSuspended) onNavigateToAddExpense() },
-                enabled = !isProjectSuspended
+                onClick = { if (!isAddExpenseDisabled) onNavigateToAddExpense() },
+                enabled = !isAddExpenseDisabled
             )
             
             // Analytics - Only show for Production Head users
@@ -1454,17 +1502,48 @@ private fun ProjectOverviewSection(
     val project = projectBudgetSummary.project
     val allPhases = approverProjectViewModel.allPhases.collectAsState().value
     
+    // Load approver user details
+    val authViewModel: AuthViewModel = hiltViewModel()
+    var approverUser by remember { mutableStateOf<com.deeksha.avr.model.User?>(null) }
+    val scope = rememberCoroutineScope()
+    
+    LaunchedEffect(project?.managerId, project?.managerIds) {
+        val managerId = project?.managerId ?: project?.managerIds?.firstOrNull()
+        if (managerId != null && managerId.isNotEmpty()) {
+            scope.launch {
+                try {
+                    approverUser = authViewModel.getUserByPhoneNumber(managerId)
+                } catch (e: Exception) {
+                    Log.e("ProjectOverviewSection", "Error loading approver: ${e.message}")
+                }
+            }
+        } else {
+            approverUser = null
+        }
+    }
+    
     // Calculate dates
     val plannedDate = project?.startDate
-    val handoverDate = remember(allPhases) {
-        // Get the last created phase's end date (sort by creation timestamp)
-        allPhases
-            .sortedByDescending { it.createdAt } // Last created phase
-            .firstOrNull()
-            ?.endDate
+    // Prioritize project's handoverDate (manually set in backend), fall back to last phase's end date
+    val handoverDate = remember(project?.id, project?.handoverDate, allPhases) {
+        // First check if project has a manually set handoverDate
+        if (!project?.handoverDate.isNullOrBlank()) {
+            project?.handoverDate
+        } else {
+            // Fall back to last created phase's end date
+            allPhases
+                .sortedByDescending { it.createdAt } // Last created phase
+                .firstOrNull()
+                ?.endDate
+        }
     }
-    val maintenanceDate = remember(handoverDate) {
-        if (handoverDate != null) {
+    // Prioritize project's maintenanceDate (manually set in backend), otherwise calculate from handoverDate
+    val maintenanceDate = remember(project?.id, project?.maintenanceDate, handoverDate) {
+        // First check if project has a manually set maintenanceDate
+        if (!project?.maintenanceDate.isNullOrBlank()) {
+            project?.maintenanceDate
+        } else if (handoverDate != null) {
+            // Fall back to calculating from handoverDate (add 30 days)
             try {
                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                 val handoverDateObj = dateFormatter.parse(handoverDate)
@@ -1477,7 +1556,9 @@ private fun ProjectOverviewSection(
             } catch (e: Exception) {
                 null
             }
-        } else null
+        } else {
+            null
+        }
     }
     
     
@@ -1592,6 +1673,29 @@ private fun ProjectOverviewSection(
                         )
                     }
                 }
+                
+                // Approver name and phone number
+                if (approverUser != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = "Approver",
+                            tint = Color(0xFF666666),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${approverUser?.name ?: ""} • ${approverUser?.phone ?: ""}",
+                            fontSize = 13.sp,
+                            color = Color(0xFF666666),
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                }
             }
         }
         
@@ -1670,22 +1774,42 @@ private fun ProjectOverviewSection(
                     
                     // Check maintenance date to determine badge status
                     android.util.Log.d("ApproverDashboard", "🔍 StatusCard - Project: ${project?.name}, Status: ${project?.status}, MaintenanceDate: ${project?.maintenanceDate}, StartDate: ${project?.startDate}, HandoverDate: ${project?.handoverDate}")
-                    val maintenanceStatus = remember(project?.maintenanceDate) {
-                        android.util.Log.d("ApproverDashboard", "🔍 StatusCard - Remember block triggered, maintenanceDate: ${project?.maintenanceDate}")
-                        // Check if maintenance date is set
-                        if (project?.maintenanceDate.isNullOrBlank()) {
-                            android.util.Log.d("ApproverDashboard", "❌ StatusCard - Maintenance check: No maintenance date set (isNullOrBlank: ${project?.maintenanceDate.isNullOrBlank()})")
-                            null // No maintenance date, use project status
+                    
+                    // If project is IN REVIEW, always show IN REVIEW regardless of dates
+                    val isProjectInReview = project?.status == "IN REVIEW"
+                    
+                    val maintenanceStatus = remember(project?.maintenanceDate, project?.handoverDate, project?.status) {
+                        // If project is IN REVIEW, don't check maintenance dates
+                        if (isProjectInReview) {
+                            android.util.Log.d("ApproverDashboard", "✅ StatusCard - Project is IN REVIEW, skipping maintenance check")
+                            return@remember null
+                        }
+                        
+                        android.util.Log.d("ApproverDashboard", "🔍 StatusCard - Remember block triggered, maintenanceDate: ${project?.maintenanceDate}, handoverDate: ${project?.handoverDate}")
+                        
+                        // Check if both handover and maintenance dates are set
+                        if (project?.handoverDate.isNullOrBlank() || project?.maintenanceDate.isNullOrBlank()) {
+                            android.util.Log.d("ApproverDashboard", "❌ StatusCard - Maintenance check: Missing dates (handoverDate: ${project?.handoverDate}, maintenanceDate: ${project?.maintenanceDate})")
+                            null // Missing dates, use project status
                         } else {
                             try {
                                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                                 dateFormatter.isLenient = false
+                                val handoverDate = dateFormatter.parse(project?.handoverDate)
                                 val maintenanceDate = dateFormatter.parse(project?.maintenanceDate)
                                 
-                                android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - maintenanceDate: ${project?.maintenanceDate}")
+                                android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - handoverDate: ${project?.handoverDate}, maintenanceDate: ${project?.maintenanceDate}")
                                 
-                                if (maintenanceDate != null) {
+                                if (handoverDate != null && maintenanceDate != null) {
                                     val today = java.util.Calendar.getInstance().apply {
+                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                        set(java.util.Calendar.MINUTE, 0)
+                                        set(java.util.Calendar.SECOND, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.time
+                                    
+                                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                        time = handoverDate
                                         set(java.util.Calendar.HOUR_OF_DAY, 0)
                                         set(java.util.Calendar.MINUTE, 0)
                                         set(java.util.Calendar.SECOND, 0)
@@ -1700,25 +1824,41 @@ private fun ProjectOverviewSection(
                                         set(java.util.Calendar.MILLISECOND, 0)
                                     }.time
                                     
-                                    // Compare dates: if today > maintenance date, it has passed
+                                    // Check if handover date has passed
+                                    val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
+                                    // Check if maintenance date has passed
                                     val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
-                                    // If today == maintenance date, it's still maintenance (not passed yet)
-                                    val isMaintenanceDateToday = today.time == maintenanceDateAtMidnight.time
                                     
-                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
-                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed, IsToday: $isMaintenanceDateToday")
+                                    // Calculate days since maintenance date passed
+                                    val daysSinceMaintenance = if (isMaintenanceDatePassed) {
+                                        val diffInMillis = today.time - maintenanceDateAtMidnight.time
+                                        val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
+                                        diffInDays
+                                    } else {
+                                        0L
+                                    }
                                     
-                                    // If maintenance date has passed (today > maintenance date), show COMPLETED
-                                    // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
-                                    if (isMaintenanceDatePassed) {
-                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing COMPLETED (maintenance date has passed)")
-                                        "COMPLETED"
-                                } else {
-                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing MAINTENANCE (maintenance date is today or future)")
+                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - Today: ${dateFormatter.format(today)}, HandoverDate: ${dateFormatter.format(handoverDateAtMidnight)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
+                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check - IsHandoverDatePassed: $isHandoverDatePassed, IsMaintenanceDatePassed: $isMaintenanceDatePassed, DaysSinceMaintenance: $daysSinceMaintenance")
+                                    
+                                    // Show MAINTENANCE only if handover date has passed AND maintenance date hasn't passed
+                                    if (isHandoverDatePassed && !isMaintenanceDatePassed) {
+                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing MAINTENANCE (handover passed, maintenance not passed)")
                                         "MAINTENANCE"
+                                    } else if (isMaintenanceDatePassed && daysSinceMaintenance >= 30) {
+                                        // If 30 days have passed since maintenance date, show ARCHIVED
+                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing ARCHIVED (30+ days since maintenance date)")
+                                        "ARCHIVED"
+                                    } else if (isMaintenanceDatePassed) {
+                                        // Maintenance date has passed but less than 30 days, show COMPLETED
+                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Showing COMPLETED (maintenance date has passed, less than 30 days)")
+                                        "COMPLETED"
+                                    } else {
+                                        android.util.Log.d("ApproverDashboard", "✅ StatusCard Not in maintenance period (handover not passed yet)")
+                                        null // Use project status
                                     }
                                 } else {
-                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check: Failed to parse maintenance date")
+                                    android.util.Log.d("ApproverDashboard", "StatusCard Maintenance check: Failed to parse dates")
                                     null
                                 }
                             } catch (e: Exception) {
@@ -1771,26 +1911,32 @@ private fun ProjectOverviewSection(
                     
                     // Status circle indicator (green for ACTIVE, orange for DRAFT, red-orange for SUSPENDED, purple for LOCKED/IN REVIEW, red for REVIEW REJECTED, amber for MAINTENANCE, gray for COMPLETED)
                     val status = project?.status ?: "ACTIVE"
-                    // Priority: Suspension > Maintenance > Project Status
-                    val displayStatus = suspensionStatus ?: maintenanceStatus ?: status
+                    // Priority: IN REVIEW (always show) > Suspension > Maintenance > Project Status
+                    val displayStatus = if (status == "IN REVIEW") {
+                        "IN REVIEW"
+                    } else {
+                        suspensionStatus ?: maintenanceStatus ?: status
+                    }
                     val isDraft = displayStatus == "DRAFT"
                     val isLocked = displayStatus == "LOCKED"
                     val isInReview = displayStatus == "IN REVIEW"
                     val isReviewRejected = displayStatus == "REVIEW REJECTED"
                     val isCompleted = displayStatus == "COMPLETED"
+                    val isArchived = displayStatus == "ARCHIVED"
                     // Suspended: check backend suspension fields
                     val isSuspended = displayStatus == "SUSPENDED" && project?.isSuspended == true
                     // Maintenance: maintenance date is set and hasn't passed yet
                     val isMaintenance = displayStatus == "MAINTENANCE"
                     val statusColor = when {
-                        isLocked -> Color(0xFF9C27B0)
-                        isInReview -> Color(0xFF9C27B0) // Purple for IN REVIEW
-                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW REJECTED
-                        isDraft -> Color(0xFFFF9800)
-                        isSuspended -> Color(0xFFFF5722)
-                        isCompleted -> Color(0xFF9E9E9E) // Gray for Completed
-                        isMaintenance -> Color(0xFFFFC107) // Amber for Maintenance
-                        else -> Color(0xFF4CAF50)
+                        isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
+                        isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
+                        isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
+                        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
+                        isSuspended -> Color(0xFFFF9800) // Orange for SUSPENDED
+                        isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
+                        isArchived -> Color(0xFF9E9E9E) // Gray for ARCHIVE
+                        isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
+                        else -> Color(0xFF4CAF50) // Green for ACTIVE
                     }
                     Box(
                         modifier = Modifier
@@ -1805,24 +1951,37 @@ private fun ProjectOverviewSection(
                     
                     // Status text - matching other cards' main value size
                     // Show Eye icon beside IN REVIEW status
+                    // Use smaller font for IN REVIEW and MAINTENANCE (longer text)
                     if (isInReview) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Visibility,
                                 contentDescription = "In Review",
                                 tint = Color(0xFF9C27B0), // Purple color
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                             Text(
                                 text = displayStatus,
-                                fontSize = 28.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Black
+                                color = Color.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                    } else if (isMaintenance) {
+                        Text(
+                            text = displayStatus,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     } else {
                         Text(
                             text = displayStatus,
@@ -2428,6 +2587,23 @@ private fun PhaseBudgetsSection(
     var newDeptName by remember { mutableStateOf("") }
     var newDeptBudget by remember { mutableStateOf("") }
     
+    // Dialog states for Start Phase and Complete Phase
+    var showStartPhaseDialog by remember { mutableStateOf(false) }
+    var showCompletePhaseDialog by remember { mutableStateOf(false) }
+    var phaseIdForDialog by remember { mutableStateOf("") }
+    
+    // Get today's date formatted
+    val dateFormatter = remember { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()) }
+    val todayFormatted = remember {
+        val calendar = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        dateFormatter.format(calendar.time)
+    }
+    
     // Check if phase has an approved override request
     var hasApprovedRequest by remember { mutableStateOf(false) }
     
@@ -2493,21 +2669,23 @@ private fun PhaseBudgetsSection(
     // Check if phase should be in completed state
     // Phase is completed if:
     // 1. isEnabled is false (manually completed via "Complete Phase" action), OR
-    // 2. today > end date (end date has passed)
+    // 2. today >= end date (end date is today or has passed)
     // Include allPhases in remember key to ensure recalculation when phases are updated
-    val isPhaseCompleted = remember(endDate, allPhases, currentPhase?.isEnabled) {
+    // Use currentPhase?.endDate instead of endDate prop to get the latest value from allPhases
+    val isPhaseCompleted = remember(allPhases, currentPhase?.isEnabled, currentPhase?.endDate) {
         // First check if phase is disabled (manually completed)
         if (currentPhase?.isEnabled == false) {
             return@remember true
         }
         
-        // Then check if end date has passed
-        if (endDate == null) {
+        // Then check if end date has passed - use currentPhase?.endDate to get latest value
+        val phaseEndDate = currentPhase?.endDate ?: endDate
+        if (phaseEndDate.isNullOrBlank()) {
             false // No end date means not completed
         } else {
             try {
                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                val endDateObj = dateFormatter.parse(endDate)
+                val endDateObj = dateFormatter.parse(phaseEndDate)
                 val today = java.util.Calendar.getInstance().apply {
                     set(java.util.Calendar.HOUR_OF_DAY, 0)
                     set(java.util.Calendar.MINUTE, 0)
@@ -2557,6 +2735,152 @@ private fun PhaseBudgetsSection(
     Column(
         modifier = Modifier.fillMaxWidth()
     ) {
+        // Start Phase Now Dialog
+        if (showStartPhaseDialog) {
+            AlertDialog(
+                onDismissRequest = { showStartPhaseDialog = false },
+                title = {
+                    Text(
+                        text = "Start Phase Now",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                },
+                text = {
+                    Text(
+                        text = "The phase start date will be set to today ($todayFormatted).",
+                        fontSize = 16.sp,
+                        color = Color.Black
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showStartPhaseDialog = false
+                            // Execute start phase action
+                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseIdForDialog.isNotEmpty()) {
+                                // Get phase from ViewModel
+                                val allPhasesList = approverProjectViewModel.allPhases.value
+                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseIdForDialog }
+                                if (currentPhase != null) {
+                                    approverProjectViewModel.updatePhaseDetails(
+                                        projectId = projectId,
+                                        phaseId = phaseIdForDialog,
+                                        phaseName = currentPhase.phaseName,
+                                        startDate = todayFormatted,
+                                        endDate = currentPhase.endDate
+                                    )
+                                } else {
+                                    // If phase not found in allPhases, just update the start date
+                                    approverProjectViewModel.updatePhaseDetails(
+                                        projectId = projectId,
+                                        phaseId = phaseIdForDialog,
+                                        phaseName = title,
+                                        startDate = todayFormatted,
+                                        endDate = endDate
+                                    )
+                                }
+                                
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Phase started. Start date set to today.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = "Confirm",
+                            color = Color(0xFF007AFF),
+                            fontSize = 16.sp
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showStartPhaseDialog = false }
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            color = Color(0xFF007AFF),
+                            fontSize = 16.sp
+                        )
+                    }
+                },
+                containerColor = Color.White,
+                shape = RoundedCornerShape(16.dp)
+            )
+        }
+        
+        // Complete Phase Dialog
+        if (showCompletePhaseDialog) {
+            AlertDialog(
+                onDismissRequest = { showCompletePhaseDialog = false },
+                title = {
+                    Text(
+                        text = "Complete Phase",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                },
+                text = {
+                    Text(
+                        text = "The phase End date will be set to today.",
+                        fontSize = 16.sp,
+                        color = Color.Black
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showCompletePhaseDialog = false
+                            // Execute complete phase action
+                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseIdForDialog.isNotEmpty()) {
+                                android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseIdForDialog")
+                                android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
+                                android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseIdForDialog")
+                                android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
+                                
+                                // Complete phase: update both endDate and isEnabled in a single operation
+                                approverProjectViewModel.completePhase(
+                                    projectId = projectId,
+                                    phaseId = phaseIdForDialog,
+                                    endDate = todayFormatted
+                                )
+                                
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Phase completed. End date set to today.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = "Confirm",
+                            color = Color(0xFF007AFF),
+                            fontSize = 16.sp
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showCompletePhaseDialog = false }
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            color = Color(0xFF007AFF),
+                            fontSize = 16.sp
+                        )
+                    }
+                },
+                containerColor = Color.White,
+                shape = RoundedCornerShape(16.dp)
+            )
+        }
+        
         // Single horizontal row: Phase name, days remaining chip, Active/Extended chips, toggle, plus button
         if (showDaysRemaining && endDate != null) {
             // Show days remaining in a chip
@@ -2628,7 +2952,7 @@ private fun PhaseBudgetsSection(
                                 modifier = Modifier
                                     .widthIn(min = daysRemainingWidth)
                                     .background(
-                                        color = Color(0xFFA78BFA).copy(alpha = 0.08f),
+                                        color = Color(0xFF9C27B0).copy(alpha = 0.08f),
                                         shape = RoundedCornerShape(12.dp)
                                     )
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -2646,7 +2970,7 @@ private fun PhaseBudgetsSection(
                                     color = Color(0xFF9C27B0),
                                     modifier = Modifier
                                         .background(
-                                            color = Color(0xFFA78BFA).copy(alpha = 0.15f),
+                                            color = Color(0xFF9C27B0).copy(alpha = 0.15f),
                                             shape = RoundedCornerShape(8.dp)
                                         )
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -2791,45 +3115,8 @@ private fun PhaseBudgetsSection(
                                                         text = { Text("Start Now") },
                                                         onClick = {
                                                             showMenu = false
-                                                            // Update phase start date to today
-                                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                                val today = java.util.Calendar.getInstance().apply {
-                                                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                                    set(java.util.Calendar.MINUTE, 0)
-                                                                    set(java.util.Calendar.SECOND, 0)
-                                                                    set(java.util.Calendar.MILLISECOND, 0)
-                                                                }.time
-                                                                val todayFormatted = dateFormatter.format(today)
-                                                                
-                                                                // Get phase from ViewModel
-                                                                val allPhasesList = approverProjectViewModel.allPhases.value
-                                                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
-                                                                if (currentPhase != null) {
-                                                                    approverProjectViewModel.updatePhaseDetails(
-                                                                        projectId = projectId,
-                                                                        phaseId = phaseId,
-                                                                        phaseName = currentPhase.phaseName,
-                                                                        startDate = todayFormatted,
-                                                                        endDate = currentPhase.endDate
-                                                                    )
-                                                                } else {
-                                                                    // If phase not found in allPhases, just update the start date
-                                                                    approverProjectViewModel.updatePhaseDetails(
-                                                                        projectId = projectId,
-                                                                        phaseId = phaseId,
-                                                                        phaseName = title, // Use the title parameter
-                                                                        startDate = todayFormatted,
-                                                                        endDate = endDate
-                                                                    )
-                                                                }
-                                                                
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    "Phase started. Start date set to today.",
-                                                                    android.widget.Toast.LENGTH_SHORT
-                                                                ).show()
-                                                            }
+                                                            phaseIdForDialog = phaseId
+                                                            showStartPhaseDialog = true
                                                         }
                                                     )
                                                 }
@@ -2841,36 +3128,8 @@ private fun PhaseBudgetsSection(
                                                         text = { Text("Complete Phase") },
                                                         onClick = {
                                                             showMenu = false
-                                                            // Handle complete phase action
-                                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                                // Format today's date as dd/MM/yyyy
-                                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                                val calendar = java.util.Calendar.getInstance()
-                                                                calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                                calendar.set(java.util.Calendar.MINUTE, 0)
-                                                                calendar.set(java.util.Calendar.SECOND, 0)
-                                                                calendar.set(java.util.Calendar.MILLISECOND, 0)
-                                                                val today = calendar.time
-                                                                val todayFormatted = dateFormatter.format(today)
-                                                                
-                                                                android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
-                                                                android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
-                                                                android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
-                                                                android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
-                                                                
-                                                                // Complete phase: update both endDate and isEnabled in a single operation
-                                                                approverProjectViewModel.completePhase(
-                                                                    projectId = projectId,
-                                                                    phaseId = phaseId,
-                                                                    endDate = todayFormatted
-                                                                )
-                                                                
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    "Phase completed. End date set to today.",
-                                                                    android.widget.Toast.LENGTH_SHORT
-                                                                ).show()
-                                                            }
+                                                            phaseIdForDialog = phaseId
+                                                            showCompletePhaseDialog = true
                                                         }
                                                     )
                                                 }
@@ -2920,45 +3179,8 @@ private fun PhaseBudgetsSection(
                                         text = { Text("Start Now") },
                                         onClick = {
                                             showMenu = false
-                                            // Update phase start date to today
-                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                val today = java.util.Calendar.getInstance().apply {
-                                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                    set(java.util.Calendar.MINUTE, 0)
-                                                    set(java.util.Calendar.SECOND, 0)
-                                                    set(java.util.Calendar.MILLISECOND, 0)
-                                                }.time
-                                                val todayFormatted = dateFormatter.format(today)
-                                                
-                                                // Get phase from ViewModel
-                                                val allPhasesList = approverProjectViewModel.allPhases.value
-                                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
-                                                if (currentPhase != null) {
-                                                    approverProjectViewModel.updatePhaseDetails(
-                                                        projectId = projectId,
-                                                        phaseId = phaseId,
-                                                        phaseName = currentPhase.phaseName,
-                                                        startDate = todayFormatted,
-                                                        endDate = currentPhase.endDate
-                                                    )
-                                                } else {
-                                                    // If phase not found in allPhases, just update the start date
-                                                    approverProjectViewModel.updatePhaseDetails(
-                                                        projectId = projectId,
-                                                        phaseId = phaseId,
-                                                        phaseName = title, // Use the title parameter
-                                                        startDate = todayFormatted,
-                                                        endDate = endDate
-                                                    )
-                                                }
-                                                
-                                                android.widget.Toast.makeText(
-                                                    context,
-                                                    "Phase started. Start date set to today.",
-                                                    android.widget.Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
+                                            phaseIdForDialog = phaseId
+                                            showStartPhaseDialog = true
                                         }
                                     )
                                 }
@@ -3099,10 +3321,10 @@ private fun PhaseBudgetsSection(
                                     text = "Total",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFA78BFA),
+                                    color = Color(0xFF9C27B0),
                                     modifier = Modifier
                                         .background(
-                                            color = Color(0xFFA78BFA).copy(alpha = 0.15f),
+                                            color = Color(0xFF9C27B0).copy(alpha = 0.15f),
                                             shape = RoundedCornerShape(8.dp)
                                         )
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -3113,7 +3335,7 @@ private fun PhaseBudgetsSection(
                                     text = FormatUtils.formatCurrencyWithoutDecimals(totalPhaseBudget),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFA78BFA)
+                                    color = Color(0xFF9C27B0)
                                 )
                             }
                         }
@@ -3292,36 +3514,8 @@ private fun PhaseBudgetsSection(
                                             text = { Text("Complete Phase") },
                                             onClick = {
                                                 showMenu = false
-                                                // Handle complete phase action
-                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                    // Format today's date as dd/MM/yyyy
-                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                    val calendar = java.util.Calendar.getInstance()
-                                                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                    calendar.set(java.util.Calendar.MINUTE, 0)
-                                                    calendar.set(java.util.Calendar.SECOND, 0)
-                                                    calendar.set(java.util.Calendar.MILLISECOND, 0)
-                                                    val today = calendar.time
-                                                    val todayFormatted = dateFormatter.format(today)
-                                                    
-                                                    android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
-                                                    
-                                                    // Complete phase: update both endDate and isEnabled in a single operation
-                                                    approverProjectViewModel.completePhase(
-                                                        projectId = projectId,
-                                                        phaseId = phaseId,
-                                                        endDate = todayFormatted
-                                                    )
-                                                    
-                                                    android.widget.Toast.makeText(
-                                                        context,
-                                                        "Phase completed. End date set to today.",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
+                                                phaseIdForDialog = phaseId
+                                                showCompletePhaseDialog = true
                                             }
                                         )
                                     }
@@ -3521,36 +3715,8 @@ private fun PhaseBudgetsSection(
                                             text = { Text("Complete Phase") },
                                             onClick = {
                                                 showMenu = false
-                                                // Handle complete phase action
-                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                    // Format today's date as dd/MM/yyyy
-                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                    val calendar = java.util.Calendar.getInstance()
-                                                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                    calendar.set(java.util.Calendar.MINUTE, 0)
-                                                    calendar.set(java.util.Calendar.SECOND, 0)
-                                                    calendar.set(java.util.Calendar.MILLISECOND, 0)
-                                                    val today = calendar.time
-                                                    val todayFormatted = dateFormatter.format(today)
-                                                    
-                                                    android.util.Log.d("PhaseBudgetsSection", "🔄 Completing phase: $phaseId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - projectId: $projectId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - phaseId: $phaseId")
-                                                    android.util.Log.d("PhaseBudgetsSection", "  - endDate (today): $todayFormatted")
-                                                    
-                                                    // Complete phase: update both endDate and isEnabled in a single operation
-                                                    approverProjectViewModel.completePhase(
-                                                        projectId = projectId,
-                                                        phaseId = phaseId,
-                                                        endDate = todayFormatted
-                                                    )
-                                                    
-                                                    android.widget.Toast.makeText(
-                                                        context,
-                                                        "Phase completed. End date set to today.",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
+                                                phaseIdForDialog = phaseId
+                                                showCompletePhaseDialog = true
                                             }
                                         )
                                     }

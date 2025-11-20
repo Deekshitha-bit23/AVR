@@ -61,17 +61,56 @@ class ProjectDraftManager(private val context: Context) {
     
     /**
      * Save draft to the drafts list (for manual save)
+     * Updates existing draft if one with the same ID or projectId exists, otherwise adds new
+     * Priority: Draft ID > Project ID (projectId) > Project Name (only if no projectId)
      */
     fun saveDraftToList(draft: ProjectDraft) {
         try {
             val drafts = getAllDrafts().toMutableList()
-            // Check if draft with same ID exists, update it; otherwise add new
-            val existingIndex = drafts.indexOfFirst { it.id == draft.id }
-            if (existingIndex >= 0) {
-                drafts[existingIndex] = draft.copy(lastSaved = System.currentTimeMillis())
-            } else {
-                drafts.add(draft.copy(lastSaved = System.currentTimeMillis()))
+            // First check if draft with same ID exists, update it
+            var existingIndex = drafts.indexOfFirst { it.id == draft.id }
+            
+            // If not found by ID, check by projectId (highest priority for preventing duplicates)
+            if (existingIndex < 0 && draft.projectId != null && draft.projectId.isNotBlank()) {
+                existingIndex = drafts.indexOfFirst { it.projectId == draft.projectId }
+                if (existingIndex >= 0) {
+                    // Update existing draft with same projectId, preserving its ID
+                    val existingDraft = drafts[existingIndex]
+                    drafts[existingIndex] = draft.copy(
+                        id = existingDraft.id, // Preserve the original draft ID
+                        lastSaved = System.currentTimeMillis()
+                    )
+                    android.util.Log.d("ProjectDraftManager", "✅ Updated existing draft with projectId: ${draft.projectId}")
+                }
             }
+            
+            // Only check by project name if no projectId is available (fallback for new projects without projectId)
+            if (existingIndex < 0 && (draft.projectId == null || draft.projectId.isBlank()) && draft.projectName.isNotBlank()) {
+                existingIndex = drafts.indexOfFirst { 
+                    it.projectName.equals(draft.projectName, ignoreCase = true) && 
+                    it.projectName.isNotBlank() &&
+                    (it.projectId == null || it.projectId.isBlank()) // Only match drafts without projectId
+                }
+                if (existingIndex >= 0) {
+                    // Update existing draft with same project name, preserving its ID
+                    val existingDraft = drafts[existingIndex]
+                    drafts[existingIndex] = draft.copy(
+                        id = existingDraft.id, // Preserve the original draft ID
+                        projectId = existingDraft.projectId ?: draft.projectId, // Preserve existing projectId or use new one
+                        lastSaved = System.currentTimeMillis()
+                    )
+                    android.util.Log.d("ProjectDraftManager", "✅ Updated existing draft with project name: ${draft.projectName}")
+                }
+            }
+            
+            if (existingIndex >= 0) {
+                // Draft was updated above
+            } else {
+                // Add new draft if no draft with same ID or projectId exists
+                drafts.add(draft.copy(lastSaved = System.currentTimeMillis()))
+                android.util.Log.d("ProjectDraftManager", "✅ Added new draft with ID: ${draft.id}, projectId: ${draft.projectId}, Name: ${draft.projectName}")
+            }
+            
             val json = gson.toJson(drafts)
             sharedPreferences.edit()
                 .putString(KEY_DRAFTS_LIST, json)

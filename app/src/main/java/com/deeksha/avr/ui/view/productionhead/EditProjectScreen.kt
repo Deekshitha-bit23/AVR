@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -114,7 +115,17 @@ fun EditProjectScreen(
     // Project status
     var projectStatus by remember { mutableStateOf("DRAFT") }
     var showStatusDropdown by remember { mutableStateOf(false) }
-    val statusOptions = listOf("DRAFT", "ACTIVE", "INACTIVE", "COMPLETED", "HANDOVER")
+    val allStatusOptions = listOf("ACTIVE", "COMPLETED", "MAINTENANCE")
+    // Filter status options based on current status:
+    // - COMPLETED/MAINTENANCE: cannot change to ACTIVE
+    // - LOCKED: can only change to ACTIVE (not MAINTENANCE or COMPLETED)
+    val statusOptions = remember(projectStatus) {
+        when (projectStatus.uppercase()) {
+            "COMPLETED", "MAINTENANCE" -> allStatusOptions.filter { it != "ACTIVE" }
+            "LOCKED" -> allStatusOptions.filter { it == "ACTIVE" }
+            else -> allStatusOptions
+        }
+    }
     
     // Project Suspension states
     var enableSuspension by remember { mutableStateOf(false) }
@@ -212,60 +223,28 @@ fun EditProjectScreen(
                     }
                 }
                 "MAINTENANCE" -> {
-                    // If handoverDate > current date, set handoverDate = current date
-                    if (handoverDate != null) {
-                        val currentHandoverDate = handoverDate!!
-                        val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
-                            time = currentHandoverDate
-                            set(java.util.Calendar.HOUR_OF_DAY, 0)
-                            set(java.util.Calendar.MINUTE, 0)
-                            set(java.util.Calendar.SECOND, 0)
-                            set(java.util.Calendar.MILLISECOND, 0)
-                        }.time
-                        
-                        if (handoverDateAtMidnight.after(today)) {
-                            handoverDate = today
-                            handoverDatePickerState.selectedDateMillis = today.time
-                            android.util.Log.d("EditProjectScreen", "📅 Updated handoverDate to current date for MAINTENANCE status")
-                        }
+                    // Always set handoverDate to today's date when status changes to MAINTENANCE
+                    handoverDate = today
+                    handoverDatePickerState.selectedDateMillis = today.time
+                    android.util.Log.d("EditProjectScreen", "📅 Updated handoverDate to current date for MAINTENANCE status")
+                    
+                    // If changing from COMPLETED to MAINTENANCE, set maintenance date to 1 month from now
+                    if (originalStatus == "COMPLETED") {
+                        val calendar = java.util.Calendar.getInstance()
+                        calendar.time = today
+                        calendar.add(java.util.Calendar.MONTH, 1) // Add 1 month
+                        val oneMonthFromNow = calendar.time
+                        maintenanceDate = oneMonthFromNow
+                        maintenanceDatePickerState.selectedDateMillis = oneMonthFromNow.time
+                        android.util.Log.d("EditProjectScreen", "📅 Updated maintenanceDate to 1 month from now (COMPLETED -> MAINTENANCE)")
                     }
                 }
                 "COMPLETED" -> {
-                    // If handoverDate > current date, set handoverDate = current date
-                    if (handoverDate != null) {
-                        val currentHandoverDate = handoverDate!!
-                        val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
-                            time = currentHandoverDate
-                            set(java.util.Calendar.HOUR_OF_DAY, 0)
-                            set(java.util.Calendar.MINUTE, 0)
-                            set(java.util.Calendar.SECOND, 0)
-                            set(java.util.Calendar.MILLISECOND, 0)
-                        }.time
-                        
-                        if (handoverDateAtMidnight.after(today)) {
-                            handoverDate = today
-                            handoverDatePickerState.selectedDateMillis = today.time
-                            android.util.Log.d("EditProjectScreen", "📅 Updated handoverDate to current date for COMPLETED status")
-                        }
-                    }
-                    
-                    // If maintenanceDate > current date, set maintenanceDate = current date
-                    if (maintenanceDate != null) {
-                        val currentMaintenanceDate = maintenanceDate!!
-                        val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
-                            time = currentMaintenanceDate
-                            set(java.util.Calendar.HOUR_OF_DAY, 0)
-                            set(java.util.Calendar.MINUTE, 0)
-                            set(java.util.Calendar.SECOND, 0)
-                            set(java.util.Calendar.MILLISECOND, 0)
-                        }.time
-                        
-                        if (maintenanceDateAtMidnight.after(today)) {
-                            maintenanceDate = today
-                            maintenanceDatePickerState.selectedDateMillis = today.time
-                            android.util.Log.d("EditProjectScreen", "📅 Updated maintenanceDate to current date for COMPLETED status")
-                        }
-                    }
+                    // Always set maintenanceDate to today's date when status changes to COMPLETED
+                    // Handover Date should remain unchanged (fixed according to latest phase's end date)
+                    maintenanceDate = today
+                    maintenanceDatePickerState.selectedDateMillis = today.time
+                    android.util.Log.d("EditProjectScreen", "📅 Updated maintenanceDate to current date for COMPLETED status")
                 }
             }
         }
@@ -965,8 +944,14 @@ fun EditProjectScreen(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { showStatusDropdown = true },
-                                    color = Color(0xFFF5F5F5),
+                                        .then(
+                                            if (enableSuspension) {
+                                                Modifier
+                                            } else {
+                                                Modifier.clickable { showStatusDropdown = true }
+                                            }
+                                        ),
+                                    color = if (enableSuspension) Color(0xFFE0E0E0) else Color(0xFFF5F5F5),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Row(
@@ -979,42 +964,49 @@ fun EditProjectScreen(
                                         Text(
                                             text = projectStatus,
                                             fontSize = 16.sp,
-                                            color = Color(0xFF4285F4),
+                                            color = if (enableSuspension) Color(0xFF9E9E9E) else Color(0xFF4285F4),
                                             fontWeight = FontWeight.Medium
                                         )
                                         Icon(
                                             imageVector = Icons.Default.KeyboardArrowDown,
                                             contentDescription = null,
-                                            tint = Color(0xFF8E8E93),
+                                            tint = if (enableSuspension) Color(0xFFBDBDBD) else Color(0xFF8E8E93),
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
                                 DropdownMenu(
-                                    expanded = showStatusDropdown,
+                                    expanded = showStatusDropdown && !enableSuspension,
                                     onDismissRequest = { showStatusDropdown = false },
                                     modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
                                 ) {
                                     statusOptions.forEach { status ->
                                         DropdownMenuItem(
                                             text = {
-                                                Row(
+                                                Box(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    contentAlignment = Alignment.Center
                                                 ) {
-                                                    Text(
-                                                        text = status,
-                                                        fontSize = 16.sp,
-                                                        color = Color.Black
-                                                    )
-                                                    if (status == projectStatus) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = null,
-                                                            tint = Color(0xFF4285F4),
-                                                            modifier = Modifier.size(20.dp)
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = status,
+                                                            fontSize = 16.sp,
+                                                            color = Color.Black,
+                                                            textAlign = TextAlign.Center
                                                         )
+                                                        if (status == projectStatus) {
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = null,
+                                                                tint = Color(0xFF4285F4),
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             },
@@ -1502,7 +1494,7 @@ fun EditProjectScreen(
             val dateChangeMessage = when (pendingStatusChange) {
                 "ACTIVE" -> "Changing status to ACTIVE will automatically update the Planned Start Date to today's date. Do you want to continue?"
                 "MAINTENANCE" -> "Changing status to MAINTENANCE will automatically update the Handover Date to today's date. Do you want to continue?"
-                "COMPLETED" -> "Changing status to COMPLETED will automatically update the Handover Date and Maintenance Date to today's date. Do you want to continue?"
+                "COMPLETED" -> "Changing status to COMPLETED will automatically update the Maintenance Date to today's date. Do you want to continue?"
                 else -> ""
             }
             
@@ -1526,15 +1518,55 @@ fun EditProjectScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         onClick = {
                             val startTimestamp = startDate?.let { Timestamp(it) } ?: Timestamp.now()
                             val endTimestamp = endDate?.let { Timestamp(it) }
                             
                             // Format dates for storage (dd/MM/yyyy format)
                             val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                            val handoverDateString = handoverDate?.let { dateFormat.format(it) }
-                            val maintenanceDateString = maintenanceDate?.let { dateFormat.format(it) }
+                            val today = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            // When status is MAINTENANCE, always set handoverDate to today's date
+                            val finalHandoverDate = if (pendingStatusChange == "MAINTENANCE") {
+                                // Update the state as well
+                                handoverDate = today
+                                handoverDatePickerState.selectedDateMillis = today.time
+                                today
+                            } else {
+                                handoverDate
+                            }
+                            val handoverDateString = finalHandoverDate?.let { dateFormat.format(it) }
+                            
+                            // When status is COMPLETED, always set maintenanceDate to today's date
+                            // When changing from COMPLETED to MAINTENANCE, set maintenance date to 1 month from now
+                            val finalMaintenanceDate = when {
+                                pendingStatusChange == "COMPLETED" -> {
+                                    // Update the state as well
+                                    maintenanceDate = today
+                                    maintenanceDatePickerState.selectedDateMillis = today.time
+                                    today
+                                }
+                                pendingStatusChange == "MAINTENANCE" && originalStatus == "COMPLETED" -> {
+                                    // If changing from COMPLETED to MAINTENANCE, set to 1 month from now
+                                    val calendar = java.util.Calendar.getInstance()
+                                    calendar.time = today
+                                    calendar.add(java.util.Calendar.MONTH, 1) // Add 1 month
+                                    val oneMonthFromNow = calendar.time
+                                    maintenanceDate = oneMonthFromNow
+                                    maintenanceDatePickerState.selectedDateMillis = oneMonthFromNow.time
+                                    oneMonthFromNow
+                                }
+                                else -> {
+                                    maintenanceDate
+                                }
+                            }
+                            val maintenanceDateString = finalMaintenanceDate?.let { dateFormat.format(it) }
                             
                             // Format suspension date if suspension is enabled
                             val suspensionDateString = if (enableSuspension && suspendedUntil != null) {
@@ -1580,9 +1612,12 @@ fun EditProjectScreen(
                             
                             showStatusChangeConfirmation = false
                             pendingStatusChange = null
-                        }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4285F4)
+                        )
                     ) {
-                        Text("Confirm", color = Color(0xFF4285F4))
+                        Text("Confirm", color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1592,7 +1627,7 @@ fun EditProjectScreen(
                             pendingStatusChange = null
                         }
                     ) {
-                        Text("Cancel", color = Color.Gray)
+                        Text("Cancel", color = Color(0xFF4285F4))
                     }
                 }
             )

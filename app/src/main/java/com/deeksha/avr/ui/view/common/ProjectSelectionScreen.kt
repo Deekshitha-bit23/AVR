@@ -586,17 +586,35 @@ fun ProjectCard(
     }
     
     // Check maintenance date
-    val maintenanceStatus = remember(project.maintenanceDate) {
-        if (project.maintenanceDate.isNullOrBlank()) {
-            null
+    // If project is IN REVIEW, skip maintenance check
+    val isProjectInReview = project.status == "IN REVIEW"
+    
+    val maintenanceStatus = remember(project.maintenanceDate, project.handoverDate, project.status) {
+        // If project is IN REVIEW, don't check maintenance dates
+        if (isProjectInReview) {
+            return@remember null
+        }
+        
+        // Check if both handover and maintenance dates are set
+        if (project.handoverDate.isNullOrBlank() || project.maintenanceDate.isNullOrBlank()) {
+            null // Missing dates, use project status
         } else {
             try {
                 val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                 dateFormatter.isLenient = false
+                val handoverDate = dateFormatter.parse(project.handoverDate)
                 val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
                 
-                if (maintenanceDate != null) {
+                if (handoverDate != null && maintenanceDate != null) {
                     val today = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.time
+                    
+                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                        time = handoverDate
                         set(java.util.Calendar.HOUR_OF_DAY, 0)
                         set(java.util.Calendar.MINUTE, 0)
                         set(java.util.Calendar.SECOND, 0)
@@ -611,12 +629,31 @@ fun ProjectCard(
                         set(java.util.Calendar.MILLISECOND, 0)
                     }.time
                     
+                    // Check if handover date has passed
+                    val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
+                    // Check if maintenance date has passed
                     val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
                     
-                    if (isMaintenanceDatePassed) {
+                    // Calculate days since maintenance date passed
+                    val daysSinceMaintenance = if (isMaintenanceDatePassed) {
+                        val diffInMillis = today.time - maintenanceDateAtMidnight.time
+                        val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
+                        diffInDays
+                    } else {
+                        0L
+                    }
+                    
+                    // Show MAINTENANCE only if handover date has passed AND maintenance date hasn't passed
+                    if (isHandoverDatePassed && !isMaintenanceDatePassed) {
+                        "MAINTENANCE"
+                    } else if (isMaintenanceDatePassed && daysSinceMaintenance >= 30) {
+                        // If 30 days have passed since maintenance date, show ARCHIVED
+                        "ARCHIVED"
+                    } else if (isMaintenanceDatePassed) {
+                        // Maintenance date has passed but less than 30 days, show COMPLETED
                         "COMPLETED"
                     } else {
-                        "MAINTENANCE"
+                        null // Use project status
                     }
                 } else {
                     null
@@ -627,37 +664,44 @@ fun ProjectCard(
         }
     }
     
-    // Priority: Suspension > Maintenance > Project Status
-    val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
+    // Priority: IN REVIEW (always show) > Suspension > Maintenance > Project Status
+    val displayStatus = if (isProjectInReview) {
+        "IN REVIEW"
+    } else {
+        suspensionStatus ?: maintenanceStatus ?: project.status
+    }
     
     val isDraft = displayStatus == "DRAFT"
     val isLocked = displayStatus == "LOCKED"
     val isInReview = displayStatus == "IN REVIEW"
     val isReviewRejected = displayStatus == "REVIEW REJECTED"
     val isCompleted = displayStatus == "COMPLETED"
+    val isArchived = displayStatus == "ARCHIVED"
     val isSuspended = displayStatus == "SUSPENDED" && project.isSuspended == true
     val isMaintenance = displayStatus == "MAINTENANCE"
     
     val statusColor = when {
-        isDraft -> Color(0xFFFF9800)
-        isLocked -> Color(0xFF9C27B0)
-        isInReview -> Color(0xFF9C27B0)
-        isReviewRejected -> Color(0xFFF44336)
-        isSuspended -> Color(0xFFD32F2F)
-        isCompleted -> Color(0xFF9E9E9E)
-        isMaintenance -> Color(0xFFFFC107)
-        else -> Color(0xFF4CAF50)
+        isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
+        isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
+        isInReview -> Color(0xFF00BCD4) // Cyan for IN_REVIEW
+        isReviewRejected -> Color(0xFFF44336) // Red for REVIEW_REJECTED
+        isSuspended -> Color(0xFFFF9800) // Orange for SUSPENDED
+        isCompleted -> Color(0xFF2196F3) // Blue for COMPLETED
+        isArchived -> Color(0xFF9E9E9E) // Gray for ARCHIVE
+        isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
+        else -> Color(0xFF4CAF50) // Green for ACTIVE
     }
     
     val statusBgColor = when {
-        isDraft -> Color(0xFFFFF3E0)
-        isLocked -> Color(0xFFF3E5F5)
-        isInReview -> Color(0xFFF3E5F5)
-        isReviewRejected -> Color(0xFFFFEBEE)
-        isSuspended -> Color(0xFFFFEBEE)
-        isCompleted -> Color(0xFFF5F5F5)
-        isMaintenance -> Color(0xFFFFF8E1)
-        else -> Color(0xFFE8F5E9)
+        isDraft -> Color(0xFFFFF3E0) // Light orange background
+        isLocked -> Color(0xFFE8EAF6) // Light indigo background
+        isInReview -> Color(0xFFE0F7FA) // Light cyan background
+        isReviewRejected -> Color(0xFFFFEBEE) // Light red background
+        isSuspended -> Color(0xFFFFF3E0) // Light orange background
+        isCompleted -> Color(0xFFE3F2FD) // Light blue background
+        isArchived -> Color(0xFFEEEEEE) // Light gray background
+        isMaintenance -> Color(0xFFF3E5F5) // Light purple background
+        else -> Color(0xFFE8F5E9) // Light green background
     }
     
     // Format suspension date for display
@@ -681,6 +725,7 @@ fun ProjectCard(
         isReviewRejected -> "REVIEW REJECTED"
         isSuspended -> "SUSPENDED"
         isCompleted -> "Completed"
+        isArchived -> "Archived"
         isMaintenance -> "Maintenance"
         else -> "Active"
     }
