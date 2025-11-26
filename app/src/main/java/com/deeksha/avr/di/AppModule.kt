@@ -13,8 +13,11 @@ import com.deeksha.avr.service.NotificationService
 import com.deeksha.avr.service.DelegationExpiryService
 import com.deeksha.avr.service.DelegationScheduler
 import com.deeksha.avr.service.ProfessionalReportGenerator
+import com.deeksha.avr.service.FCMPushNotificationService
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.messaging.FirebaseMessaging
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,6 +37,14 @@ object AppModule {
     @Provides
     @Singleton
     fun provideFirebaseFirestore(): FirebaseFirestore = FirebaseFirestore.getInstance()
+    
+    @Provides
+    @Singleton
+    fun provideFirebaseMessaging(): FirebaseMessaging = FirebaseMessaging.getInstance()
+    
+    @Provides
+    @Singleton
+    fun provideFirebaseFunctions(): FirebaseFunctions = FirebaseFunctions.getInstance()
     
     @Provides
     @Singleton
@@ -65,7 +76,9 @@ object AppModule {
     
     @Provides
     @Singleton
-    fun provideNotificationRepository(firestore: FirebaseFirestore): NotificationRepository {
+    fun provideNotificationRepository(
+        firestore: FirebaseFirestore
+    ): NotificationRepository {
         return NotificationRepository(firestore)
     }
     

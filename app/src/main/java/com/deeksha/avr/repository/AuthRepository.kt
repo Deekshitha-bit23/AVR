@@ -470,11 +470,14 @@ class AuthRepository @Inject constructor(
     
     suspend fun getAllUsers(): List<User> {
         return try {
+            Log.d("AuthRepository", "🔄 Fetching all users from Firestore...")
             val querySnapshot = firestore.collection("users")
                 .get()
                 .await()
             
-            querySnapshot.documents.mapNotNull { document ->
+            Log.d("AuthRepository", "📊 Retrieved ${querySnapshot.documents.size} user documents from Firestore")
+            
+            val users = querySnapshot.documents.mapNotNull { document ->
                 try {
                     val userData = document.data ?: return@mapNotNull null
                     
@@ -487,49 +490,63 @@ class AuthRepository @Inject constructor(
                         else -> UserRole.USER
                     }
                     
-                    // Parse device info
-                    val deviceInfoData = userData["deviceInfo"] as? Map<*, *>
+                    // Parse user data - only the fields we store: createdAt, fcmToken, isActive, name, ownerID, phoneNumber, role
+                    val fcmToken = userData["fcmToken"] as? String ?: ""
+                    val createdAt = (userData["createdAt"] as? Timestamp)?.toDate()?.time 
+                        ?: (userData["timestamp"] as? Timestamp)?.toDate()?.time 
+                        ?: System.currentTimeMillis()
+                    
+                    // Map ownerID to customerId (for backward compatibility with User model)
+                    val ownerID = userData["ownerID"] as? String
+                    val customerId = ownerID ?: (userData["customerId"] as? String)
+                    
+                    // Create default device info and notification preferences for User model compatibility
                     val deviceInfo = DeviceInfo(
-                        fcmToken = deviceInfoData?.get("fcmToken") as? String ?: "",
-                        deviceId = deviceInfoData?.get("deviceId") as? String ?: "",
-                        deviceModel = deviceInfoData?.get("deviceModel") as? String ?: "",
-                        osVersion = deviceInfoData?.get("osVersion") as? String ?: "",
-                        appVersion = deviceInfoData?.get("appVersion") as? String ?: "",
-                        lastLoginAt = deviceInfoData?.get("lastLoginAt") as? Long ?: System.currentTimeMillis(),
-                        isOnline = deviceInfoData?.get("isOnline") as? Boolean ?: true
+                        fcmToken = fcmToken,
+                        deviceId = "",
+                        deviceModel = "",
+                        osVersion = "",
+                        appVersion = "",
+                        lastLoginAt = System.currentTimeMillis(),
+                        isOnline = true
                     )
                     
-                    // Parse notification preferences
-                    val notificationPrefsData = userData["notificationPreferences"] as? Map<*, *>
                     val notificationPreferences = NotificationPreferences(
-                        pushNotifications = notificationPrefsData?.get("pushNotifications") as? Boolean ?: true,
-                        expenseSubmitted = notificationPrefsData?.get("expenseSubmitted") as? Boolean ?: true,
-                        expenseApproved = notificationPrefsData?.get("expenseApproved") as? Boolean ?: true,
-                        expenseRejected = notificationPrefsData?.get("expenseRejected") as? Boolean ?: true,
-                        projectAssignment = notificationPrefsData?.get("projectAssignment") as? Boolean ?: true,
-                        pendingApprovals = notificationPrefsData?.get("pendingApprovals") as? Boolean ?: true
+                        pushNotifications = true,
+                        expenseSubmitted = true,
+                        expenseApproved = true,
+                        expenseRejected = true,
+                        projectAssignment = true,
+                        pendingApprovals = true
                     )
                     
                     User(
-                        uid = userData["uid"] as? String ?: "",
+                        uid = userData["uid"] as? String ?: document.id,
                         name = userData["name"] as? String ?: "",
                         email = userData["email"] as? String ?: "",
                         phone = userData["phoneNumber"] as? String ?: "",
                         role = userRole,
-                        createdAt = (userData["timestamp"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
+                        createdAt = createdAt,
                         isActive = userData["isActive"] as? Boolean ?: true,
-                        assignedProjects = (userData["assignedProjects"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                        assignedProjects = emptyList(), // Not stored in new structure
                         deviceInfo = deviceInfo,
                         notificationPreferences = notificationPreferences,
-                        customerId = userData["customerId"] as? String
+                        customerId = customerId // Map from ownerID
                     )
                 } catch (e: Exception) {
-                    Log.e("AuthRepository", "Error parsing user document: ${e.message}")
+                    Log.e("AuthRepository", "❌ Error parsing user document ${document.id}: ${e.message}")
+                    e.printStackTrace()
                     null
                 }
             }
+            
+            Log.d("AuthRepository", "✅ Successfully parsed ${users.size} users from ${querySnapshot.documents.size} documents")
+            Log.d("AuthRepository", "📋 User roles found: ${users.map { it.role.name }.distinct()}")
+            users
         } catch (e: Exception) {
-            Log.e("AuthRepository", "Error fetching all users: ${e.message}")
+            Log.e("AuthRepository", "❌ Error fetching all users: ${e.message}")
+            Log.e("AuthRepository", "❌ Exception type: ${e.javaClass.simpleName}")
+            e.printStackTrace()
             emptyList()
         }
     }
@@ -548,39 +565,21 @@ class AuthRepository @Inject constructor(
                 firebaseUser?.uid
             }
             
-            // Create user document with proper field names for Firestore
+            // Create user document with ONLY the fields shown in the image:
+            // createdAt, fcmToken, isActive, name, ownerID, phoneNumber, role
             val userMap = mutableMapOf<String, Any>(
-                "uid" to user.phone,
                 "name" to user.name,
-                "email" to user.email,
                 "phoneNumber" to user.phone,
                 "role" to user.role.name,
-                "timestamp" to com.google.firebase.Timestamp.now(),
+                "createdAt" to com.google.firebase.Timestamp.now(),
                 "isActive" to user.isActive,
-                "assignedProjects" to user.assignedProjects,
-                "deviceInfo" to mapOf(
-                    "fcmToken" to user.deviceInfo.fcmToken,
-                    "deviceId" to user.deviceInfo.deviceId,
-                    "deviceModel" to user.deviceInfo.deviceModel,
-                    "osVersion" to user.deviceInfo.osVersion,
-                    "appVersion" to user.deviceInfo.appVersion,
-                    "lastLoginAt" to user.deviceInfo.lastLoginAt,
-                    "isOnline" to user.deviceInfo.isOnline
-                ),
-                "notificationPreferences" to mapOf(
-                    "pushNotifications" to user.notificationPreferences.pushNotifications,
-                    "expenseSubmitted" to user.notificationPreferences.expenseSubmitted,
-                    "expenseApproved" to user.notificationPreferences.expenseApproved,
-                    "expenseRejected" to user.notificationPreferences.expenseRejected,
-                    "projectAssignment" to user.notificationPreferences.projectAssignment,
-                    "pendingApprovals" to user.notificationPreferences.pendingApprovals
-                )
+                "fcmToken" to "" // Will be updated on login
             )
             
-            // Add customerId if available
+            // Add ownerID (mapped from customerId) if available
             if (finalCustomerId != null) {
-                userMap["customerId"] = finalCustomerId
-                Log.d("AuthRepository", "📋 Storing customerId: $finalCustomerId for user: ${user.name}")
+                userMap["ownerID"] = finalCustomerId
+                Log.d("AuthRepository", "📋 Storing ownerID: $finalCustomerId for user: ${user.name}")
             }
 
             firestore.collection("users")
@@ -615,41 +614,48 @@ class AuthRepository @Inject constructor(
                         else -> UserRole.USER
                     }
                     
-                    // Parse device info
-                    val deviceInfoData = userData["deviceInfo"] as? Map<*, *>
+                    // Parse user data - only the fields we store: createdAt, fcmToken, isActive, name, ownerID, phoneNumber, role
+                    val fcmToken = userData["fcmToken"] as? String ?: ""
+                    val createdAt = (userData["createdAt"] as? Timestamp)?.toDate()?.time 
+                        ?: (userData["timestamp"] as? Timestamp)?.toDate()?.time 
+                        ?: System.currentTimeMillis()
+                    
+                    // Map ownerID to customerId (for backward compatibility with User model)
+                    val ownerID = userData["ownerID"] as? String
+                    val customerId = ownerID ?: (userData["customerId"] as? String)
+                    
+                    // Create default device info and notification preferences for User model compatibility
                     val deviceInfo = DeviceInfo(
-                        fcmToken = deviceInfoData?.get("fcmToken") as? String ?: "",
-                        deviceId = deviceInfoData?.get("deviceId") as? String ?: "",
-                        deviceModel = deviceInfoData?.get("deviceModel") as? String ?: "",
-                        osVersion = deviceInfoData?.get("osVersion") as? String ?: "",
-                        appVersion = deviceInfoData?.get("appVersion") as? String ?: "",
-                        lastLoginAt = deviceInfoData?.get("lastLoginAt") as? Long ?: System.currentTimeMillis(),
-                        isOnline = deviceInfoData?.get("isOnline") as? Boolean ?: true
+                        fcmToken = fcmToken,
+                        deviceId = "",
+                        deviceModel = "",
+                        osVersion = "",
+                        appVersion = "",
+                        lastLoginAt = System.currentTimeMillis(),
+                        isOnline = true
                     )
                     
-                    // Parse notification preferences
-                    val notificationPrefsData = userData["notificationPreferences"] as? Map<*, *>
                     val notificationPreferences = NotificationPreferences(
-                        pushNotifications = notificationPrefsData?.get("pushNotifications") as? Boolean ?: true,
-                        expenseSubmitted = notificationPrefsData?.get("expenseSubmitted") as? Boolean ?: true,
-                        expenseApproved = notificationPrefsData?.get("expenseApproved") as? Boolean ?: true,
-                        expenseRejected = notificationPrefsData?.get("expenseRejected") as? Boolean ?: true,
-                        projectAssignment = notificationPrefsData?.get("projectAssignment") as? Boolean ?: true,
-                        pendingApprovals = notificationPrefsData?.get("pendingApprovals") as? Boolean ?: true
+                        pushNotifications = true,
+                        expenseSubmitted = true,
+                        expenseApproved = true,
+                        expenseRejected = true,
+                        projectAssignment = true,
+                        pendingApprovals = true
                     )
                     
                     User(
-                        uid = userData["uid"] as? String ?: "",
+                        uid = userData["uid"] as? String ?: document.id,
                         name = userData["name"] as? String ?: "",
                         email = userData["email"] as? String ?: "",
                         phone = userData["phoneNumber"] as? String ?: "",
                         role = userRole,
-                        createdAt = (userData["timestamp"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
+                        createdAt = createdAt,
                         isActive = userData["isActive"] as? Boolean ?: true,
-                        assignedProjects = (userData["assignedProjects"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                        assignedProjects = emptyList(), // Not stored in new structure
                         deviceInfo = deviceInfo,
                         notificationPreferences = notificationPreferences,
-                        customerId = userData["customerId"] as? String
+                        customerId = customerId // Map from ownerID
                     )
                 } catch (e: Exception) {
                     Log.e("AuthRepository", "Error parsing user document: ${e.message}")
@@ -844,37 +850,24 @@ class AuthRepository @Inject constructor(
                     notificationPreferences = notificationPreferences
                 )
                 
-                // Store user in Firestore "users" collection
-                val userMap = mapOf(
-                    "uid" to user.uid,
+                // Store user in Firestore "users" collection with ONLY the fields shown in the image:
+                // createdAt, fcmToken, isActive, name, ownerID, phoneNumber, role
+                val userMap = mutableMapOf<String, Any>(
                     "name" to user.name,
-                    "email" to user.email,
                     "phoneNumber" to user.phone,
                     "role" to user.role.name,
-                    "timestamp" to Timestamp.now(),
+                    "createdAt" to Timestamp.now(),
                     "isActive" to user.isActive,
-                    "assignedProjects" to user.assignedProjects,
-                    "deviceInfo" to mapOf(
-                        "fcmToken" to user.deviceInfo.fcmToken,
-                        "deviceId" to user.deviceInfo.deviceId,
-                        "deviceModel" to user.deviceInfo.deviceModel,
-                        "osVersion" to user.deviceInfo.osVersion,
-                        "appVersion" to user.deviceInfo.appVersion,
-                        "lastLoginAt" to user.deviceInfo.lastLoginAt,
-                        "isOnline" to user.deviceInfo.isOnline
-                    ),
-                    "notificationPreferences" to mapOf(
-                        "pushNotifications" to user.notificationPreferences.pushNotifications,
-                        "expenseSubmitted" to user.notificationPreferences.expenseSubmitted,
-                        "expenseApproved" to user.notificationPreferences.expenseApproved,
-                        "expenseRejected" to user.notificationPreferences.expenseRejected,
-                        "projectAssignment" to user.notificationPreferences.projectAssignment,
-                        "pendingApprovals" to user.notificationPreferences.pendingApprovals
-                    )
+                    "fcmToken" to "" // Will be updated on login
                 )
                 
+                // Add ownerID (for production head, this is their own UID)
+                userMap["ownerID"] = firebaseUser.uid
+                
+                // Use phoneNumber as document ID if available, otherwise use UID (for production head)
+                val documentId = if (user.phone.isNotBlank()) user.phone else firebaseUser.uid
                 firestore.collection("users")
-                    .document(firebaseUser.uid)
+                    .document(documentId)
                     .set(userMap)
                     .await()
                 
@@ -905,49 +898,62 @@ class AuthRepository @Inject constructor(
                     val document = querySnapshot.documents.first()
                     val userData = document.data ?: return Result.failure(Exception("User data not found"))
                     
+                    // Email login = always PRODUCTION_HEAD (as per user requirement)
+                    // Phone OTP login = role from backend
+                    val userRole = UserRole.PRODUCTION_HEAD
+                    
+                    // Update the role in database if it's not PRODUCTION_HEAD (for consistency)
                     val roleString = userData["role"] as? String
-                    val userRole = when (roleString?.uppercase()?.replace(" ", "_")) {
-                        "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
-                        "ADMIN" -> UserRole.ADMIN
-                        "APPROVER" -> UserRole.APPROVER
-                        "USER" -> UserRole.USER
-                        else -> UserRole.PRODUCTION_HEAD
+                    if (roleString?.uppercase()?.replace(" ", "_") != "PRODUCTION_HEAD") {
+                        try {
+                            firestore.collection("users")
+                                .document(document.id)
+                                .update("role", "PRODUCTION_HEAD")
+                                .await()
+                            Log.d("AuthRepository", "✅ Updated user role to PRODUCTION_HEAD for email login: $email")
+                        } catch (e: Exception) {
+                            Log.w("AuthRepository", "⚠️ Could not update role to PRODUCTION_HEAD: ${e.message}")
+                        }
                     }
                     
-                    // Parse device info
-                    val deviceInfoData = userData["deviceInfo"] as? Map<*, *>
+                    // Parse user data - only the fields we store: createdAt, fcmToken, isActive, name, ownerID, phoneNumber, role
+                    val fcmToken = userData["fcmToken"] as? String ?: ""
+                    val createdAt = (userData["createdAt"] as? Timestamp)?.toDate()?.time 
+                        ?: (userData["timestamp"] as? Timestamp)?.toDate()?.time 
+                        ?: System.currentTimeMillis()
+                    
+                    // Create default device info and notification preferences for User model compatibility
                     val deviceInfo = DeviceInfo(
-                        fcmToken = deviceInfoData?.get("fcmToken") as? String ?: "",
-                        deviceId = deviceInfoData?.get("deviceId") as? String ?: "",
-                        deviceModel = deviceInfoData?.get("deviceModel") as? String ?: "",
-                        osVersion = deviceInfoData?.get("osVersion") as? String ?: "",
-                        appVersion = deviceInfoData?.get("appVersion") as? String ?: "",
-                        lastLoginAt = deviceInfoData?.get("lastLoginAt") as? Long ?: System.currentTimeMillis(),
-                        isOnline = deviceInfoData?.get("isOnline") as? Boolean ?: true
+                        fcmToken = fcmToken,
+                        deviceId = "",
+                        deviceModel = "",
+                        osVersion = "",
+                        appVersion = "",
+                        lastLoginAt = System.currentTimeMillis(),
+                        isOnline = true
                     )
                     
-                    // Parse notification preferences
-                    val notificationPrefsData = userData["notificationPreferences"] as? Map<*, *>
                     val notificationPreferences = NotificationPreferences(
-                        pushNotifications = notificationPrefsData?.get("pushNotifications") as? Boolean ?: true,
-                        expenseSubmitted = notificationPrefsData?.get("expenseSubmitted") as? Boolean ?: true,
-                        expenseApproved = notificationPrefsData?.get("expenseApproved") as? Boolean ?: true,
-                        expenseRejected = notificationPrefsData?.get("expenseRejected") as? Boolean ?: true,
-                        projectAssignment = notificationPrefsData?.get("projectAssignment") as? Boolean ?: true,
-                        pendingApprovals = notificationPrefsData?.get("pendingApprovals") as? Boolean ?: true
+                        pushNotifications = true,
+                        expenseSubmitted = true,
+                        expenseApproved = true,
+                        expenseRejected = true,
+                        projectAssignment = true,
+                        pendingApprovals = true
                     )
                     
                     val user = User(
-                        uid = userData["uid"] as? String ?: firebaseUser.uid,
+                        uid = firebaseUser.uid,
                         name = userData["name"] as? String ?: "",
-                        email = userData["email"] as? String ?: email,
+                        email = email,
                         phone = userData["phoneNumber"] as? String ?: "",
                         role = userRole,
-                        createdAt = (userData["timestamp"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
+                        createdAt = createdAt,
                         isActive = userData["isActive"] as? Boolean ?: true,
-                        assignedProjects = (userData["assignedProjects"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                        assignedProjects = emptyList(), // Not stored in new structure
                         deviceInfo = deviceInfo,
-                        notificationPreferences = notificationPreferences
+                        notificationPreferences = notificationPreferences,
+                        customerId = userData["ownerID"] as? String // Map ownerID to customerId
                     )
                     
                     Log.d("AuthRepository", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")

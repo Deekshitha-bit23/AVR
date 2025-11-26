@@ -3552,15 +3552,14 @@ fun AddTeamMemberSheet(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     
-    // Combine all users and approvers, mark approvers, and ensure no duplicates
+    // Only show users (no approvers) - filter out approvers
     val allUsers = remember(availableUsers, availableApprovers) {
-        val approverPhones = availableApprovers.map { it.phone }.toSet()
-        val allPeople = (availableUsers + availableApprovers)
+        // Only include users, exclude approvers
+        availableUsers
             .distinctBy { it.phone }
             .map { user ->
-                user to approverPhones.contains(user.phone)
+                user to false // All shown users are regular users, not approvers
             }
-        allPeople
     }
     
     val filteredUsers = if (searchQuery.isBlank()) {

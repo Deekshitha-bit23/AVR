@@ -26,6 +26,7 @@ import android.content.Context
 import com.deeksha.avr.utils.DeviceUtils
 import com.deeksha.avr.utils.OTPManager
 import com.deeksha.avr.service.OTPDetectionService
+import com.deeksha.avr.service.FCMTokenManager
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.combine
 
@@ -33,7 +34,8 @@ import kotlinx.coroutines.flow.combine
 class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val projectRepository: ProjectRepository,
-    private val firebaseAuth: FirebaseAuth
+    private val firebaseAuth: FirebaseAuth,
+    private val fcmTokenManager: FCMTokenManager
 ) : ViewModel() {
 
     fun saveDeviceInfoAfterLogin(context: Context) {
@@ -148,6 +150,16 @@ class AuthViewModel @Inject constructor(
                     Log.d("AuthViewModel", "✅ Firebase user authenticated: ${user.name}")
                     Log.d("AuthViewModel", "📱 Cached user - Name: ${user.name}, Role: ${user.role}, Phone: ${user.phone}")
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
+                    
+                    // Save FCM token for cached user
+                    if (user.role == UserRole.PRODUCTION_HEAD && user.uid.isNotBlank()) {
+                        fcmTokenManager.saveFCMTokenToCustomer(user.uid)
+                        Log.d("AuthViewModel", "✅ FCM token saving to customers FCMlist initiated for cached production head: ${user.uid}")
+                    } else if (user.phone.isNotBlank()) {
+                        fcmTokenManager.saveFCMTokenToUser(user.phone)
+                        Log.d("AuthViewModel", "✅ FCM token saving initiated for cached user: ${user.phone}")
+                    }
+                    
                     return@launch
                 } else {
                     Log.d("AuthViewModel", "❌ Firebase user not found in database, signing out")
@@ -492,6 +504,12 @@ class AuthViewModel @Inject constructor(
                     Log.d("AuthViewModel", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
                     
+                    // Save FCM token to users collection
+                    if (user.phone.isNotBlank()) {
+                        fcmTokenManager.saveFCMTokenToUser(user.phone)
+                        Log.d("AuthViewModel", "✅ FCM token saving initiated for user: ${user.phone}")
+                    }
+                    
                     // Clear detected OTP after successful verification
                     clearDetectedOTP()
                     
@@ -613,6 +631,16 @@ class AuthViewModel @Inject constructor(
                 .onSuccess { user ->
                     Log.d("AuthViewModel", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
+                    
+                    // For production head, save FCM token to customers collection FCMlist
+                    if (user.role == UserRole.PRODUCTION_HEAD && user.uid.isNotBlank()) {
+                        fcmTokenManager.saveFCMTokenToCustomer(user.uid)
+                        Log.d("AuthViewModel", "✅ FCM token saving to customers FCMlist initiated for production head: ${user.uid}")
+                    } else if (user.phone.isNotBlank()) {
+                        // For regular users, save to users collection
+                        fcmTokenManager.saveFCMTokenToUser(user.phone)
+                        Log.d("AuthViewModel", "✅ FCM token saving initiated for user: ${user.phone}")
+                    }
                     
                     // Ensure state is fully synchronized
                     delay(200)

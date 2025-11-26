@@ -302,12 +302,13 @@ class ExpenseViewModel @Inject constructor(
                 val project = _selectedProject.value
                 if (project != null) {
                     val projectStatus = project.status.uppercase()
-                    // For user flow: disable IN REVIEW projects (approvers can still access them via different flows)
-                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED", "IN REVIEW")
+                    // For user flow: disable IN REVIEW and DECLINED projects (approvers can still access them via different flows)
+                    val isProjectDisabled = projectStatus in listOf("INACTIVE", "COMPLETED", "HANDOVER", "LOCKED", "IN REVIEW", "REVIEW REJECTED", "DECLINED")
                     if (isProjectDisabled) {
                         val errorMessage = when (projectStatus) {
                             "LOCKED" -> "Cannot add expense: Project is locked until planned start date."
                             "IN REVIEW" -> "Cannot add expense: Project is under review. Please wait for approval."
+                            "REVIEW REJECTED", "DECLINED" -> "Cannot add expense: Project has been declined. Expenses cannot be added to declined projects."
                             else -> "Cannot add expense: Project is disabled."
                         }
                         _error.value = errorMessage

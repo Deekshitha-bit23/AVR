@@ -38,10 +38,50 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "🔄 Sending expense submission notification for project: $projectId, expense: $expenseId")
             
             // Get project details from correct path: customers/{customerId}/Projects/{projectId}
-            val projectDoc = projectRepository.getProjectDocument(projectId)
+            // Retry logic: Sometimes the project might not be immediately available after expense creation
+            var projectDoc: com.google.firebase.firestore.DocumentSnapshot? = null
+            var retryCount = 0
+            val maxRetries = 3
+            
+            while (projectDoc == null && retryCount < maxRetries) {
+                try {
+                    projectDoc = projectRepository.getProjectDocument(projectId)
+                    if (projectDoc == null || !projectDoc.exists()) {
+                        retryCount++
+                        if (retryCount < maxRetries) {
+                            Log.w("NotificationService", "⚠️ Project not found, retrying... ($retryCount/$maxRetries)")
+                            kotlinx.coroutines.delay(500L * retryCount) // Exponential backoff
+                        } else {
+                            Log.e("NotificationService", "❌ Project not found after $maxRetries retries: $projectId")
+                            Log.e("NotificationService", "🔄 Attempting fallback: sending notifications to all approvers")
+                            // Try to send notifications to all approvers as fallback (even without project details)
+                            return sendNotificationsToAllApprovers(projectId, expenseId, submittedBy, amount, category, budgetExceeded)
+                        }
+                    } else {
+                        Log.d("NotificationService", "✅ Found project document on attempt ${retryCount + 1}")
+                        break // Exit the loop when project is found
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    Log.e("NotificationService", "❌ Job was cancelled while retrieving project document")
+                    // Don't retry if job was cancelled, go to fallback
+                    return sendNotificationsToAllApprovers(projectId, expenseId, submittedBy, amount, category, budgetExceeded)
+                } catch (e: Exception) {
+                    Log.e("NotificationService", "❌ Error retrieving project document: ${e.message}")
+                    retryCount++
+                    if (retryCount < maxRetries) {
+                        Log.w("NotificationService", "⚠️ Retrying after error... ($retryCount/$maxRetries)")
+                        kotlinx.coroutines.delay(500L * retryCount)
+                    } else {
+                        Log.e("NotificationService", "❌ Failed to retrieve project after $maxRetries retries")
+                        return sendNotificationsToAllApprovers(projectId, expenseId, submittedBy, amount, category, budgetExceeded)
+                    }
+                }
+            }
+            
             if (projectDoc == null || !projectDoc.exists()) {
                 Log.e("NotificationService", "❌ Project not found: $projectId")
-                return Result.failure(Exception("Project not found"))
+                Log.e("NotificationService", "🔄 Attempting fallback: sending notifications to all approvers")
+                return sendNotificationsToAllApprovers(projectId, expenseId, submittedBy, amount, category, budgetExceeded)
             }
             
             val projectData = projectDoc.data ?: return Result.failure(Exception("Project data is null"))
@@ -55,202 +95,154 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "📋 Project approverIds: $approverIds")
             Log.d("NotificationService", "📋 Project productionHeadIds: $productionHeadIds")
             Log.d("NotificationService", "📋 Project managerId: $managerId")
-            
-            // Get all users to find approvers and production heads
-            val allUsers = authRepository.getAllUsers()
-            Log.d("NotificationService", "📋 Total users found: ${allUsers.size}")
+            Log.d("NotificationService", "📋 Project managerIds: $managerIds")
+            Log.d("NotificationService", "📋 Project teamMembers: ${projectData["teamMembers"]}")
             
             // Collect approver and production head IDs
+            // Use the same approach as chat notifications: read directly from project document
+            // No need to call getAllUsers() - we use the IDs from the project document directly
             val approverIdsList = mutableListOf<String>()
             val productionHeadIdsList = mutableListOf<String>()
 
-            // Add project-specific approvers
-            // approverIds can be phone numbers or UIDs - need to check both
+            // Add project-specific approvers directly from project document (same as chat notifications)
+            // approverIds are phone numbers stored in the project document
             approverIds.forEach { approverId ->
-                Log.d("NotificationService", "🔍 Checking approver ID: $approverId")
-                
-                // First try to find by phone number (most common)
-                var user = allUsers.find { it.phone == approverId }
-                
-                // If not found by phone, try by UID
-                if (user == null) {
-                    user = allUsers.find { it.uid == approverId }
-                }
-                
-                if (user != null && user.role == com.deeksha.avr.model.UserRole.APPROVER) {
-                    // Use phone number as recipientId for notifications
-                    val phoneNumber = user.phone
-                    if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
-                        approverIdsList.add(phoneNumber)
-                        Log.d("NotificationService", "✅ Added approver: ${user.name} (Phone: $phoneNumber, UID: ${user.uid})")
-                    } else {
-                        Log.w("NotificationService", "⚠️ Approver ${user.name} has no phone number or already in list")
-                    }
-                } else {
-                    Log.w("NotificationService", "⚠️ User not found or not approver: $approverId")
+                if (approverId.isNotEmpty() && !approverIdsList.contains(approverId)) {
+                    approverIdsList.add(approverId)
+                    Log.d("NotificationService", "✅ Added approver from project approverIds: $approverId")
                 }
             }
             
-            // Add project-specific production heads
-            // productionHeadIds can be phone numbers or UIDs - need to check both
+            // Add project-specific production heads directly from project document (same as chat notifications)
+            // productionHeadIds are phone numbers stored in the project document
             productionHeadIds.forEach { productionHeadId ->
-                Log.d("NotificationService", "🔍 Checking production head ID: $productionHeadId")
-                
-                // First try to find by phone number
-                var user = allUsers.find { it.phone == productionHeadId }
-                
-                // If not found by phone, try by UID
-                if (user == null) {
-                    user = allUsers.find { it.uid == productionHeadId }
-                }
-                
-                if (user != null && user.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD) {
-                    // Use phone number as recipientId for notifications
-                    val phoneNumber = user.phone
-                    if (!phoneNumber.isNullOrEmpty() && !productionHeadIdsList.contains(phoneNumber)) {
-                        productionHeadIdsList.add(phoneNumber)
-                        Log.d("NotificationService", "✅ Added production head: ${user.name} (Phone: $phoneNumber, UID: ${user.uid})")
-                    } else {
-                        Log.w("NotificationService", "⚠️ Production head ${user.name} has no phone number or already in list")
-                    }
-                } else {
-                    Log.w("NotificationService", "⚠️ User not found or not production head: $productionHeadId")
+                if (productionHeadId.isNotEmpty() && !productionHeadIdsList.contains(productionHeadId)) {
+                    productionHeadIdsList.add(productionHeadId)
+                    Log.d("NotificationService", "✅ Added production head from project productionHeadIds: $productionHeadId")
                 }
             }
             
-            // Add project manager as approver if not already included
-            if (managerId.isNotEmpty()) {
-                Log.d("NotificationService", "🔍 Checking manager ID: $managerId")
-                
-                // First try to find by phone number
-                var manager = allUsers.find { it.phone == managerId }
-                
-                // If not found by phone, try by UID
-                if (manager == null) {
-                    manager = allUsers.find { it.uid == managerId }
-                }
-                
-                if (manager != null && manager.role == com.deeksha.avr.model.UserRole.APPROVER) {
-                    val phoneNumber = manager.phone
-                    if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
-                        approverIdsList.add(phoneNumber)
-                        Log.d("NotificationService", "✅ Added manager as approver: ${manager.name} (Phone: $phoneNumber, UID: ${manager.uid})")
-                    }
-                } else {
-                    Log.w("NotificationService", "⚠️ Manager not found or not approver: $managerId")
-                }
+            // Add project manager as approver directly from project document (same as chat notifications)
+            // managerId and managerIds are phone numbers stored in the project document
+            if (managerId.isNotEmpty() && !approverIdsList.contains(managerId)) {
+                approverIdsList.add(managerId)
+                Log.d("NotificationService", "✅ Added manager from project managerId: $managerId")
             }
             
             // Also check managerIds (plural) - list of managers
             managerIds.forEach { managerId ->
-                if (managerId.isNotEmpty()) {
-                    Log.d("NotificationService", "🔍 Checking manager ID from list: $managerId")
-                    
-                    // First try to find by phone number
-                    var manager = allUsers.find { it.phone == managerId }
-                    
-                    // If not found by phone, try by UID
-                    if (manager == null) {
-                        manager = allUsers.find { it.uid == managerId }
-                    }
-                    
-                    if (manager != null && manager.role == com.deeksha.avr.model.UserRole.APPROVER) {
-                        val phoneNumber = manager.phone
-                        if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
-                            approverIdsList.add(phoneNumber)
-                            Log.d("NotificationService", "✅ Added manager from list as approver: ${manager.name} (Phone: $phoneNumber)")
-                        }
-                    }
+                if (managerId.isNotEmpty() && !approverIdsList.contains(managerId)) {
+                    approverIdsList.add(managerId)
+                    Log.d("NotificationService", "✅ Added manager from project managerIds: $managerId")
                 }
             }
             
             Log.d("NotificationService", "📋 Final: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
             
-            // Check for temporary approver
+            // Check for temporary approver directly from project document (same as chat notifications)
             val temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String
-            if (!temporaryApproverPhone.isNullOrEmpty()) {
-                val tempApproverUser = allUsers.find { it.phone == temporaryApproverPhone }
-                if (tempApproverUser?.role == com.deeksha.avr.model.UserRole.APPROVER && 
-                    !approverIdsList.contains(temporaryApproverPhone)) {
-                    approverIdsList.add(temporaryApproverPhone)
-                    Log.d("NotificationService", "✅ Added temporary approver: ${tempApproverUser.name} ($temporaryApproverPhone)")
-                }
+            if (!temporaryApproverPhone.isNullOrEmpty() && !approverIdsList.contains(temporaryApproverPhone)) {
+                approverIdsList.add(temporaryApproverPhone)
+                Log.d("NotificationService", "✅ Added temporary approver from project: $temporaryApproverPhone")
             }
             
-            // Check tempApproverID (legacy field)
+            // Check tempApproverID (legacy field) - use directly as phone number
             val tempApproverID = projectData["tempApproverID"] as? String
-            if (!tempApproverID.isNullOrEmpty()) {
-                val tempApproverUser = allUsers.find { it.uid == tempApproverID || it.phone == tempApproverID }
-                if (tempApproverUser?.role == com.deeksha.avr.model.UserRole.APPROVER) {
-                    val phoneNumber = tempApproverUser.phone
-                    if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
-                        approverIdsList.add(phoneNumber)
-                        Log.d("NotificationService", "✅ Added temporary approver (legacy): ${tempApproverUser.name} ($phoneNumber)")
-                    }
-                }
+            if (!tempApproverID.isNullOrEmpty() && !approverIdsList.contains(tempApproverID)) {
+                approverIdsList.add(tempApproverID)
+                Log.d("NotificationService", "✅ Added temporary approver (legacy) from project: $tempApproverID")
             }
             
-            // If no approvers or production heads found, log a warning
-            if (approverIdsList.isEmpty() && productionHeadIdsList.isEmpty()) {
-                Log.w("NotificationService", "⚠️ No approvers or production heads found for project: $projectName")
-                Log.w("NotificationService", "⚠️ This means notifications won't be sent to anyone!")
-                
-                // Fallback: Send to all approvers and production heads if project-specific ones are not set
-                Log.d("NotificationService", "🔄 Using fallback: sending to all approvers and production heads")
-                
-                allUsers.forEach { user ->
-                    when (user.role) {
-                        com.deeksha.avr.model.UserRole.APPROVER -> {
-                            val phoneNumber = user.phone
-                            if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
-                                approverIdsList.add(phoneNumber)
-                                Log.d("NotificationService", "✅ Added fallback approver: ${user.name} ($phoneNumber)")
-                            }
-                        }
-                        com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> {
-                            val phoneNumber = user.phone
-                            if (!phoneNumber.isNullOrEmpty() && !productionHeadIdsList.contains(phoneNumber)) {
-                                productionHeadIdsList.add(phoneNumber)
-                                Log.d("NotificationService", "✅ Added fallback production head: ${user.name} ($phoneNumber)")
-                            }
-                        }
-                        else -> {}
-                    }
-                }
-                
-                Log.d("NotificationService", "📋 After fallback: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
+            // Log final approver count
+            Log.d("NotificationService", "📋 Found ${approverIdsList.size} approvers from project document")
+            
+            // If no approvers found, log warning (but don't use getAllUsers fallback - it's unreliable)
+            if (approverIdsList.isEmpty()) {
+                Log.w("NotificationService", "⚠️ No approvers found in project document for project: $projectName")
+                Log.w("NotificationService", "⚠️ Project approverIds: $approverIds")
+                Log.w("NotificationService", "⚠️ Project managerIds: $managerIds")
+                Log.w("NotificationService", "⚠️ Project managerId: $managerId")
+                Log.w("NotificationService", "⚠️ This project may not have approvers assigned")
             }
             
-            // Send notifications to approvers only if budget is NOT exceeded
-            if (!budgetExceeded) {
-                approverIdsList.forEach { approverId ->
-                    if (approverId.isNotEmpty()) {
-
-
-                        val notification = Notification(
-                            recipientId = approverId,
-                            recipientRole = "APPROVER",
-                            title = "New Expense Submitted",
-                            message = "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category)",
-                            type = NotificationType.EXPENSE_SUBMITTED,
-                            projectId = projectId,
-                            projectName = projectName,
-                            relatedId = expenseId,
-                            actionRequired = true,
-                            navigationTarget = "pending_approvals/$projectId"
-                        )
-
-                        notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                            Log.d("NotificationService", "✅ Sent notification to approver $approverId: $notificationId")
-                        }.onFailure { error ->
-                            Log.e("NotificationService", "❌ Failed to send notification to approver $approverId: ${error.message}")
-                        }
+            // Log final production head count
+            Log.d("NotificationService", "📋 Found ${productionHeadIdsList.size} production heads from project document")
+            
+            // If no production heads found, log warning
+            if (productionHeadIdsList.isEmpty()) {
+                Log.w("NotificationService", "⚠️ No production heads found in project document for project: $projectName")
+                Log.w("NotificationService", "⚠️ Project productionHeadIds: $productionHeadIds")
+            }
+            
+            Log.d("NotificationService", "📋 Final count: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
+            
+            // Send notifications to approvers ALWAYS (both when budget is exceeded and not exceeded)
+            // Approvers need to know about all expense submissions for approval
+            Log.d("NotificationService", "📤 Preparing to send notifications to ${approverIdsList.size} approver(s)")
+            approverIdsList.forEachIndexed { index, approverId ->
+                if (approverId.isNotEmpty()) {
+                    val title = if (budgetExceeded) {
+                        "Budget Exceeded - Expense Requires Approval"
                     } else {
-                        Log.w("NotificationService", "⚠️ Skipping notification for empty approver ID")
+                        "New Expense Submitted"
                     }
+                    
+                    val message = if (budgetExceeded) {
+                        "Budget exceeded: New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category) - Requires your approval"
+                    } else {
+                        "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category)"
+                    }
+
+                    Log.d("NotificationService", "📤 Sending notification #${index + 1} to approver:")
+                    Log.d("NotificationService", "   - Recipient ID (phone): '$approverId'")
+                    Log.d("NotificationService", "   - Title: '$title'")
+                    Log.d("NotificationService", "   - Project: '$projectName' ($projectId)")
+                    Log.d("NotificationService", "   - Expense ID: '$expenseId'")
+
+                    val notification = Notification(
+                        recipientId = approverId, // Using phone number as recipientId
+                        recipientRole = "APPROVER",
+                        title = title,
+                        message = message,
+                        type = NotificationType.EXPENSE_SUBMITTED,
+                        projectId = projectId,
+                        projectName = projectName,
+                        relatedId = expenseId,
+                        actionRequired = true,
+                        navigationTarget = "pending_approvals/$projectId"
+                    )
+
+                    notificationRepository.createNotification(notification).onSuccess { notificationId ->
+                        Log.d("NotificationService", "✅ Successfully sent expense submission notification to approver '$approverId'")
+                        Log.d("NotificationService", "   - Notification ID: $notificationId")
+                        Log.d("NotificationService", "   - Recipient ID (phone): '$approverId'")
+                        Log.d("NotificationService", "   - Recipient Role: APPROVER")
+                        Log.d("NotificationService", "   - Title: '$title'")
+                        Log.d("NotificationService", "   - Message: '$message'")
+                        Log.d("NotificationService", "   - Project: '$projectName' ($projectId)")
+                        Log.d("NotificationService", "   - Expense ID: '$expenseId'")
+                        Log.d("NotificationService", "   - Type: EXPENSE_SUBMITTED")
+                        Log.d("NotificationService", "   - Navigation Target: pending_approvals/$projectId")
+                        Log.d("NotificationService", "   - Approver should query notifications with recipientId='$approverId' (phone number)")
+                    }.onFailure { error ->
+                        Log.e("NotificationService", "❌ Failed to send notification to approver '$approverId'")
+                        Log.e("NotificationService", "   - Error: ${error.message}")
+                        error.printStackTrace()
+                    }
+                } else {
+                    Log.w("NotificationService", "⚠️ Skipping notification #${index + 1} - empty approver ID")
                 }
+            }
+            
+            // Log if no approvers found
+            if (approverIdsList.isEmpty()) {
+                Log.w("NotificationService", "⚠️ No approvers found to notify for project: $projectName")
+                Log.w("NotificationService", "⚠️ This means approvers won't receive notifications about this expense!")
+                Log.w("NotificationService", "⚠️ Project approverIds: $approverIds")
+                Log.w("NotificationService", "⚠️ Project managerIds: $managerIds")
+                Log.w("NotificationService", "⚠️ Project managerId: $managerId")
             } else {
-                Log.d("NotificationService", "⚠️ Budget exceeded - skipping notifications to approvers, sending only to Production Head")
+                Log.d("NotificationService", "✅ Successfully prepared notifications for ${approverIdsList.size} approver(s)")
             }
 
             // Send notifications to production heads (always, but with special message if budget exceeded)
@@ -276,9 +268,20 @@ class NotificationService @Inject constructor(
                     )
                     
                     notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                        Log.d("NotificationService", "✅ Sent notification to production head $productionHeadId: $notificationId")
+                        Log.d("NotificationService", "✅ Successfully sent expense submission notification to production head '$productionHeadId'")
+                        Log.d("NotificationService", "   - Notification ID: $notificationId")
+                        Log.d("NotificationService", "   - Recipient ID (phone): '$productionHeadId'")
+                        Log.d("NotificationService", "   - Recipient Role: PRODUCTION_HEAD")
+                        Log.d("NotificationService", "   - Title: '${notification.title}'")
+                        Log.d("NotificationService", "   - Message: '$message'")
+                        Log.d("NotificationService", "   - Project: '$projectName' ($projectId)")
+                        Log.d("NotificationService", "   - Expense ID: '$expenseId'")
+                        Log.d("NotificationService", "   - Type: EXPENSE_SUBMITTED")
+                        Log.d("NotificationService", "   - Navigation Target: pending_approvals/$projectId")
                     }.onFailure { error ->
-                        Log.e("NotificationService", "❌ Failed to send notification to production head $productionHeadId: ${error.message}")
+                        Log.e("NotificationService", "❌ Failed to send notification to production head '$productionHeadId'")
+                        Log.e("NotificationService", "   - Error: ${error.message}")
+                        error.printStackTrace()
                     }
                 } else {
                     Log.w("NotificationService", "⚠️ Skipping notification for empty production head ID")
@@ -287,11 +290,152 @@ class NotificationService @Inject constructor(
             
             // This service focuses on storing notifications in Firestore
             
+            val totalNotificationsSent = approverIdsList.size + productionHeadIdsList.size
             Log.d("NotificationService", "✅ Successfully sent expense submission notifications")
+            Log.d("NotificationService", "   - Total notifications sent: $totalNotificationsSent")
+            Log.d("NotificationService", "   - Approvers notified: ${approverIdsList.size}")
+            Log.d("NotificationService", "   - Production heads notified: ${productionHeadIdsList.size}")
+            Log.d("NotificationService", "   - Project: $projectName ($projectId)")
+            Log.d("NotificationService", "   - Expense: $expenseId")
+            Log.d("NotificationService", "   - Submitted by: $submittedBy")
+            Log.d("NotificationService", "   - Amount: ₹${String.format("%.2f", amount)}")
+            Log.d("NotificationService", "   - Category: $category")
+            Log.d("NotificationService", "   - Budget exceeded: $budgetExceeded")
             Result.success(Unit)
             
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending expense submission notification: ${e.message}")
+            e.printStackTrace()
+            // Even if there's an error, try to send notifications to all approvers as fallback
+            Log.d("NotificationService", "🔄 Attempting fallback after error: sending notifications to all approvers")
+            sendNotificationsToAllApprovers(projectId, expenseId, submittedBy, amount, category, budgetExceeded)
+        }
+    }
+    
+    /**
+     * Fallback: Send notifications to all approvers when project document cannot be found
+     */
+    private suspend fun sendNotificationsToAllApprovers(
+        projectId: String,
+        expenseId: String,
+        submittedBy: String,
+        amount: Double,
+        category: String,
+        budgetExceeded: Boolean
+    ): Result<Unit> {
+        return try {
+            Log.d("NotificationService", "🔄 Fallback: Sending notifications to all approvers and production heads")
+            
+            // Get all users to find approvers
+            Log.d("NotificationService", "🔄 Fallback: Fetching all users from Firestore...")
+            val allUsers = try {
+                authRepository.getAllUsers()
+            } catch (e: Exception) {
+                Log.e("NotificationService", "❌ Error fetching users in fallback: ${e.message}")
+                e.printStackTrace()
+                emptyList()
+            }
+            
+            Log.d("NotificationService", "📋 Fallback: Retrieved ${allUsers.size} total users from Firestore")
+            
+            val approverIdsList = mutableListOf<String>()
+            val productionHeadIdsList = mutableListOf<String>()
+            
+            // Find all approvers and production heads
+            allUsers.forEach { user ->
+                Log.d("NotificationService", "🔍 Fallback: Checking user: ${user.name}, role: ${user.role}, phone: ${user.phone}, isActive: ${user.isActive}")
+                when (user.role) {
+                    com.deeksha.avr.model.UserRole.APPROVER -> {
+                        val phoneNumber = user.phone
+                        if (!phoneNumber.isNullOrEmpty() && !approverIdsList.contains(phoneNumber)) {
+                            approverIdsList.add(phoneNumber)
+                            Log.d("NotificationService", "✅ Added fallback approver: ${user.name} ($phoneNumber)")
+                        } else {
+                            Log.w("NotificationService", "⚠️ Skipping approver ${user.name}: phone empty or already in list")
+                        }
+                    }
+                    com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> {
+                        val phoneNumber = user.phone
+                        if (!phoneNumber.isNullOrEmpty() && !productionHeadIdsList.contains(phoneNumber)) {
+                            productionHeadIdsList.add(phoneNumber)
+                            Log.d("NotificationService", "✅ Added fallback production head: ${user.name} ($phoneNumber)")
+                        } else {
+                            Log.w("NotificationService", "⚠️ Skipping production head ${user.name}: phone empty or already in list")
+                        }
+                    }
+                    else -> {
+                        Log.d("NotificationService", "⏭️ Skipping user ${user.name}: role is ${user.role}")
+                    }
+                }
+            }
+            
+            Log.d("NotificationService", "📋 Fallback: Found ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
+            if (approverIdsList.isEmpty() && productionHeadIdsList.isEmpty()) {
+                Log.e("NotificationService", "❌ CRITICAL: No approvers or production heads found in fallback!")
+                Log.e("NotificationService", "❌ This means notifications cannot be sent to anyone!")
+                Log.e("NotificationService", "❌ Total users retrieved: ${allUsers.size}")
+                Log.e("NotificationService", "❌ User roles found: ${allUsers.map { it.role.name }.distinct()}")
+            }
+            
+            val projectName = "Project $projectId" // Fallback project name
+            
+            // Send notifications to all approvers
+            approverIdsList.forEach { approverId ->
+                val notification = Notification(
+                    recipientId = approverId,
+                    recipientRole = "APPROVER",
+                    title = if (budgetExceeded) "Budget Exceeded - Expense Requires Approval" else "New Expense Submitted",
+                    message = if (budgetExceeded) {
+                        "Budget exceeded: New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy (Category: $category) - Requires your approval"
+                    } else {
+                        "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy (Category: $category)"
+                    },
+                    type = NotificationType.EXPENSE_SUBMITTED,
+                    projectId = projectId,
+                    projectName = projectName,
+                    relatedId = expenseId,
+                    actionRequired = true,
+                    navigationTarget = "pending_approvals/$projectId"
+                )
+                
+                notificationRepository.createNotification(notification).onSuccess {
+                    Log.d("NotificationService", "✅ Sent fallback notification to approver: $approverId")
+                }.onFailure { error ->
+                    Log.e("NotificationService", "❌ Failed to send fallback notification to approver $approverId: ${error.message}")
+                }
+            }
+            
+            // Send to production heads
+            productionHeadIdsList.forEach { productionHeadId ->
+                val notification = Notification(
+                    recipientId = productionHeadId,
+                    recipientRole = "PRODUCTION_HEAD",
+                    title = if (budgetExceeded) "Budget Exceeded - Expense Requires Approval" else "New Expense Submitted",
+                    message = if (budgetExceeded) {
+                        "Budget exceeded: New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy (Category: $category) - Requires your approval"
+                    } else {
+                        "New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy (Category: $category)"
+                    },
+                    type = NotificationType.EXPENSE_SUBMITTED,
+                    projectId = projectId,
+                    projectName = projectName,
+                    relatedId = expenseId,
+                    actionRequired = true,
+                    navigationTarget = "pending_approvals/$projectId"
+                )
+                
+                notificationRepository.createNotification(notification).onSuccess {
+                    Log.d("NotificationService", "✅ Sent fallback notification to production head: $productionHeadId")
+                }.onFailure { error ->
+                    Log.e("NotificationService", "❌ Failed to send fallback notification to production head $productionHeadId: ${error.message}")
+                }
+            }
+            
+            Log.d("NotificationService", "✅ Fallback notifications sent successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("NotificationService", "❌ Error in fallback notification sending: ${e.message}")
+            e.printStackTrace()
             Result.failure(e)
         }
     }

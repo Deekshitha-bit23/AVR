@@ -141,6 +141,7 @@ class ProjectRepository @Inject constructor(
                 categories = (projectData["categories"] as? List<*>)?.mapNotNull { it as? String },
                 temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String,
                 rejectionReason = projectData["rejectionReason"] as? String,
+                rejectedBy = projectData["rejectedBy"] as? String,
                 // Suspension fields
                 isSuspended = projectData["isSuspended"] as? Boolean,
                 suspensionDate = projectData["suspensionDate"] as? String,
@@ -193,21 +194,46 @@ class ProjectRepository @Inject constructor(
         
         Log.d("ProjectRepository", "📧 Using customer ID: $customerId for user: $userId")
         
+        // Normalize phone number (remove +91 prefix if present)
+        val normalizedUserId = userId.replace("+91", "").trim()
+        Log.d("ProjectRepository", "🔍 Querying: customers/$customerId/projects where teamMembers contains '$normalizedUserId' (normalized from '$userId')")
+        
         var listener: com.google.firebase.firestore.ListenerRegistration? = null
         
         try {
+            // Try querying with normalized phone number first
             listener = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
-                .whereArrayContains("teamMembers", userId)
+                .collection("projects")
+                .whereArrayContains("teamMembers", normalizedUserId)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         Log.e("ProjectRepository", "❌ Error fetching user projects: ${error.message}")
+                        Log.e("ProjectRepository", "❌ Error code: ${error.code}")
                         trySend(emptyList())
                         return@addSnapshotListener
                     }
                     
-                    Log.d("ProjectRepository", "📊 Received ${snapshot?.documents?.size ?: 0} projects for user $userId from customers/$customerId/Projects")
+                    var projectCount = snapshot?.documents?.size ?: 0
+                    Log.d("ProjectRepository", "📊 Received $projectCount projects for user $normalizedUserId from customers/$customerId/Projects")
+                    
+                    // Log first few projects' teamMembers for debugging
+                    snapshot?.documents?.take(3)?.forEach { doc ->
+                        val teamMembers = doc.data?.get("teamMembers") as? List<*>
+                        Log.d("ProjectRepository", "🔍 Project ${doc.id} teamMembers: $teamMembers")
+                        Log.d("ProjectRepository", "🔍 Looking for userId: $normalizedUserId in teamMembers")
+                        val contains = teamMembers?.any { it.toString().replace("+91", "").trim() == normalizedUserId } == true
+                        Log.d("ProjectRepository", "🔍 Match found: $contains")
+                    }
+                    
+                    // If no projects found, log a warning
+                    if (projectCount == 0) {
+                        Log.w("ProjectRepository", "⚠️ No projects found for user $normalizedUserId in customer $customerId")
+                        Log.w("ProjectRepository", "⚠️ This might indicate:")
+                        Log.w("ProjectRepository", "   1. User is not assigned to any projects")
+                        Log.w("ProjectRepository", "   2. Customer ID mismatch")
+                        Log.w("ProjectRepository", "   3. Phone number format mismatch in teamMembers array")
+                    }
                     
                     val projects = snapshot?.documents?.mapNotNull { doc ->
                         try {
@@ -257,7 +283,7 @@ class ProjectRepository @Inject constructor(
 
         val listener = firestore.collection("customers")
             .document(customerId)
-            .collection("Projects")
+            .collection("projects")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("ProjectRepository", "❌ Error fetching temporary approver projects: ${error.message}")
@@ -329,7 +355,7 @@ class ProjectRepository @Inject constructor(
 
         val listener = firestore.collection("customers")
             .document(customerId)
-            .collection("Projects")
+            .collection("projects")
             .whereArrayContains("managerIds", userId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -373,7 +399,7 @@ class ProjectRepository @Inject constructor(
             if (customerId != null) {
                 val document = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(projectId)
                     .get()
                     .await()
@@ -396,7 +422,7 @@ class ProjectRepository @Inject constructor(
                 try {
                     val document = firestore.collection("customers")
                         .document(customerId)
-                        .collection("Projects")
+                        .collection("projects")
                         .document(projectId)
                         .get()
                         .await()
@@ -601,13 +627,50 @@ class ProjectRepository @Inject constructor(
                 
                 return customerId
             } else {
-                // For Users/Approvers: Use their customerId field (don't create customer documents)
-                val customerId = currentUser.customerId
+                // For Users/Approvers: ownerID is the Production Head's UID who created them
+                // This ownerID should be used as customerId to query projects
+                // Projects are stored under customers/{productionHeadUID}/projects
+                var customerId = currentUser.customerId
+                
+                // Always try to get ownerID directly from user document (most reliable)
+                // ownerID = Production Head's UID = customer ID for projects
+                try {
+                    val phoneNumber = currentUser.phone
+                    if (phoneNumber.isNotBlank()) {
+                        // Query user document by phone number to get ownerID
+                        val userQuery = firestore.collection("users")
+                            .whereEqualTo("phoneNumber", phoneNumber)
+                            .limit(1)
+                            .get()
+                            .await()
+                        
+                        if (!userQuery.isEmpty) {
+                            val userDoc = userQuery.documents.first()
+                            val ownerID = userDoc.data?.get("ownerID") as? String
+                            if (ownerID != null && ownerID.isNotBlank()) {
+                                customerId = ownerID
+                                Log.d("ProjectRepository", "📧 User/Approver - Found ownerID (Production Head UID): $customerId")
+                                Log.d("ProjectRepository", "📧 This is the Production Head who created this user")
+                            } else {
+                                Log.w("ProjectRepository", "⚠️ User document has no ownerID field")
+                                Log.w("ProjectRepository", "⚠️ User document data keys: ${userDoc.data?.keys}")
+                            }
+                        } else {
+                            Log.w("ProjectRepository", "⚠️ User document not found for phone: $phoneNumber")
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("ProjectRepository", "❌ Error getting ownerID from user document: ${e.message}", e)
+                }
+                
                 if (customerId != null && customerId.isNotBlank()) {
-                    Log.d("ProjectRepository", "📧 User/Approver - Using customerId from user document: $customerId")
+                    Log.d("ProjectRepository", "📧 User/Approver - Using customerId (from ownerID): $customerId")
+                    Log.d("ProjectRepository", "📧 Projects will be queried from: customers/$customerId/projects")
                     return customerId
                 } else {
-                    Log.w("ProjectRepository", "⚠️ User/Approver has no customerId field. Cannot find projects.")
+                    Log.w("ProjectRepository", "⚠️ User/Approver has no ownerID field. Cannot find projects.")
+                    Log.w("ProjectRepository", "⚠️ User phone: ${currentUser.phone}, User name: ${currentUser.name}")
+                    Log.w("ProjectRepository", "⚠️ ownerID should be the Production Head's UID who created this user")
                     return null
                 }
             }
@@ -667,7 +730,7 @@ class ProjectRepository @Inject constructor(
             
             val requestRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -710,7 +773,7 @@ class ProjectRepository @Inject constructor(
             
             val requestsSnapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -749,7 +812,7 @@ class ProjectRepository @Inject constructor(
             
             val requestsSnapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -793,7 +856,7 @@ class ProjectRepository @Inject constructor(
                         try {
                             val requestsSnapshot = firestore.collection("customers")
                                 .document(customerId)
-                                .collection("Projects")
+                                .collection("projects")
                                 .document(projectId)
                                 .collection("phases")
                                 .document(phase.id)
@@ -845,7 +908,7 @@ class ProjectRepository @Inject constructor(
             
             val requestRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -862,7 +925,7 @@ class ProjectRepository @Inject constructor(
             // Update phase end date
             val phaseRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -899,7 +962,7 @@ class ProjectRepository @Inject constructor(
             
             val requestRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -931,7 +994,7 @@ class ProjectRepository @Inject constructor(
             if (customerId != null) {
                 val document = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(projectId)
                     .get()
                     .await()
@@ -947,7 +1010,7 @@ class ProjectRepository @Inject constructor(
                 val customerId = customerDoc.id
                 val document = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(projectId)
                     .get()
                     .await()
@@ -978,7 +1041,7 @@ class ProjectRepository @Inject constructor(
             
             val projectDoc = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .get()
                 .await()
@@ -1040,7 +1103,7 @@ class ProjectRepository @Inject constructor(
             
             val docRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .add(projectData)
                 .await()
             
@@ -1059,7 +1122,7 @@ class ProjectRepository @Inject constructor(
             // Phases under customers/{customerId}/Projects/{projectId}/phases
             val phasesCol = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
             phases.forEach { phase ->
@@ -1134,7 +1197,7 @@ class ProjectRepository @Inject constructor(
             // Update project document with calculated dates
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
             
             val updateData = mutableMapOf<String, Any>(
@@ -1160,7 +1223,7 @@ class ProjectRepository @Inject constructor(
         return try {
             val phasesCol = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
             val docRef = phasesCol.add(phase).await()
@@ -1188,7 +1251,7 @@ class ProjectRepository @Inject constructor(
             
             val phasesQuery = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
             
@@ -1241,7 +1304,7 @@ class ProjectRepository @Inject constructor(
             
             firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1281,7 +1344,7 @@ class ProjectRepository @Inject constructor(
             
             val phaseRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1391,7 +1454,7 @@ class ProjectRepository @Inject constructor(
             // Use the correct path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
             firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1486,7 +1549,7 @@ class ProjectRepository @Inject constructor(
             
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
             
             // Build delete map for fields that should be removed
@@ -1539,7 +1602,7 @@ class ProjectRepository @Inject constructor(
             // Use the new path: customers/{customerId}/Projects/{projectId}
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
             
             val projectDoc = projectRef.get().await()
@@ -1590,7 +1653,7 @@ class ProjectRepository @Inject constructor(
             // Use the new path: customers/{customerId}/Projects/{projectId}
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
             
             // First verify the project can be deleted
@@ -1649,7 +1712,7 @@ class ProjectRepository @Inject constructor(
             // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
             val phaseRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1684,7 +1747,7 @@ class ProjectRepository @Inject constructor(
             // Update project total budget - sum of all department budgets across all active phases
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 
             val allPhases = getPhasesForProject(projectId)
@@ -1735,7 +1798,7 @@ class ProjectRepository @Inject constructor(
             // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
             val phaseRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1778,7 +1841,7 @@ class ProjectRepository @Inject constructor(
             // Update project total budget - sum of all department budgets across all active phases
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 
             val allPhases = getPhasesForProject(projectId)
@@ -1890,7 +1953,7 @@ class ProjectRepository @Inject constructor(
                 // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
                 val phaseRef = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(projectId)
                     .collection("phases")
                     .document(phase.id)
@@ -1926,7 +1989,7 @@ class ProjectRepository @Inject constructor(
             // Update project total budget - sum of all non-anonymous department budgets across all active phases
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 
             val allPhases = getPhasesForProject(projectId)
@@ -2029,7 +2092,7 @@ class ProjectRepository @Inject constructor(
             
             val snapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .get()
                 .await()
             
@@ -2069,7 +2132,7 @@ class ProjectRepository @Inject constructor(
         // Listen to only the current customer's projects for better performance
         val listener = firestore.collection("customers")
             .document(customerId)
-            .collection("Projects")
+            .collection("projects")
             .addSnapshotListener { projectsSnapshot, error ->
                 if (error != null) {
                     Log.e("ProjectRepository", "❌ Error fetching projects: ${error.message}")
@@ -2356,7 +2419,7 @@ class ProjectRepository @Inject constructor(
         }
     }
     
-    suspend fun updateProjectStatus(projectId: String, newStatus: String, rejectionReason: String? = null): Result<Unit> {
+    suspend fun updateProjectStatus(projectId: String, newStatus: String, rejectionReason: String? = null, rejectedBy: String? = null): Result<Unit> {
         return try {
             // Find which customer this project belongs to
             val customerId = findCustomerIdForProject(projectId)
@@ -2368,7 +2431,7 @@ class ProjectRepository @Inject constructor(
             // Get current project data to check dates
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
             
             val projectDoc = projectRef.get().await()
@@ -2459,6 +2522,11 @@ class ProjectRepository @Inject constructor(
             // Add rejection reason if provided
             if (rejectionReason != null && rejectionReason.isNotBlank()) {
                 updateData["rejectionReason"] = rejectionReason
+            }
+            
+            // Add rejectedBy if provided (when status is REVIEW REJECTED)
+            if (newStatus == "REVIEW REJECTED" && rejectedBy != null && rejectedBy.isNotBlank()) {
+                updateData["rejectedBy"] = rejectedBy
             }
             
             projectRef.update(updateData).await()

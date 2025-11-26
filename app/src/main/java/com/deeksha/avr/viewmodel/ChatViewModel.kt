@@ -53,6 +53,27 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    // Start a group chat for a project
+    fun startGroupChat(projectId: String, currentUserId: String, onChatCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            _chatState.value = _chatState.value.copy(isLoading = true)
+            try {
+                val chatId = chatRepository.getOrCreateGroupChat(projectId, currentUserId)
+                _chatState.value = _chatState.value.copy(
+                    currentChatId = chatId,
+                    isLoading = false
+                )
+                onChatCreated(chatId)
+            } catch (e: Exception) {
+                android.util.Log.e("ChatViewModel", "Error starting group chat", e)
+                _chatState.value = _chatState.value.copy(
+                    isLoading = false,
+                    error = e.message
+                )
+            }
+        }
+    }
+
     // Start a chat with a user
     fun startChat(projectId: String, currentUserId: String, otherUserId: String, onChatCreated: (String) -> Unit) {
         viewModelScope.launch {
@@ -139,15 +160,33 @@ class ChatViewModel @Inject constructor(
 
     // Mark messages as read
     fun markMessagesAsRead(projectId: String, chatId: String, userId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.NonCancellable) {
+            try {
+                android.util.Log.d("ChatViewModel", "📖 Starting markMessagesAsRead - projectId: $projectId, chatId: $chatId, userId: $userId")
+                chatRepository.markMessagesAsRead(projectId, chatId, userId)
+                android.util.Log.d("ChatViewModel", "✅ Completed markMessagesAsRead")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                android.util.Log.e("ChatViewModel", "❌ Job was cancelled, retrying with NonCancellable context")
+                // Retry with NonCancellable to ensure it completes
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             chatRepository.markMessagesAsRead(projectId, chatId, userId)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ChatViewModel", "❌ Error in markMessagesAsRead: ${e.message}", e)
+            }
         }
     }
 
     // Load user chats
     fun loadUserChats(userId: String, projectId: String) {
         viewModelScope.launch {
+            android.util.Log.d("ChatViewModel", "🔄 Starting to collect user chats - userId: $userId, projectId: $projectId")
             chatRepository.getUserChats(userId, projectId).collect { chats ->
+                android.util.Log.d("ChatViewModel", "📥 Received ${chats.size} chats from repository")
+                chats.forEach { chat ->
+                    val unreadCount = chat.unreadCount
+                    android.util.Log.d("ChatViewModel", "📥 Chat ${chat.id}: unreadCount = $unreadCount")
+                }
                 _chatState.value = _chatState.value.copy(chats = chats)
             }
         }

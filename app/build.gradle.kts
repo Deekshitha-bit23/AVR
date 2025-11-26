@@ -109,6 +109,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-functions-ktx")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.1")
     implementation ("com.google.firebase:firebase-storage-ktx:20.3.0")
     implementation("androidx.compose.material:material-icons-extended:1.7.0")
@@ -144,7 +145,11 @@ dependencies {
     
     // Gson for JSON serialization
     implementation("com.google.code.gson:gson:2.10.1")
-    
+
+    implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
+    implementation("com.google.firebase:firebase-messaging")
+
+
     testImplementation(libs.junit)
     testImplementation("androidx.test:core:1.5.0")
     testImplementation("androidx.test:runner:1.5.0")

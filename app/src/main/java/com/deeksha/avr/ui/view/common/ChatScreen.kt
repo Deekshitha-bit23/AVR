@@ -267,12 +267,45 @@ fun ChatScreen(
     }
 
     LaunchedEffect(chatId) {
-        android.util.Log.d("ChatScreen", "Loading messages for project: $projectId, chat: $chatId")
+        android.util.Log.d("ChatScreen", "📱 ========== CHAT SCREEN OPENED ==========")
+        android.util.Log.d("ChatScreen", "📱 ProjectId: $projectId, ChatId: $chatId")
+        android.util.Log.d("ChatScreen", "📱 Current user: ${currentUser?.name} (${currentUser?.phone})")
+        
         chatViewModel.loadMessages(projectId, chatId)
+    }
+    
+    // Mark messages as read when chat screen is opened - use separate LaunchedEffect with key to prevent cancellation
+    LaunchedEffect(chatId) {
         currentUser?.phone?.let { userPhone ->
-            // Use phone number since that's how user IDs are stored in Firestore
-            android.util.Log.d("ChatScreen", "Marking messages as read for user: $userPhone")
+            android.util.Log.d("ChatScreen", "📖 Marking messages as read immediately for user: $userPhone, chat: $chatId")
+            try {
+                // Use NonCancellable to ensure this completes even if screen recomposes
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             chatViewModel.markMessagesAsRead(projectId, chatId, userPhone)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ChatScreen", "❌ Error marking messages as read: ${e.message}", e)
+            }
+        }
+    }
+    
+    // Also mark messages as read when new messages arrive (in case user is viewing)
+    // Use a debounce mechanism to avoid multiple rapid calls
+    LaunchedEffect(chatId, chatState.messages.size) {
+        if (chatState.messages.isNotEmpty()) {
+            // Add a small delay to debounce rapid changes
+            kotlinx.coroutines.delay(500)
+            currentUser?.phone?.let { userPhone ->
+                android.util.Log.d("ChatScreen", "📖 Marking messages as read (messages changed) for user: $userPhone, chat: $chatId")
+                try {
+                    // Use NonCancellable to ensure this completes
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        chatViewModel.markMessagesAsRead(projectId, chatId, userPhone)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("ChatScreen", "❌ Error marking messages as read: ${e.message}", e)
+                }
+            }
         }
     }
 

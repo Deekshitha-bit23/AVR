@@ -874,9 +874,9 @@ class ApproverProjectViewModel @Inject constructor(
     /**
      * Update project status (e.g., for approval/rejection)
      */
-    suspend fun updateProjectStatus(projectId: String, newStatus: String, rejectionReason: String? = null): Result<Unit> {
+    suspend fun updateProjectStatus(projectId: String, newStatus: String, rejectionReason: String? = null, rejectedBy: String? = null): Result<Unit> {
         return try {
-            val result = projectRepository.updateProjectStatus(projectId, newStatus, rejectionReason)
+            val result = projectRepository.updateProjectStatus(projectId, newStatus, rejectionReason, rejectedBy)
             if (result.isSuccess) {
                 // Reload project data to reflect status change
                 loadProjectBudgetSummary(projectId)

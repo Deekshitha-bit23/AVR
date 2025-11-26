@@ -12,6 +12,9 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,6 +51,7 @@ class NotificationRepository @Inject constructor(
             Log.d("NotificationRepository", "   - projectName: '${notification.projectName}'")
             Log.d("NotificationRepository", "   - isRead: ${notification.isRead}")
             Log.d("NotificationRepository", "   - actionRequired: ${notification.actionRequired}")
+            Log.d("NotificationRepository", "📤 Push notification will be sent by Cloud Function based on Firestore changes")
             
             Result.success(notificationId)
         } catch (e: Exception) {
@@ -533,19 +537,29 @@ class NotificationRepository @Inject constructor(
     // Get notification badge count
     suspend fun getNotificationBadge(userId: String): NotificationBadge {
         return try {
+            Log.d("NotificationRepository", "🔄 Getting notification badge for user: $userId")
+            
+            // Query for unread notifications - check both isRead and read fields for compatibility
             val unreadNotifications = notificationsCollection
                 .whereEqualTo("recipientId", userId)
-                .whereEqualTo("read", false)
                 .get()
                 .await()
 
-            val count = unreadNotifications.size()
+            // Filter in memory to check both isRead and read fields
+            val unreadCount = unreadNotifications.documents.count { doc ->
+                val isRead = doc.getBoolean("isRead") ?: doc.getBoolean("read") ?: false
+                !isRead
+            }
+            
+            Log.d("NotificationRepository", "📊 Badge calculation: Total notifications=${unreadNotifications.size()}, Unread count=$unreadCount")
+            
             NotificationBadge(
-                count = count,
-                hasUnread = count > 0
+                count = unreadCount,
+                hasUnread = unreadCount > 0
             )
         } catch (e: Exception) {
             Log.e("NotificationRepository", "❌ Error getting notification badge: ${e.message}")
+            e.printStackTrace()
             NotificationBadge()
         }
     }

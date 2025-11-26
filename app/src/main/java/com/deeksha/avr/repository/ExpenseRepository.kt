@@ -88,7 +88,7 @@ class ExpenseRepository @Inject constructor(
         
         val listener = firestore.collection("customers")
             .document(customerId)
-            .collection("Projects")
+            .collection("projects")
             .document(projectId)
             .collection("expenses")
             .addSnapshotListener { snapshot, error ->
@@ -300,7 +300,7 @@ class ExpenseRepository @Inject constructor(
                 Log.d("ExpenseRepository", "📝 Storing expense in new structure: customers/$customerId/Projects/${expense.projectId}/expenses")
                 val docRef = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(expense.projectId)
                     .collection("expenses")
                     .add(expenseData)
@@ -317,7 +317,7 @@ class ExpenseRepository @Inject constructor(
                         // Count expenses for this project
                         val expensesSnapshot = firestore.collection("customers")
                             .document(customerId)
-                            .collection("Projects")
+                            .collection("projects")
                             .document(expense.projectId)
                             .collection("expenses")
                             .get()
@@ -327,7 +327,7 @@ class ExpenseRepository @Inject constructor(
                         if (expensesSnapshot.documents.size == 1 && currentStatus == "DRAFT") {
                             firestore.collection("customers")
                                 .document(customerId)
-                                .collection("Projects")
+                                .collection("projects")
                                 .document(expense.projectId)
                                 .update("status", "ACTIVE", "updatedAt", Timestamp.now())
                                 .await()
@@ -375,7 +375,7 @@ class ExpenseRepository @Inject constructor(
             
             val snapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("expenses")
                 .get().await()
@@ -726,7 +726,7 @@ class ExpenseRepository @Inject constructor(
             Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses/$expenseId")
             val docRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("expenses")
                 .document(expenseId)
@@ -802,7 +802,7 @@ class ExpenseRepository @Inject constructor(
             Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses/$expenseId")
             val docRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("expenses")
                 .document(expenseId)
@@ -989,7 +989,7 @@ class ExpenseRepository @Inject constructor(
                 // Query approved expenses from new structure
                 val newSnapshot = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(projectId)
                     .collection("expenses")
                     .whereEqualTo("status", "APPROVED")
@@ -1071,7 +1071,7 @@ class ExpenseRepository @Inject constructor(
             Log.d("ExpenseRepository", "🎯 Using new structure: customers/$customerId/Projects/$projectId/expenses")
             val snapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("expenses")
                 .orderBy("submittedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
@@ -1194,7 +1194,7 @@ class ExpenseRepository @Inject constructor(
                 val customerId = customerDoc.id
                 val projectsSnapshot = firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .get()
                     .await()
                 
@@ -1203,7 +1203,7 @@ class ExpenseRepository @Inject constructor(
                     try {
                         val expenseSnapshot = firestore.collection("customers")
                             .document(customerId)
-                            .collection("Projects")
+                            .collection("projects")
                             .document(projectId)
                             .collection("expenses")
                             .document(expenseId)
@@ -1476,7 +1476,7 @@ class ExpenseRepository @Inject constructor(
             
             val snapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
                 .collection("expenses")
                 .whereEqualTo("userId", userId)
@@ -1552,7 +1552,7 @@ class ExpenseRepository @Inject constructor(
             // Query only current user's customer projects
             val projectsSnapshot = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .get()
                 .await()
             
@@ -1563,7 +1563,7 @@ class ExpenseRepository @Inject constructor(
                         val projectId = projectDoc.id
                         val snapshot = firestore.collection("customers")
                             .document(customerId)
-                            .collection("Projects")
+                            .collection("projects")
                             .document(projectId)
                             .collection("expenses")
                             .whereEqualTo("status", ExpenseStatus.PENDING.name)

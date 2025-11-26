@@ -129,7 +129,7 @@ class DelegationExpiryService @Inject constructor(
             
             val projectRef = firestore.collection("customers")
                 .document(customerId)
-                .collection("Projects")
+                .collection("projects")
                 .document(projectId)
             val projectDoc = projectRef.get().await()
             
@@ -191,7 +191,7 @@ class DelegationExpiryService @Inject constructor(
             if (customerId != null) {
                 firestore.collection("customers")
                     .document(customerId)
-                    .collection("Projects")
+                    .collection("projects")
                     .document(projectId)
                     .update("temporaryApproverPhone", com.google.firebase.firestore.FieldValue.delete())
                     .await()

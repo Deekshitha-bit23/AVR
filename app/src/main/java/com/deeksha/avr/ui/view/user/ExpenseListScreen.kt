@@ -238,8 +238,13 @@ fun ExpenseListScreen(
         project.status.uppercase() == "IN REVIEW"
     }
     
-    // Combined check: disable Add Expense if project is suspended, locked, or IN REVIEW (for user flow only)
-    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked || isProjectInReview
+    // Check if project is DECLINED (REVIEW REJECTED) - disable Add Expense for declined projects
+    val isProjectDeclined = remember(project.status) {
+        project.status.uppercase() == "REVIEW REJECTED" || project.status.uppercase() == "DECLINED"
+    }
+    
+    // Combined check: disable Add Expense if project is suspended, locked, IN REVIEW, or DECLINED (for user flow only)
+    val isAddExpenseDisabled = isProjectSuspended || isProjectLocked || isProjectInReview || isProjectDeclined
     
     Box(
         modifier = Modifier.fillMaxSize()

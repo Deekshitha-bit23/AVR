@@ -51,6 +51,7 @@ data class Project(
     @PropertyName("categories") val categories: List<String>? = null,
     @PropertyName("temporaryApproverPhone") val temporaryApproverPhone: String? = null,
     @PropertyName("rejectionReason") val rejectionReason: String? = null,
+    @PropertyName("rejectedBy") val rejectedBy: String? = null, // Document ID of user who rejected the project
     
     // Project Suspension fields
     @PropertyName("isSuspended") val isSuspended: Boolean? = null,

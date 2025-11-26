@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.viewmodel.ApproverProjectViewModel
+import com.deeksha.avr.viewmodel.AuthViewModel
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Description
 import kotlinx.coroutines.launch
@@ -91,13 +92,16 @@ fun ApproverProjectReviewScreen(
     projectId: String,
     onNavigateBack: () -> Unit,
     onProjectApproved: () -> Unit,
-    viewModel: ApproverProjectViewModel = hiltViewModel()
+    viewModel: ApproverProjectViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     
     val projectBudgetSummary by viewModel.projectBudgetSummary.collectAsState()
     val allPhases by viewModel.allPhases.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val authState by authViewModel.authState.collectAsState()
+    val currentUser = authState.user
     
     var isApproving by remember { mutableStateOf(false) }
     var isRejecting by remember { mutableStateOf(false) }
@@ -802,7 +806,9 @@ fun ApproverProjectReviewScreen(
                                     isRejecting = true
                                     scope.launch {
                                         try {
-                                            val result = viewModel.updateProjectStatus(projectId, "REVIEW REJECTED", rejectionReason)
+                                            // Get current user's document ID (phone or uid) for rejectedBy
+                                            val rejectedBy = currentUser?.phone ?: currentUser?.uid ?: ""
+                                            val result = viewModel.updateProjectStatus(projectId, "REVIEW REJECTED", rejectionReason, rejectedBy)
                                             if (result.isSuccess) {
                                                 Toast.makeText(context, "Project rejected", Toast.LENGTH_SHORT).show()
                                                 showRejectDialog = false

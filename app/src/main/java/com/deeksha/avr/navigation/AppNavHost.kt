@@ -54,6 +54,7 @@ import com.deeksha.avr.ui.view.auth.AccessRestrictedScreen
 import com.deeksha.avr.ui.view.common.ProjectSelectionScreen
 import com.deeksha.avr.ui.view.common.NotificationListScreen
 import com.deeksha.avr.ui.view.common.ProjectNotificationScreen
+import com.deeksha.avr.ui.view.common.ProjectNotificationListScreen
 import com.deeksha.avr.ui.view.common.ChatListScreen
 import com.deeksha.avr.ui.view.common.ChatScreen
 import com.deeksha.avr.ui.view.common.SplashScreen
@@ -365,23 +366,47 @@ fun AppNavHost(
         
         // Notification Screen
         composable(Screen.NotificationList.route) {
-            NotificationListScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToProject = { projectId ->
-                    navController.navigate(Screen.ExpenseList.createRoute(projectId))
-                },
-                onNavigateToExpense = { projectId, expenseId ->
-                    // Navigate to expense detail or list
-                    navController.navigate(Screen.ExpenseList.createRoute(projectId))
-                },
-                onNavigateToPendingApprovals = { projectId ->
-                    navController.navigate(Screen.ProjectPendingApprovals.createRoute(projectId))
-                },
-                onNavigateToChat = { projectId, chatId, otherUserName ->
-                    navController.navigate(Screen.Chat.createRoute(projectId, chatId, otherUserName))
-                },
-                authViewModel = authViewModel
-            )
+            val authState = authViewModel.authState.collectAsState().value
+            val currentUser = authState.user
+            val userRole = currentUser?.role?.name ?: ""
+            val currentUserId = currentUser?.phone ?: currentUser?.uid ?: ""
+            
+            // For Production Head, show ProjectNotificationListScreen with DECLINED projects
+            if (userRole == "PRODUCTION_HEAD") {
+                ProjectNotificationListScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToProject = { projectId ->
+                        navController.navigate(Screen.ProductionHeadProjectDashboard.createRoute(projectId))
+                    },
+                    onNavigateToPendingApprovals = { projectId ->
+                        navController.navigate(Screen.ProductionHeadProjectPendingApprovals.createRoute(projectId))
+                    },
+                    onNavigateToNewProjectForResubmission = { projectId ->
+                        navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
+                    },
+                    currentUserId = currentUserId,
+                    userRole = userRole,
+                    authViewModel = authViewModel
+                )
+            } else {
+                NotificationListScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToProject = { projectId ->
+                        navController.navigate(Screen.ExpenseList.createRoute(projectId))
+                    },
+                    onNavigateToExpense = { projectId, expenseId ->
+                        // Navigate to expense detail or list
+                        navController.navigate(Screen.ExpenseList.createRoute(projectId))
+                    },
+                    onNavigateToPendingApprovals = { projectId ->
+                        navController.navigate(Screen.ProjectPendingApprovals.createRoute(projectId))
+                    },
+                    onNavigateToChat = { projectId, chatId, otherUserName ->
+                        navController.navigate(Screen.Chat.createRoute(projectId, chatId, otherUserName))
+                    },
+                    authViewModel = authViewModel
+                )
+            }
         }
         
         // Project-specific Notification Screen
@@ -1257,6 +1282,9 @@ fun AppNavHost(
                 },
                 onNavigateToOverallReports = {
                     navController.navigate(Screen.ProductionHeadOverallReports.route)
+                },
+                onNavigateToNotifications = {
+                    navController.navigate(Screen.NotificationList.route)
                 },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {

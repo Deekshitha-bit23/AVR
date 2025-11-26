@@ -86,7 +86,9 @@ class TemporaryApproverExpirationWorker(
             
             // Create repository instance
             val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            // For expiration service, we don't need notifications, so we'll create a minimal setup
+            // Create FCM service for NotificationRepository
+            // NotificationRepository no longer requires FCMPushNotificationService
+            // Push notifications are handled by Cloud Functions based on Firestore changes
             val notificationRepository = com.deeksha.avr.repository.NotificationRepository(firestore)
             val authRepository = com.deeksha.avr.repository.AuthRepository(firestore)
             

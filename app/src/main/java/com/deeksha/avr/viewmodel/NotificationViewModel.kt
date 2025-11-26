@@ -193,12 +193,19 @@ class NotificationViewModel @Inject constructor(
             val hasUnread = unreadCount > 0
             
             Log.d("NotificationViewModel", "📊 Calculated from local notifications: unread=$unreadCount, hasUnread=$hasUnread")
+            Log.d("NotificationViewModel", "📊 Total notifications in state: ${currentNotifications.size}")
+            currentNotifications.forEach { notification ->
+                Log.d("NotificationViewModel", "   - ${notification.title}: isRead=${notification.isRead}, recipientId=${notification.recipientId}")
+            }
             
             // Also get badge from repository to ensure consistency
             val repositoryBadge = notificationRepository.getNotificationBadge(userId)
             
-            // Use the higher count to ensure we don't miss any notifications
-            val finalCount = maxOf(unreadCount, repositoryBadge.count)
+            Log.d("NotificationViewModel", "📊 Repository badge: count=${repositoryBadge.count}, hasUnread=${repositoryBadge.hasUnread}")
+            
+            // Use the count from current notifications (what's actually loaded and displayed)
+            // This ensures badge matches what user sees on screen
+            val finalCount = unreadCount
             val finalHasUnread = finalCount > 0
             
             val finalBadge = NotificationBadge(
@@ -209,7 +216,12 @@ class NotificationViewModel @Inject constructor(
             _notificationBadge.value = finalBadge
             
             Log.d("NotificationViewModel", "📊 Final notification badge: count=$finalCount, hasUnread=$finalHasUnread")
-            Log.d("NotificationViewModel", "📊 Repository badge: count=${repositoryBadge.count}, hasUnread=${repositoryBadge.hasUnread}")
+            
+            // Log warning if there's a mismatch
+            if (repositoryBadge.count != unreadCount) {
+                Log.w("NotificationViewModel", "⚠️ Badge mismatch: Local=$unreadCount, Repository=${repositoryBadge.count}")
+                Log.w("NotificationViewModel", "⚠️ Using local count to match displayed notifications")
+            }
             
         } catch (e: Exception) {
             Log.e("NotificationViewModel", "❌ Error updating notification badge: ${e.message}")
@@ -297,6 +309,17 @@ class NotificationViewModel @Inject constructor(
     fun getUnreadCount(): Int = _notificationBadge.value.count
     
     fun hasUnreadNotifications(): Boolean = _notificationBadge.value.hasUnread
+    
+    // Update badge for Production Head based on declined projects count
+    fun updateBadgeForProductionHead(declinedProjectsCount: Int) {
+        Log.d("NotificationViewModel", "🔄 Updating badge for Production Head: declinedProjectsCount=$declinedProjectsCount")
+        val badge = NotificationBadge(
+            count = declinedProjectsCount,
+            hasUnread = declinedProjectsCount > 0
+        )
+        _notificationBadge.value = badge
+        Log.d("NotificationViewModel", "📊 Production Head badge updated: count=$declinedProjectsCount, hasUnread=${declinedProjectsCount > 0}")
+    }
     
     fun getNotificationsByType(type: NotificationType): List<Notification> {
         return _notifications.value.filter { it.type == type }

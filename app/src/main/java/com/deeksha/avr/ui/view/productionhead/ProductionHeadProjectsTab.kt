@@ -29,6 +29,9 @@ import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.NotificationViewModel
+import com.deeksha.avr.ui.common.NotificationBadgeComponent
+import com.deeksha.avr.model.NotificationBadge
 import com.deeksha.avr.utils.FormatUtils
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -45,15 +48,46 @@ fun ProductionHeadProjectsTab(
     onNavigateToEditProject: (String) -> Unit,
     onNavigateToNewProjectForResubmission: (String) -> Unit,
     onNavigateToOverallReports: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
     onLogout: () -> Unit,
     projectViewModel: ProjectViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
-    productionHeadViewModel: ProductionHeadViewModel = hiltViewModel()
+    productionHeadViewModel: ProductionHeadViewModel = hiltViewModel(),
+    notificationViewModel: NotificationViewModel = hiltViewModel()
 ) {
     val projects by projectViewModel.projects.collectAsState()
     val isLoading by projectViewModel.isLoading.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val currentUser = authState.user
+    
+    // Calculate declined projects count for Production Head
+    val declinedProjectsCount = remember(projects) {
+        val count = projects.count { it.status == "REVIEW REJECTED" }
+        Log.d("ProductionHeadProjectsTab", "📊 Declined projects count: $count (out of ${projects.size} total projects)")
+        projects.filter { it.status == "REVIEW REJECTED" }.forEach { project ->
+            Log.d("ProductionHeadProjectsTab", "   - Declined project: ${project.name} (${project.id})")
+        }
+        count
+    }
+    
+    // Get unread notifications count
+    val notifications by notificationViewModel.notifications.collectAsState()
+    val unreadNotificationsCount = remember(notifications) {
+        val unreadCount = notifications.count { !it.isRead }
+        Log.d("ProductionHeadProjectsTab", "📊 Unread notifications count: $unreadCount (out of ${notifications.size} total notifications)")
+        unreadCount
+    }
+    
+    // For Production Head, badge shows declined projects + unread notifications count
+    val notificationBadge = remember(declinedProjectsCount, unreadNotificationsCount) {
+        val totalCount = declinedProjectsCount + unreadNotificationsCount
+        val badge = com.deeksha.avr.model.NotificationBadge(
+            count = totalCount,
+            hasUnread = totalCount > 0
+        )
+        Log.d("ProductionHeadProjectsTab", "📊 Notification badge updated: declined=$declinedProjectsCount, unread=$unreadNotificationsCount, total=$totalCount")
+        badge
+    }
     
     // Business name state
     var businessName by remember { mutableStateOf("Business") } // Default fallback
@@ -99,6 +133,13 @@ fun ProductionHeadProjectsTab(
     LaunchedEffect(Unit) {
         projectViewModel.loadProjects()
         authViewModel.refreshUserData()
+    }
+    
+    // Load notifications when screen opens
+    LaunchedEffect(currentUser?.phone) {
+        currentUser?.phone?.let { userId ->
+            notificationViewModel.loadNotifications(userId)
+        }
     }
     
     // Sort projects by status priority: IN_REVIEW, Active, Locked, Maintenance, Completed, Suspended, Declined
@@ -413,6 +454,27 @@ fun ProductionHeadProjectsTab(
                             )
                         }
                     }
+                }
+                
+                // Notification Icon with Badge
+                Box {
+                    IconButton(
+                        onClick = onNavigateToNotifications,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            tint = Color.Black,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    
+                    // Notification badge
+                    NotificationBadgeComponent(
+                        badge = notificationBadge,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
                 }
                 
                 // Hamburger Menu (Three lines)

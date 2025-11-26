@@ -291,8 +291,12 @@ fun ApproverProjectDashboardScreen(
     LaunchedEffect(projectId) {
         approverProjectViewModel.loadProjectBudgetSummary(projectId)
         temporaryApproverViewModel.loadTemporaryApprovers(projectId)
-        authState.user?.uid?.let { userId ->
+        // Use phone number for notifications (matching NotificationService which uses phone as recipientId)
+        authState.user?.phone?.let { userId ->
+            Log.d("ApproverProjectDashboard", "📱 Loading notifications for approver with phone: $userId")
             notificationViewModel.loadNotifications(userId)
+        } ?: run {
+            Log.w("ApproverProjectDashboard", "⚠️ No phone number found for user, cannot load notifications")
         }
         if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
             approverProjectViewModel.loadPhaseRequestCount(projectId)
@@ -324,7 +328,9 @@ fun ApproverProjectDashboardScreen(
             isRefreshing = true
             approverProjectViewModel.refreshProjectData()
             temporaryApproverViewModel.loadTemporaryApprovers(projectId)
-            authState.user?.uid?.let { userId ->
+            // Use phone number for notifications (matching NotificationService which uses phone as recipientId)
+            authState.user?.phone?.let { userId ->
+                Log.d("ApproverProjectDashboard", "📱 Refreshing notifications for approver with phone: $userId")
                 notificationViewModel.loadNotifications(userId)
             }
             kotlinx.coroutines.delay(500) // Small delay for smooth UX
@@ -2056,7 +2062,6 @@ private fun ProjectOverviewSection(
         var showAddTeamMemberSheet by remember { mutableStateOf(false) }
         var selectedUser by remember { mutableStateOf<User?>(null) }
         var showUserExpensesSheet by remember { mutableStateOf(false) }
-        val authViewModel: AuthViewModel = hiltViewModel()
         val context = LocalContext.current
         val coroutineScope = rememberCoroutineScope()
         var activeTeamMembersCount by remember { mutableStateOf(0) }
@@ -2078,17 +2083,18 @@ private fun ProjectOverviewSection(
                         val authRepository = com.deeksha.avr.repository.AuthRepository(com.google.firebase.firestore.FirebaseFirestore.getInstance())
                         val allUsers = authRepository.getAllUsers()
                         
-                        // Filter users by current customer ID
+                        // Filter users by current customer ID (check both customerId and ownerID mapping)
                         val customerUsers = allUsers.filter { user ->
                             user.customerId == currentCustomerId || (user.customerId == null && user.uid == currentCustomerId)
                         }
                         
-                        // Filter active users and approvers
-                        val regularUsers = customerUsers.filter { it.role == com.deeksha.avr.model.UserRole.USER && (it.isActive == true || it.isActive) }
-                        val approvers = customerUsers.filter { it.role == com.deeksha.avr.model.UserRole.APPROVER && (it.isActive == true || it.isActive) }
+                        // Filter active users ONLY (no approvers should be shown)
+                        val regularUsers = customerUsers.filter { 
+                            it.role == com.deeksha.avr.model.UserRole.USER && (it.isActive == true || it.isActive) 
+                        }
                         
                         availableUsers = regularUsers
-                        availableApprovers = approvers
+                        availableApprovers = emptyList() // No approvers should be shown
                     }
                 } catch (e: Exception) {
                     Log.e("ApproverProjectDashboard", "Error loading users: ${e.message}")
@@ -2207,13 +2213,78 @@ modifier = Modifier.fillMaxSize(),
                 teamMembers = teamMembersList,
                 onDismiss = { showTeamMembersDialog = false },
                 onDeleteMember = { phone ->
-                    // For Approver dashboard, we don't allow deleting members
-                    // This is read-only view, so we can just dismiss or show a message
-                    android.widget.Toast.makeText(
-                        context,
-                        "Only Production Head can manage team members",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    // Check if current user is Production Head
+                    // Get current auth state value from viewModel
+                    val currentUserRole = authViewModel.authState.value.user?.role
+                    if (currentUserRole == UserRole.PRODUCTION_HEAD) {
+                        // Production Head can delete members - handle deletion
+                        coroutineScope.launch {
+                            try {
+                                // Get current project
+                                val project = projectBudgetSummary.project ?: return@launch
+                                
+                                // Get current team members
+                                val currentTeamMembers = project.teamMembers.toMutableList()
+                                
+                                // Remove member if present
+                                if (currentTeamMembers.contains(phone)) {
+                                    currentTeamMembers.remove(phone)
+                                    
+                                    // Update project using ProjectRepository
+                                    val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                    val tempApproverRepo = com.deeksha.avr.repository.TemporaryApproverRepository(firestore, dagger.Lazy { throw IllegalStateException("Not needed") })
+                                    val authRepo = com.deeksha.avr.repository.AuthRepository(firestore)
+                                    val projectRepo = com.deeksha.avr.repository.ProjectRepository(firestore, tempApproverRepo, authRepo)
+                                    
+                                    // Find customer ID for project
+                                    val customerId = projectRepo.findCustomerIdForProject(projectId)
+                                    if (customerId != null) {
+                                        val projectRef = firestore.collection("customers")
+                                            .document(customerId)
+                                            .collection("projects")
+                                            .document(projectId)
+                                        
+                                        projectRef.update("teamMembers", currentTeamMembers).await()
+                                        
+                                        // Reload project data
+                                        approverProjectViewModel.loadProjectBudgetSummary(projectId)
+                                        
+                                        // Refresh team members list
+                                        val phoneNumbers = projectBudgetSummary.project?.teamMembers ?: emptyList()
+                                        val members = mutableListOf<User>()
+                                        
+                                        phoneNumbers.forEach { phoneNumber ->
+                                            try {
+                                                val user = authViewModel.getUserByPhoneNumber(phoneNumber)
+                                                if (user != null && user.isActive) {
+                                                    members.add(user)
+                                                }
+                                            } catch (e: Exception) {
+                                                // Ignore errors
+                                            }
+                                        }
+                                        
+                                        teamMembersList = members
+                                        activeTeamMembersCount = members.size
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                Log.e("ApproverProjectDashboard", "Error deleting team member: ${e.message}")
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Error deleting team member: ${e.message}",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    } else {
+                        // For non-Production Head users, show message
+                        android.widget.Toast.makeText(
+                            context,
+                            "Only Production Head can manage team members",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 },
                 onAddMember = {
                     // Show Add Team Member sheet
@@ -2285,7 +2356,7 @@ modifier = Modifier.fillMaxSize(),
                                 if (customerId != null) {
                                     val projectRef = firestore.collection("customers")
                                         .document(customerId)
-                                        .collection("Projects")
+                                        .collection("projects")
                                         .document(projectId)
                                     
                                     projectRef.update("teamMembers", currentTeamMembers).await()

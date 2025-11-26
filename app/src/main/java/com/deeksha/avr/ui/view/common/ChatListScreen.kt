@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +50,8 @@ fun ChatListScreen(
             // Use phone number for comparison since Firestore uses phone numbers as IDs
             android.util.Log.d("ChatListScreen", "Loading team members for projectId: $projectId, userPhone: $userPhone")
             chatViewModel.loadTeamMembers(projectId, userPhone)
+            // Also load user chats to get unread counts
+            chatViewModel.loadUserChats(userPhone, projectId)
         } ?: run {
             android.util.Log.e("ChatListScreen", "Current user is null!")
         }
@@ -201,9 +204,84 @@ fun ChatListScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
+                    // Group Chat Item at the top
+                    item {
+                        val groupChatId = "group_chat_$projectId"
+                        val groupChat = chatState.chats.find { it.id == groupChatId }
+                        // Get unread count - try phone first, then UID
+                        val groupUnreadCount = currentUser?.let { user ->
+                            val phone = user.phone ?: ""
+                            val uid = user.uid ?: ""
+                            val count = (groupChat?.unreadCount?.get(phone) as? Number)?.toInt() 
+                                ?: (groupChat?.unreadCount?.get(uid) as? Number)?.toInt() 
+                                ?: 0
+                            android.util.Log.d("ChatListScreen", "Group chat unread count: $count (phone: $phone, uid: $uid)")
+                            count
+                        } ?: 0
+                        
+                        GroupChatItem(
+                            projectName = projectName,
+                            memberCount = chatState.teamMembers.size,
+                            unreadCount = groupUnreadCount,
+                            onClick = {
+                                currentUser?.let { user ->
+                                    chatViewModel.startGroupChat(
+                                        projectId = projectId,
+                                        currentUserId = user.phone,
+                                        onChatCreated = { chatId ->
+                                            onNavigateToChat(projectId, chatId, "group", "Group Chat")
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    
+                    // Individual team member chats
                     items(chatState.teamMembers) { member ->
+                        // Find PRIVATE chat for this member (exactly 2 members, not group chat)
+                        val memberChat = chatState.chats.find { chat ->
+                            // Exclude group chats
+                            val isGroupChat = chat.id == "group_chat_$projectId" || 
+                                            (chat.members.size > 2) // Group chats have more than 2 members
+                            
+                            if (isGroupChat) {
+                                return@find false
+                            }
+                            
+                            // Check if this is a private chat (exactly 2 members) containing both users
+                            val members = chat.members
+                            val isPrivateChat = members.size == 2 // Private chats must have exactly 2 members
+                            
+                            if (!isPrivateChat) {
+                                return@find false
+                            }
+                            
+                            val currentUserPhone = currentUser?.phone ?: ""
+                            // Check if chat contains current user and member (by userId or phone)
+                            val containsCurrentUser = members.contains(currentUserPhone) || 
+                                                      (currentUser?.uid != null && members.contains(currentUser.uid))
+                            val containsMember = members.contains(member.userId) || 
+                                                members.contains(member.phone)
+                            
+                            // Only match if it's a private chat with exactly 2 members
+                            containsCurrentUser && containsMember
+                        }
+                        
+                        // Get unread count - try phone first, then UID
+                        val unreadCount = currentUser?.let { user ->
+                            val phone = user.phone ?: ""
+                            val uid = user.uid ?: ""
+                            val count = (memberChat?.unreadCount?.get(phone) as? Number)?.toInt() 
+                                ?: (memberChat?.unreadCount?.get(uid) as? Number)?.toInt() 
+                                ?: 0
+                            android.util.Log.d("ChatListScreen", "Chat with ${member.name} unread count: $count (phone: $phone, uid: $uid, chatId: ${memberChat?.id})")
+                            count
+                        } ?: 0
+                        
                         TeamMemberChatItem(
                             member = member,
+                            unreadCount = unreadCount,
                             onClick = {
                                 currentUser?.let { user ->
                                     // Use phone numbers for both users since that's how IDs are stored
@@ -226,8 +304,98 @@ fun ChatListScreen(
 }
 
 @Composable
+fun GroupChatItem(
+    projectName: String,
+    memberCount: Int,
+    unreadCount: Int = 0,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFE8F5E9), // Light green background for group chat
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Group Icon
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF4CAF50)), // Green for group
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Groups,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            // Group Info
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = "Group Chat",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                Text(
+                    text = "$memberCount members • All team members",
+                    fontSize = 14.sp,
+                    color = Color(0xFF4CAF50),
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Unread count badge
+            if (unreadCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF44336)), // Red badge
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            // Chevron
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color.Gray
+            )
+        }
+    }
+}
+
+@Composable
 fun TeamMemberChatItem(
     member: ChatMember,
+    unreadCount: Int = 0,
     onClick: () -> Unit
 ) {
     Surface(
@@ -302,6 +470,25 @@ fun TeamMemberChatItem(
             }
 
             Spacer(modifier = Modifier.width(8.dp))
+
+            // Unread count badge
+            if (unreadCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF44336)), // Red badge
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
 
             // Chevron
             Icon(
