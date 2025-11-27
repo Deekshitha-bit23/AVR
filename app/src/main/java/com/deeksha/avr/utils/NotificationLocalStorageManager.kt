@@ -152,9 +152,18 @@ class NotificationLocalStorageManager(private val context: Context) {
     
     /**
      * Get notifications for a specific project
+     * Handles case-insensitive matching and trims whitespace
      */
     fun getNotificationsForProject(projectId: String): List<Notification> {
-        return getAllNotifications().filter { it.projectId == projectId }
+        val trimmedProjectId = projectId.trim()
+        if (trimmedProjectId.isEmpty()) {
+            return emptyList()
+        }
+        return getAllNotifications().filter { 
+            val notifProjectId = it.projectId.trim()
+            notifProjectId.equals(trimmedProjectId, ignoreCase = true) || 
+            notifProjectId == trimmedProjectId
+        }
     }
     
     /**

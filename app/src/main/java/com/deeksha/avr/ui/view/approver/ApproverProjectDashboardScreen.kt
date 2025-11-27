@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.deeksha.avr.ui.common.ProjectNotificationPopup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Group
@@ -267,12 +269,41 @@ fun ApproverProjectDashboardScreen(
     // State for phase requests modal
     var showPhaseRequestsModal by remember { mutableStateOf(false) }
     
+    // State for notification popup
+    var showNotificationPopup by remember { mutableStateOf(false) }
+    
     // Project-specific notifications
     val notifications by notificationViewModel.notifications.collectAsState()
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
 
     // Filter notifications for this project
-    val projectNotifications = notifications.filter { it.projectId == projectId }
+    val projectNotifications = remember(notifications, projectId) {
+        val trimmedProjectId = projectId.trim()
+        val filtered = notifications.filter { 
+            // Match projectId (case-insensitive, trim whitespace)
+            val notifProjectId = it.projectId.trim()
+            // Check if projectId matches (case-insensitive)
+            val matches = notifProjectId.equals(trimmedProjectId, ignoreCase = true) || 
+                         notifProjectId == trimmedProjectId
+            matches
+        }.sortedByDescending { it.createdAt.seconds }
+        
+        // Debug logging
+        Log.d("ApproverProjectDashboard", "🔔 Filtering notifications - Total: ${notifications.size}, ProjectId: '$trimmedProjectId', Filtered: ${filtered.size}")
+        if (notifications.isNotEmpty()) {
+            notifications.take(10).forEach { notif ->
+                val notifProjectId = notif.projectId.trim()
+                val matches = notifProjectId.equals(trimmedProjectId, ignoreCase = true)
+                Log.d("ApproverProjectDashboard", "  📋 Notification: '${notif.title}' - ProjectId: '$notifProjectId' (matches: $matches)")
+            }
+            if (notifications.size > 10) {
+                Log.d("ApproverProjectDashboard", "  ... and ${notifications.size - 10} more notifications")
+            }
+        }
+        
+        filtered
+    }
+    
     val projectNotificationBadge = remember(projectNotifications) {
         val unreadCount = projectNotifications.count { !it.isRead }
         com.deeksha.avr.model.NotificationBadge(
@@ -291,15 +322,28 @@ fun ApproverProjectDashboardScreen(
     LaunchedEffect(projectId) {
         approverProjectViewModel.loadProjectBudgetSummary(projectId)
         temporaryApproverViewModel.loadTemporaryApprovers(projectId)
+        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+            approverProjectViewModel.loadPhaseRequestCount(projectId)
+        }
+    }
+    
+    // Load notifications when user phone is available
+    LaunchedEffect(authState.user?.phone, projectId) {
         // Use phone number for notifications (matching NotificationService which uses phone as recipientId)
         authState.user?.phone?.let { userId ->
-            Log.d("ApproverProjectDashboard", "📱 Loading notifications for approver with phone: $userId")
+            Log.d("ApproverProjectDashboard", "📱 Loading notifications for approver with phone: $userId, projectId: '$projectId'")
+            // Load all notifications from local storage only - we'll filter by projectId in the UI
             notificationViewModel.loadNotifications(userId)
         } ?: run {
             Log.w("ApproverProjectDashboard", "⚠️ No phone number found for user, cannot load notifications")
         }
-        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
-            approverProjectViewModel.loadPhaseRequestCount(projectId)
+    }
+    
+    // Debug: Log when notifications change
+    LaunchedEffect(notifications.size, projectId) {
+        Log.d("ApproverProjectDashboard", "🔔 Notifications changed - Total: ${notifications.size}, ProjectId: '$projectId'")
+        notifications.forEach { notif ->
+            Log.d("ApproverProjectDashboard", "  📋 Notification: '${notif.title}' - ProjectId: '${notif.projectId}' (matches: ${notif.projectId.trim().equals(projectId.trim(), ignoreCase = true)})")
         }
     }
     
@@ -533,26 +577,56 @@ fun ApproverProjectDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Notification icon button only for Production Head role
+                        // Project notification bell icon (for all users)
+                        Box {
+                            IconButton(onClick = { showNotificationPopup = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Notifications,
+                                    contentDescription = "Project Notifications",
+                                    tint = Color(0xFF4285F4),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            // Badge counter for project notifications
+                            if (projectNotificationBadge.hasUnread && projectNotificationBadge.count > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 8.dp, y = (-4).dp)
+                                        .size(18.dp)
+                                        .background(Color.Red, androidx.compose.foundation.shape.CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (projectNotificationBadge.count > 99) "99+" else projectNotificationBadge.count.toString(),
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        
+                        // Notification icon button only for Production Head role (phase requests)
                         if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
                             val phaseRequestCount by approverProjectViewModel.phaseRequestCount.collectAsState()
                             Box {
                                 IconButton(onClick = { showPhaseRequestsModal = true }) {
                                     Icon(
-                                        imageVector = Icons.Default.Notifications,
-                                        contentDescription = "Notifications",
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = "Phase Requests",
                                         tint = Color(0xFF4285F4),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                // Badge counter
+                                // Badge counter for phase requests
                                 if (phaseRequestCount > 0) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .offset(x = 8.dp, y = (-4).dp)
                                             .size(18.dp)
-                                            .background(Color.Red, CircleShape),
+                                            .background(Color.Red, androidx.compose.foundation.shape.CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -640,6 +714,35 @@ fun ApproverProjectDashboardScreen(
                 }
                 else -> {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        // Notification Popup
+                        if (showNotificationPopup) {
+                            // Debug logging when popup is shown
+                            Log.d("ApproverProjectDashboard", "🔔 Showing notification popup - ProjectId: '$projectId'")
+                            Log.d("ApproverProjectDashboard", "🔔 Total notifications: ${notifications.size}, Project notifications: ${projectNotifications.size}")
+                            projectNotifications.forEach { notif ->
+                                Log.d("ApproverProjectDashboard", "  📋 Popup notification: '${notif.title}' - ProjectId: '${notif.projectId}'")
+                            }
+                            
+                            ProjectNotificationPopup(
+                                notifications = projectNotifications,
+                                onDismiss = { showNotificationPopup = false },
+                                onNotificationClick = { notification ->
+                                    // Handle notification click - navigate based on type
+                                    when {
+                                        notification.navigationTarget.isNotEmpty() -> {
+                                            // Navigate based on navigation target
+                                        }
+                                        notification.projectId.isNotEmpty() -> {
+                                            // Could navigate to specific screen
+                                        }
+                                    }
+                                },
+                                onMarkAsRead = { notificationId ->
+                                    notificationViewModel.markNotificationAsRead(notificationId)
+                                }
+                            )
+                        }
+                        
                         SwipeRefresh(
                             state = rememberSwipeRefreshState(isRefreshing),
                             onRefresh = { refreshData() }
