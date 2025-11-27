@@ -246,6 +246,9 @@ fun ApproverProjectDashboardScreen(
     onNavigateToProjectNotifications: (String) -> Unit = {},
     onNavigateToDelegation: () -> Unit = {},
     onNavigateToChat: (String, String) -> Unit = { _, _ -> },
+    onNavigateToChatDetail: (String, String, String) -> Unit = { _, _, _ -> }, // projectId, chatId, otherUserName
+    onNavigateToExpenseReview: (String) -> Unit = { _ -> }, // expenseId
+    onNavigateToProjectReview: (String) -> Unit = { _ -> }, // projectId
     onNavigateToEditProject: (String) -> Unit = {},
     approverProjectViewModel: ApproverProjectViewModel = hiltViewModel(),
     notificationViewModel: NotificationViewModel = hiltViewModel(),
@@ -727,15 +730,40 @@ fun ApproverProjectDashboardScreen(
                                 notifications = projectNotifications,
                                 onDismiss = { showNotificationPopup = false },
                                 onNotificationClick = { notification ->
-                                    // Handle notification click - navigate based on type
-                                    when {
-                                        notification.navigationTarget.isNotEmpty() -> {
-                                            // Navigate based on navigation target
-                                        }
-                                        notification.projectId.isNotEmpty() -> {
-                                            // Could navigate to specific screen
-                                        }
-                                    }
+                                    // Handle navigation using NotificationNavigationHandler
+                                    com.deeksha.avr.utils.NotificationNavigationHandler.handleNotificationNavigation(
+                                        notification = notification,
+                                        onNavigateToChat = { chatProjectId, chatId, otherUserName ->
+                                            // Navigate to specific chat if chatId is available, otherwise to chat list
+                                            if (chatId.isNotEmpty()) {
+                                                onNavigateToChatDetail(chatProjectId, chatId, otherUserName)
+                                            } else {
+                                                // Get project name from notification or use default
+                                                val projectName = notification.projectName.ifEmpty { "Project" }
+                                                onNavigateToChat(chatProjectId, projectName)
+                                            }
+                                        },
+                                        onNavigateToExpense = { expenseId ->
+                                            onNavigateToExpenseReview(expenseId)
+                                        },
+                                        onNavigateToPendingApprovals = { pendingProjectId ->
+                                            onNavigateToPendingApprovals(pendingProjectId)
+                                        },
+                                        onNavigateToProjectReview = { reviewProjectId ->
+                                            onNavigateToProjectReview(reviewProjectId)
+                                        },
+                                        onNavigateToProjectDashboard = { dashboardProjectId ->
+                                            // If already on this project's dashboard, just dismiss
+                                            if (dashboardProjectId == projectId) {
+                                                showNotificationPopup = false
+                                            } else {
+                                                // Could navigate to different project dashboard if needed
+                                                // For now, just dismiss
+                                                showNotificationPopup = false
+                                            }
+                                        },
+                                        onDismiss = { showNotificationPopup = false }
+                                    )
                                 },
                                 onMarkAsRead = { notificationId ->
                                     notificationViewModel.markNotificationAsRead(notificationId)

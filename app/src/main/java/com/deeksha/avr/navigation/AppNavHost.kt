@@ -1015,6 +1015,15 @@ fun AppNavHost(
                 },
                 onNavigateToChat = { projectId, projectName ->
                     navController.navigate(Screen.ChatList.createRoute(projectId, projectName))
+                },
+                onNavigateToChatDetail = { projectId, chatId, otherUserName ->
+                    navController.navigate(Screen.Chat.createRoute(projectId, chatId, otherUserName))
+                },
+                onNavigateToExpenseReview = { expenseId ->
+                    navController.navigate(Screen.ReviewExpense.createRoute(expenseId))
+                },
+                onNavigateToProjectReview = { projectId ->
+                    navController.navigate(Screen.ApproverProjectReview.createRoute(projectId))
                 }
             )
         }
