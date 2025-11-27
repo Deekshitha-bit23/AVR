@@ -1,5 +1,6 @@
 package com.deeksha.avr.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,7 +8,9 @@ import com.deeksha.avr.model.Notification
 import com.deeksha.avr.model.NotificationBadge
 import com.deeksha.avr.model.NotificationType
 import com.deeksha.avr.repository.NotificationRepository
+import com.deeksha.avr.utils.NotificationLocalStorageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,8 +20,11 @@ import javax.inject.Inject
 
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
-    private val notificationRepository: NotificationRepository
+    private val notificationRepository: NotificationRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
+    
+    private val localStorageManager = NotificationLocalStorageManager(context)
 
     private val _notifications = MutableStateFlow<List<Notification>>(emptyList())
     val notifications: StateFlow<List<Notification>> = _notifications.asStateFlow()
@@ -47,23 +53,58 @@ class NotificationViewModel @Inject constructor(
             try {
                 Log.d("NotificationViewModel", "🔄 Loading notifications for user: $userId")
                 
+                // Load notifications from local storage first (for offline access)
+                val localNotifications = localStorageManager.getNotificationsForUser(userId)
+                Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} notifications from local storage")
+                
+                // Merge local notifications with Firestore notifications
                 // Set up real-time listener for notifications
                 notificationListener = viewModelScope.launch {
                     notificationRepository.getNotificationsForUserRealtime(userId)
-                        .collect { notifications ->
-                            Log.d("NotificationViewModel", "📡 Real-time notification update: ${notifications.size} notifications")
+                        .collect { firestoreNotifications ->
+                            Log.d("NotificationViewModel", "📡 Real-time notification update: ${firestoreNotifications.size} notifications from Firestore")
+                            
+                            // Merge local and Firestore notifications
+                            // Create a map of notification IDs to avoid duplicates
+                            val notificationMap = mutableMapOf<String, Notification>()
+                            
+                            // Add Firestore notifications first (they are the source of truth)
+                            firestoreNotifications.forEach { notification ->
+                                notificationMap[notification.id] = notification
+                                // Also save to local storage for offline access
+                                localStorageManager.saveNotification(notification)
+                            }
+                            
+                            // Add local notifications that are not in Firestore (for offline access)
+                            localNotifications.forEach { localNotification ->
+                                if (!notificationMap.containsKey(localNotification.id)) {
+                                    // Add if:
+                                    // 1. It's for this user
+                                    // 2. recipientId is empty (FCM notifications received when user wasn't logged in)
+                                    // 3. It has a projectId and the user is assigned to that project (we'll check this later)
+                                    if (localNotification.recipientId == userId || 
+                                        localNotification.recipientId.isEmpty() ||
+                                        localNotification.recipientId == "") {
+                                        notificationMap[localNotification.id] = localNotification
+                                    }
+                                }
+                            }
+                            
+                            val mergedNotifications = notificationMap.values.sortedByDescending { it.createdAt.seconds }
+                            
+                            Log.d("NotificationViewModel", "📋 Merged notifications: ${mergedNotifications.size} total (${firestoreNotifications.size} from Firestore, ${localNotifications.size} from local)")
                             
                             // Log each notification for debugging
-                            notifications.forEach { notification ->
+                            mergedNotifications.forEach { notification ->
                                 Log.d("NotificationViewModel", "📋 Notification: ${notification.title} - Recipient: ${notification.recipientId} - Project: ${notification.projectName} - Read: ${notification.isRead}")
                             }
                             
-                            _notifications.value = notifications
+                            _notifications.value = mergedNotifications
                             
                             // Update badge immediately after loading notifications
                             updateNotificationBadge(userId)
                             
-                            Log.d("NotificationViewModel", "✅ Updated ${notifications.size} notifications in real-time")
+                            Log.d("NotificationViewModel", "✅ Updated ${mergedNotifications.size} notifications in real-time")
                         }
                 }
                 
@@ -91,19 +132,64 @@ class NotificationViewModel @Inject constructor(
             try {
                 Log.d("NotificationViewModel", "🔄 Loading ALL notifications for user: $userId")
                 
-                // Set up real-time listener for UNREAD notifications only so read items don't come back
+                // Load notifications from local storage first (for offline access)
+                val localNotifications = localStorageManager.getNotificationsForUser(userId)
+                Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} notifications from local storage")
+                
+                // Show local notifications immediately (for instant feedback)
+                if (localNotifications.isNotEmpty()) {
+                    _notifications.value = localNotifications.sortedByDescending { it.createdAt.seconds }
+                    updateNotificationBadge(userId)
+                    Log.d("NotificationViewModel", "📋 Showing ${localNotifications.size} local notifications immediately")
+                }
+                
+                // Merge local notifications with Firestore notifications
+                // Set up real-time listener for ALL notifications (read and unread)
                 notificationListener = viewModelScope.launch {
-                    notificationRepository.getNotificationsForUserRealtime(userId)
-                        .collect { notifications ->
-                            Log.d("NotificationViewModel", "📡 Real-time UNREAD notification update: ${notifications.size} notifications")
-                            _notifications.value = notifications
+                    notificationRepository.getAllNotificationsForUserRealtime(userId)
+                        .collect { firestoreNotifications ->
+                            Log.d("NotificationViewModel", "📡 Real-time ALL notification update: ${firestoreNotifications.size} notifications from Firestore")
+                            
+                            // Reload local notifications to get any new ones
+                            val currentLocalNotifications = localStorageManager.getNotificationsForUser(userId)
+                            
+                            // Merge local and Firestore notifications
+                            // Create a map of notification IDs to avoid duplicates
+                            val notificationMap = mutableMapOf<String, Notification>()
+                            
+                            // Add Firestore notifications first (they are the source of truth)
+                            firestoreNotifications.forEach { notification ->
+                                notificationMap[notification.id] = notification
+                                // Also save to local storage for offline access
+                                localStorageManager.saveNotification(notification)
+                            }
+                            
+                            // Add local notifications that are not in Firestore (for offline access)
+                            currentLocalNotifications.forEach { localNotification ->
+                                if (!notificationMap.containsKey(localNotification.id)) {
+                                    // Only add if it's for this user or if recipientId is empty (FCM notifications)
+                                    if (localNotification.recipientId == userId || 
+                                        localNotification.recipientId.isEmpty() ||
+                                        localNotification.recipientId == "") {
+                                        notificationMap[localNotification.id] = localNotification
+                                    }
+                                }
+                            }
+                            
+                            val mergedNotifications = notificationMap.values.sortedByDescending { it.createdAt.seconds }
+                            
+                            Log.d("NotificationViewModel", "📋 Merged notifications: ${mergedNotifications.size} total (${firestoreNotifications.size} from Firestore, ${currentLocalNotifications.size} from local)")
+                            
+                            _notifications.value = mergedNotifications
+                            
                             // Update badge immediately after loading notifications
                             updateNotificationBadge(userId)
-                            Log.d("NotificationViewModel", "✅ Updated ${notifications.size} unread notifications in real-time")
+                            
+                            Log.d("NotificationViewModel", "✅ Updated ${mergedNotifications.size} ALL notifications in real-time")
                         }
                 }
                 
-                Log.d("NotificationViewModel", "✅ Set up real-time UNREAD notification listener")
+                Log.d("NotificationViewModel", "✅ Set up real-time ALL notification listener")
                 
             } catch (e: Exception) {
                 Log.e("NotificationViewModel", "❌ Error loading all notifications: ${e.message}")
@@ -122,10 +208,26 @@ class NotificationViewModel @Inject constructor(
             try {
                 Log.d("NotificationViewModel", "🔄 Loading project notifications for user: $userId, project: $projectId")
                 
-                val notifications = notificationRepository.getNotificationsForProject(projectId, userId)
-                _notifications.value = notifications
+                // Load from Firestore
+                val firestoreNotifications = notificationRepository.getNotificationsForProject(projectId, userId)
                 
-                Log.d("NotificationViewModel", "✅ Loaded ${notifications.size} project notifications")
+                // Load from local storage
+                val localNotifications = localStorageManager.getNotificationsForProject(projectId)
+                    .filter { it.recipientId == userId || it.recipientId.isEmpty() }
+                
+                // Merge notifications (avoid duplicates)
+                val notificationMap = mutableMapOf<String, Notification>()
+                firestoreNotifications.forEach { notificationMap[it.id] = it }
+                localNotifications.forEach { 
+                    if (!notificationMap.containsKey(it.id)) {
+                        notificationMap[it.id] = it
+                    }
+                }
+                
+                val mergedNotifications = notificationMap.values.sortedByDescending { it.createdAt.seconds }
+                _notifications.value = mergedNotifications
+                
+                Log.d("NotificationViewModel", "✅ Loaded ${mergedNotifications.size} project notifications (${firestoreNotifications.size} from Firestore, ${localNotifications.size} from local)")
                 
             } catch (e: Exception) {
                 Log.e("NotificationViewModel", "❌ Error loading project notifications: ${e.message}")
@@ -141,7 +243,11 @@ class NotificationViewModel @Inject constructor(
             try {
                 Log.d("NotificationViewModel", "🔄 Marking notification as read: $notificationId")
                 
+                // Mark as read in Firestore
                 notificationRepository.markNotificationAsRead(notificationId)
+                
+                // Mark as read in local storage
+                localStorageManager.markNotificationAsRead(notificationId)
                 
                 // Remove the read notification from the local list since it should disappear
                 val updatedNotifications = _notifications.value.filter { notification ->
@@ -166,7 +272,11 @@ class NotificationViewModel @Inject constructor(
             try {
                 Log.d("NotificationViewModel", "🔄 Marking all notifications as read for user: $userId")
                 
+                // Mark all as read in Firestore
                 notificationRepository.markAllNotificationsAsRead(userId)
+                
+                // Mark all as read in local storage
+                localStorageManager.markAllNotificationsAsRead(userId)
                 
                 // Clear the entire list since all notifications are now read and should disappear
                 _notifications.value = emptyList()

@@ -15,6 +15,7 @@ import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.FirebaseException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import android.content.Context
+import android.content.SharedPreferences
 import com.deeksha.avr.utils.DeviceUtils
 import com.deeksha.avr.utils.OTPManager
 import com.deeksha.avr.service.OTPDetectionService
@@ -35,7 +37,8 @@ class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val projectRepository: ProjectRepository,
     private val firebaseAuth: FirebaseAuth,
-    private val fcmTokenManager: FCMTokenManager
+    private val fcmTokenManager: FCMTokenManager,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     fun saveDeviceInfoAfterLogin(context: Context) {
@@ -201,7 +204,26 @@ class AuthViewModel @Inject constructor(
             error = null
         )
         
+        // Save current user ID to SharedPreferences for FCM service
+        saveCurrentUserIdToPreferences(user.phone)
+        
         Log.d("AuthViewModel", "✅ Authentication state updated - isAuthenticated: ${_authState.value.isAuthenticated}")
+    }
+    
+    /**
+     * Save current user ID to SharedPreferences for FCM service to use
+     */
+    private fun saveCurrentUserIdToPreferences(userId: String) {
+        try {
+            val prefs = context.getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString("current_user_phone", userId)
+                .putString("current_user_id", userId)
+                .apply()
+            Log.d("AuthViewModel", "💾 Saved user ID to preferences: $userId")
+        } catch (e: Exception) {
+            Log.e("AuthViewModel", "❌ Error saving user ID to preferences: ${e.message}", e)
+        }
     }
     
     /**

@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Badge
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +30,9 @@ import com.deeksha.avr.model.Expense
 import com.deeksha.avr.model.ExpenseSummary
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.ExpenseViewModel
+import com.deeksha.avr.viewmodel.NotificationViewModel
 import com.deeksha.avr.utils.FormatUtils
+import com.deeksha.avr.model.Notification
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
@@ -43,15 +47,23 @@ fun UserDashboardScreen(
     onNavigateToExpenseList: () -> Unit,
     onNavigateToTrackSubmissions: () -> Unit,
     onNavigateToChat: (String, String) -> Unit = { _, _ -> },
+    onNavigateToNotifications: () -> Unit = {},
+    onNavigateToProject: (String) -> Unit = {},
     onLogout: () -> Unit = {},
     authViewModel: AuthViewModel = hiltViewModel(),
-    expenseViewModel: ExpenseViewModel = hiltViewModel()
+    expenseViewModel: ExpenseViewModel = hiltViewModel(),
+    notificationViewModel: NotificationViewModel = hiltViewModel()
 ) {
     val authState by authViewModel.authState.collectAsState()
     val expenseSummary by expenseViewModel.expenseSummary.collectAsState(initial = ExpenseSummary())
     val isLoading by expenseViewModel.isLoading.collectAsState()
     val error by expenseViewModel.error.collectAsState()
     val successMessage by expenseViewModel.successMessage.collectAsState()
+    
+    // Notification state
+    val notifications by notificationViewModel.notifications.collectAsState()
+    val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
+    val isNotificationsLoading by notificationViewModel.isLoading.collectAsState()
 
     // Refresh user data when screen opens to ensure current user is loaded
     LaunchedEffect(Unit) {
@@ -62,6 +74,13 @@ fun UserDashboardScreen(
     LaunchedEffect(authState.user?.uid) {
         authState.user?.uid?.let { userId ->
             expenseViewModel.loadUserExpenses(userId)
+        }
+    }
+    
+    // Load notifications when screen opens
+    LaunchedEffect(authState.user?.phone) {
+        authState.user?.phone?.let { userId ->
+            notificationViewModel.loadNotifications(userId)
         }
     }
 
@@ -91,10 +110,37 @@ fun UserDashboardScreen(
                     titleContentColor = Color.White
                 ),
                 actions = {
+                    // Notification icon with badge
+                    Box {
+                        IconButton(
+                            onClick = { onNavigateToNotifications() }
+                        ) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "Notifications",
+                                tint = Color.White
+                            )
+                        }
+                        // Notification badge
+                        if (notificationBadge.hasUnread && notificationBadge.count > 0) {
+                            Badge(
+                                modifier = Modifier.align(Alignment.TopEnd)
+                            ) {
+                                Text(
+                                    text = if (notificationBadge.count > 99) "99+" else notificationBadge.count.toString(),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                    
                     IconButton(
                         onClick = {
                             authState.user?.uid?.let { userId ->
                                 expenseViewModel.refreshData(userId)
+                            }
+                            authState.user?.phone?.let { userId ->
+                                notificationViewModel.refreshNotifications(userId)
                             }
                         }
                     ) {
@@ -253,6 +299,48 @@ fun UserDashboardScreen(
                         }
                     }
 
+                    // Notifications Section (if there are unread notifications)
+                    if (notifications.isNotEmpty() && !isNotificationsLoading) {
+                        item {
+                            Text(
+                                text = "Recent Notifications",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+                        
+                        // Show up to 3 most recent notifications
+                        items(notifications.take(3)) { notification ->
+                            NotificationCard(
+                                notification = notification,
+                                onClick = {
+                                    if (notification.projectId.isNotEmpty()) {
+                                        onNavigateToProject(notification.projectId)
+                                    } else {
+                                        onNavigateToNotifications()
+                                    }
+                                }
+                            )
+                        }
+                        
+                        // Show "View All" button if there are more notifications
+                        if (notifications.size > 3) {
+                            item {
+                                TextButton(
+                                    onClick = { onNavigateToNotifications() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "View All Notifications (${notifications.size})",
+                                        color = Color(0xFF4285F4)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    
                     // Quick Actions
                     item {
                         Text(
@@ -825,4 +913,82 @@ fun getChartColor(index: Int): Color {
 @Composable
 fun Modifier.clickableCardAnimation(): Modifier {
     return this.clickable { }
+}
+
+@Composable
+fun NotificationCard(
+    notification: Notification,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (!notification.isRead) Color(0xFFE3F2FD) else Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (!notification.isRead) 4.dp else 1.dp
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Notification icon
+            Icon(
+                Icons.Default.Notifications,
+                contentDescription = null,
+                tint = if (!notification.isRead) Color(0xFF4285F4) else Color.Gray,
+                modifier = Modifier.size(24.dp)
+            )
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            // Notification content
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = notification.title,
+                    fontSize = 16.sp,
+                    fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal,
+                    color = Color.Black
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = notification.message,
+                    fontSize = 14.sp,
+                    color = Color.Gray,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                
+                if (notification.projectName.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Project: ${notification.projectName}",
+                        fontSize = 12.sp,
+                        color = Color(0xFF4285F4),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            // Unread indicator
+            if (!notification.isRead) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(Color(0xFF4285F4), CircleShape)
+                )
+            }
+        }
+    }
 } 

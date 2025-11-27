@@ -9,6 +9,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.deeksha.avr.R
 import com.deeksha.avr.MainActivity
+import android.content.SharedPreferences
+import com.deeksha.avr.model.Notification
+import com.deeksha.avr.model.NotificationType
+import com.deeksha.avr.utils.NotificationLocalStorageManager
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -71,7 +77,11 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
             val projectId = data["projectId"] ?: ""
             val chatId = data["chatId"] ?: data["relatedId"] ?: ""
             val expenseId = data["expenseId"] ?: ""
-            val navigationTarget = data["navigationTarget"] ?: ""
+            val navigationTarget = data["screen"] ?: data["navigationTarget"] ?: ""
+            val customerId = data["customerId"] ?: ""
+            
+            // Save notification to local storage
+            saveNotificationToLocalStorage(title, message, data, projectId, chatId, expenseId, navigationTarget, customerId)
             
             // Create intent for notification tap
             val intent = Intent(this, MainActivity::class.java).apply {
@@ -123,6 +133,130 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
         } catch (e: Exception) {
             android.util.Log.e("AVRFirebaseMessagingService", "❌ Error showing notification: ${e.message}", e)
             e.printStackTrace()
+        }
+    }
+    
+    /**
+     * Save notification to local storage for offline access
+     */
+    private fun saveNotificationToLocalStorage(
+        title: String,
+        message: String,
+        data: Map<String, String>,
+        projectId: String,
+        chatId: String,
+        expenseId: String,
+        navigationTarget: String,
+        customerId: String
+    ) {
+        try {
+            // Get recipient ID from data, Firebase Auth, or SharedPreferences
+            // Since FCM sends notifications to specific user tokens, if we receive it,
+            // it's likely for the current logged-in user
+            val recipientId = data["recipientId"] ?: data["userId"] ?: 
+                getCurrentUserIdFromPreferences() ?:
+                FirebaseAuth.getInstance().currentUser?.phoneNumber?.replace("+91", "") ?: 
+                FirebaseAuth.getInstance().currentUser?.uid ?: ""
+            
+            android.util.Log.d("AVRFirebaseMessagingService", "💾 Saving notification - recipientId: '$recipientId', title: '$title'")
+            
+            // Map notification type from server to app enum
+            val typeString = data["type"] ?: "INFO"
+            val notificationType = mapNotificationType(typeString)
+            
+            // Create notification ID (use messageId if available, otherwise generate)
+            val notificationId = data["messageId"] ?: "fcm_${System.currentTimeMillis()}"
+            
+            // Get project name if available
+            val projectName = data["projectName"] ?: ""
+            
+            // Determine related ID based on notification type
+            val relatedId = when {
+                expenseId.isNotEmpty() -> expenseId
+                chatId.isNotEmpty() -> chatId
+                else -> ""
+            }
+            
+            // Check if action is required
+            val actionRequired = data["actionRequired"] == "true" || 
+                               typeString.contains("EXPENSE", ignoreCase = true) ||
+                               typeString.contains("PENDING", ignoreCase = true) ||
+                               typeString.contains("REVIEW", ignoreCase = true)
+            
+            // Create notification object
+            val notification = Notification(
+                id = notificationId,
+                recipientId = recipientId,
+                recipientRole = data["recipientRole"] ?: "",
+                title = title,
+                message = message,
+                type = notificationType,
+                projectId = projectId,
+                projectName = projectName,
+                relatedId = relatedId,
+                isRead = false,
+                createdAt = Timestamp.now(),
+                actionRequired = actionRequired,
+                navigationTarget = navigationTarget
+            )
+            
+            // Save to local storage
+            val storageManager = NotificationLocalStorageManager(this)
+            storageManager.saveNotification(notification)
+            
+            android.util.Log.d("AVRFirebaseMessagingService", "💾 Saved notification to local storage: $title")
+            android.util.Log.d("AVRFirebaseMessagingService", "💾 Notification details - ID: ${notification.id}, recipientId: '${notification.recipientId}', projectId: '${notification.projectId}'")
+            
+        } catch (e: Exception) {
+            android.util.Log.e("AVRFirebaseMessagingService", "❌ Error saving notification to local storage: ${e.message}", e)
+            e.printStackTrace()
+        }
+    }
+    
+    /**
+     * Get current user ID from SharedPreferences (stored during login)
+     */
+    private fun getCurrentUserIdFromPreferences(): String? {
+        return try {
+            val prefs = getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
+            val userId = prefs.getString("current_user_phone", null) ?: prefs.getString("current_user_id", null)
+            android.util.Log.d("AVRFirebaseMessagingService", "💾 Retrieved user ID from preferences: $userId")
+            userId
+        } catch (e: Exception) {
+            android.util.Log.e("AVRFirebaseMessagingService", "❌ Error getting user ID from preferences: ${e.message}", e)
+            null
+        }
+    }
+    
+    /**
+     * Map server notification type string to app NotificationType enum
+     */
+    private fun mapNotificationType(typeString: String): NotificationType {
+        return when {
+            typeString.contains("project_created", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("project_assigned", ignoreCase = true) -> NotificationType.PROJECT_ASSIGNMENT
+            typeString.contains("project_declined", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("status_", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("phase_created", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("phase_schedule_update", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("department_budget_update", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("project_date_update", ignoreCase = true) -> NotificationType.PROJECT_CHANGED
+            typeString.contains("user_added", ignoreCase = true) -> NotificationType.PROJECT_ASSIGNMENT
+            typeString.contains("user_removed", ignoreCase = true) -> NotificationType.PROJECT_ASSIGNMENT
+            typeString.contains("manager_added", ignoreCase = true) -> NotificationType.ROLE_ASSIGNMENT
+            typeString.contains("manager_removed", ignoreCase = true) -> NotificationType.ROLE_ASSIGNMENT
+            typeString.contains("temp_approver_added", ignoreCase = true) -> NotificationType.TEMPORARY_APPROVER_ASSIGNMENT
+            typeString.contains("temp_approver_removed", ignoreCase = true) -> NotificationType.ROLE_ASSIGNMENT
+            typeString.contains("expense_admin_review", ignoreCase = true) -> NotificationType.EXPENSE_SUBMITTED
+            typeString.contains("expense_manager_review", ignoreCase = true) -> NotificationType.EXPENSE_SUBMITTED
+            typeString.contains("expense_status_update", ignoreCase = true) -> NotificationType.EXPENSE_APPROVED
+            typeString.contains("expense_admin_update", ignoreCase = true) -> NotificationType.EXPENSE_SUBMITTED
+            typeString.contains("expense_manager_update", ignoreCase = true) -> NotificationType.EXPENSE_SUBMITTED
+            typeString.contains("expense_chat_staff", ignoreCase = true) -> NotificationType.CHAT_MESSAGE
+            typeString.contains("expense_chat_customer", ignoreCase = true) -> NotificationType.CHAT_MESSAGE
+            typeString.contains("new_chat_message", ignoreCase = true) -> NotificationType.CHAT_MESSAGE
+            typeString.contains("customer_chat_message", ignoreCase = true) -> NotificationType.CHAT_MESSAGE
+            else -> NotificationType.INFO
         }
     }
     
