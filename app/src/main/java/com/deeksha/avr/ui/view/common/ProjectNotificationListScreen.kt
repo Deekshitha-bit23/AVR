@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,15 +73,29 @@ fun ProjectNotificationListScreen(
         }
     }
     
-    // For Production Head: Show DECLINED projects (REVIEW REJECTED status)
+    // For Production Head: Show DECLINED projects (check both DECLINED and REVIEW REJECTED status)
     val declinedProjects = remember(projects, userRole) {
         if (userRole == "PRODUCTION_HEAD") {
-            projects.filter { it.status == "REVIEW REJECTED" }
-                .sortedByDescending { it.updatedAt.seconds } // Sort by updatedAt descending
+            val declined = projects.filter { 
+                val status = it.status?.trim() ?: ""
+                status.equals("DECLINED", ignoreCase = true) || 
+                status.equals("REVIEW REJECTED", ignoreCase = true)
+            }.sortedByDescending { it.updatedAt.seconds } // Sort by updatedAt descending
+            
+            Log.d("ProjectNotificationListScreen", "🔍 Declined projects: ${declined.size} out of ${projects.size} total projects")
+            declined.forEach { project ->
+                Log.d("ProjectNotificationListScreen", "   📋 Declined: ${project.name} - Status: '${project.status}'")
+            }
+            
+            declined
         } else {
             emptyList()
         }
     }
+    
+    // Phase requests from ProjectViewModel
+    val allPhaseRequests by projectViewModel.allPhaseRequests.collectAsState()
+    val isLoadingPhaseRequests by projectViewModel.isLoadingPhaseRequests.collectAsState()
     
     // Map to store user names for rejectedBy
     val rejectedByNames = remember { mutableStateMapOf<String, String>() }
@@ -132,94 +147,14 @@ fun ProjectNotificationListScreen(
         }
     }
     
-    // Filter notifications for Production Head - show chat messages and other important notifications
-    val filteredNotifications = remember(notifications, userRole) {
-        if (userRole == "PRODUCTION_HEAD") {
-            // For Production Head, show chat messages and other important notifications
-            Log.d("ProjectNotificationListScreen", "🔍 ========== FILTERING NOTIFICATIONS FOR PRODUCTION HEAD ==========")
-            Log.d("ProjectNotificationListScreen", "🔍 Total notifications received: ${notifications.size}")
-            
-            // Log ALL notifications with full details
-            notifications.forEachIndexed { index, notification ->
-                Log.d("ProjectNotificationListScreen", "🔍 [$index] Notification Details:")
-                Log.d("ProjectNotificationListScreen", "   - ID: ${notification.id}")
-                Log.d("ProjectNotificationListScreen", "   - Title: '${notification.title}'")
-                Log.d("ProjectNotificationListScreen", "   - Message: '${notification.message}'")
-                Log.d("ProjectNotificationListScreen", "   - Type: ${notification.type} (enum value)")
-                Log.d("ProjectNotificationListScreen", "   - Type name: ${notification.type.name}")
-                Log.d("ProjectNotificationListScreen", "   - RecipientId: '${notification.recipientId}'")
-                Log.d("ProjectNotificationListScreen", "   - RecipientRole: '${notification.recipientRole}'")
-                Log.d("ProjectNotificationListScreen", "   - ProjectId: '${notification.projectId}'")
-                Log.d("ProjectNotificationListScreen", "   - ProjectName: '${notification.projectName}'")
-                Log.d("ProjectNotificationListScreen", "   - IsRead: ${notification.isRead}")
-                Log.d("ProjectNotificationListScreen", "   - ActionRequired: ${notification.actionRequired}")
-                
-                // Check each filter condition
-                val isChatMessage = notification.type == NotificationType.CHAT_MESSAGE
-                val isExpenseSubmitted = notification.type == NotificationType.EXPENSE_SUBMITTED
-                val isPendingApproval = notification.type == NotificationType.PENDING_APPROVAL
-                val isProjectAssignment = notification.type == NotificationType.PROJECT_ASSIGNMENT
-                val isProjectChanged = notification.type == NotificationType.PROJECT_CHANGED
-                val isUnread = !notification.isRead
-                
-                Log.d("ProjectNotificationListScreen", "   - Filter checks:")
-                Log.d("ProjectNotificationListScreen", "     * CHAT_MESSAGE: $isChatMessage")
-                Log.d("ProjectNotificationListScreen", "     * EXPENSE_SUBMITTED: $isExpenseSubmitted")
-                Log.d("ProjectNotificationListScreen", "     * PENDING_APPROVAL: $isPendingApproval")
-                Log.d("ProjectNotificationListScreen", "     * PROJECT_ASSIGNMENT: $isProjectAssignment")
-                Log.d("ProjectNotificationListScreen", "     * PROJECT_CHANGED: $isProjectChanged")
-                Log.d("ProjectNotificationListScreen", "     * IsUnread: $isUnread")
-                
-                val typeMatches = isChatMessage || isExpenseSubmitted || isPendingApproval || isProjectAssignment || isProjectChanged
-                val passesFilter = typeMatches && isUnread
-                
-                Log.d("ProjectNotificationListScreen", "   - Type matches: $typeMatches")
-                Log.d("ProjectNotificationListScreen", "   - Passes filter: $passesFilter")
-                Log.d("ProjectNotificationListScreen", "   - Will be shown: $passesFilter")
-                Log.d("ProjectNotificationListScreen", "")
-            }
-            
-            // Filter notifications
-            val filtered = notifications.filter { notification ->
-                val typeMatches = notification.type == NotificationType.CHAT_MESSAGE ||
-                        notification.type == NotificationType.EXPENSE_SUBMITTED ||
-                        notification.type == NotificationType.PENDING_APPROVAL ||
-                        notification.type == NotificationType.PROJECT_ASSIGNMENT ||
-                        notification.type == NotificationType.PROJECT_CHANGED
-                
-                val isUnread = !notification.isRead
-                val passes = typeMatches && isUnread
-                
-                if (!passes) {
-                    Log.d("ProjectNotificationListScreen", "❌ Filtered out: '${notification.title}' - type=${notification.type.name}, isRead=${notification.isRead}")
-                }
-                
-                passes
-            }
-            
-            Log.d("ProjectNotificationListScreen", "🔍 ========== FILTERING RESULT ==========")
-            Log.d("ProjectNotificationListScreen", "🔍 Total: ${notifications.size}, Filtered: ${filtered.size}")
-            Log.d("ProjectNotificationListScreen", "🔍 ======================================")
-            
-            filtered
-        } else {
-            notifications.filter { notification ->
-                when (userRole) {
-                    "APPROVER" -> {
-                        notification.type == NotificationType.EXPENSE_SUBMITTED ||
-                        notification.type == NotificationType.PENDING_APPROVAL ||
-                        notification.type == NotificationType.PROJECT_ASSIGNMENT
-                    }
-                    else -> true
-                }
-            }
-        }
-    }
+    // For Production Head: Show ALL local saved notifications (no filtering)
+    // The notifications section will show all notifications from local storage
     
-    // Load projects and notifications for Production Head
+    // Load projects, phase requests, and notifications for Production Head
     LaunchedEffect(Unit) {
         if (userRole == "PRODUCTION_HEAD") {
             projectViewModel.loadProjects()
+            projectViewModel.loadAllPhaseRequests() // Load all phase requests across all projects
             // Also load notifications for Production Head
             // For Production Head, try both phone number and UID
             if (currentUserId.isNotEmpty()) {
@@ -377,8 +312,8 @@ fun ProjectNotificationListScreen(
                     }
                 }
             }
-            userRole == "PRODUCTION_HEAD" && declinedProjects.isEmpty() && filteredNotifications.isEmpty() -> {
-                // Empty state for Production Head (no declined projects and no notifications)
+            userRole == "PRODUCTION_HEAD" && declinedProjects.isEmpty() && allPhaseRequests.isEmpty() && notifications.isEmpty() && !isLoadingPhaseRequests -> {
+                // Empty state for Production Head (no declined projects, phase requests, and no notifications)
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -414,7 +349,7 @@ fun ProjectNotificationListScreen(
                     }
                 }
             }
-            filteredNotifications.isEmpty() && userRole != "PRODUCTION_HEAD" -> {
+            notifications.isEmpty() && userRole != "PRODUCTION_HEAD" -> {
                 // Empty state for other roles
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -461,70 +396,157 @@ fun ProjectNotificationListScreen(
                 }
             }
             userRole == "PRODUCTION_HEAD" -> {
-                // Show both DECLINED projects and notifications for Production Head
+                // Show three sections: Phase Requests, Declined Projects, and Notifications
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // First, show declined projects
-                    items(declinedProjects) { project ->
-                        DeclinedProjectCard(
-                            project = project,
-                            rejectedByName = rejectedByNames[project.rejectedBy] ?: "Loading...",
-                            onProjectClick = {
-                                // Navigate to NewProjectScreen for resubmission
-                                onNavigateToNewProjectForResubmission(project.id ?: "")
+                    // Section 1: PHASE REQUESTS
+                    if (allPhaseRequests.isNotEmpty() || isLoadingPhaseRequests) {
+                        item {
+                            SectionHeader(
+                                title = "PHASE REQUESTS",
+                                badgeCount = allPhaseRequests.size,
+                                badgeColor = Color(0xFFFF9800) // Orange
+                            )
+                        }
+                        
+                        if (isLoadingPhaseRequests) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        color = Color(0xFFFF9800)
+                                    )
+                                }
                             }
-                        )
+                        } else {
+                            items(allPhaseRequests) { request ->
+                                PhaseRequestCard(
+                                    request = request,
+                                    onProjectClick = { projectId ->
+                                        onNavigateToProject(projectId)
+                                    }
+                                )
+                            }
+                        }
                     }
                     
-                    // Then, show notifications (chat messages, expense notifications, etc.)
-                    if (filteredNotifications.isNotEmpty()) {
-                        Log.d("ProjectNotificationListScreen", "📋 Displaying ${filteredNotifications.size} notifications for Production Head")
-                    } else {
-                        Log.d("ProjectNotificationListScreen", "📋 No filtered notifications to display (total notifications: ${notifications.size})")
+                    // Section 2: DECLINED PROJECTS
+                    if (declinedProjects.isNotEmpty()) {
+                        item {
+                            SectionHeader(
+                                title = "DECLINED PROJECTS",
+                                badgeCount = declinedProjects.size,
+                                badgeColor = Color(0xFFF44336) // Red
+                            )
+                        }
+                        
+                        items(declinedProjects) { project ->
+                            DeclinedProjectCard(
+                                project = project,
+                                rejectedByName = rejectedByNames[project.rejectedBy] ?: "Loading...",
+                                onProjectClick = {
+                                    // Navigate to NewProjectScreen for resubmission
+                                    onNavigateToNewProjectForResubmission(project.id ?: "")
+                                }
+                            )
+                        }
                     }
                     
-                    items(filteredNotifications) { notification ->
-                        Log.d("ProjectNotificationListScreen", "📋 Rendering notification: ${notification.title}, type=${notification.type}")
-                        NotificationCard(
-                            notification = notification,
-                            onNotificationClick = { clickedNotification ->
-                                // Navigate based on notification type
-                                when (clickedNotification.type) {
-                                    NotificationType.CHAT_MESSAGE -> {
-                                        // Navigate to project dashboard - chat navigation can be handled there
-                                        onNavigateToProject(clickedNotification.projectId)
-                                    }
-                                    NotificationType.DELEGATION_REMOVED -> {
-                                        // Just mark as read, no navigation
-                                    }
-                                    NotificationType.EXPENSE_SUBMITTED,
-                                    NotificationType.PENDING_APPROVAL -> {
-                                        onNavigateToPendingApprovals(clickedNotification.projectId)
-                                    }
-                                    NotificationType.EXPENSE_APPROVED,
-                                    NotificationType.EXPENSE_REJECTED,
-                                    NotificationType.PROJECT_ASSIGNMENT,
-                                    NotificationType.PROJECT_CHANGED -> {
-                                        onNavigateToProject(clickedNotification.projectId)
-                                    }
-                                    else -> {
-                                        // Default navigation
-                                        if (clickedNotification.projectId.isNotEmpty()) {
+                    // Section 3: NOTIFICATIONS (local saved notifications)
+                    if (notifications.isNotEmpty()) {
+                        item {
+                            SectionHeader(
+                                title = "NOTIFICATIONS",
+                                badgeCount = notifications.count { !it.isRead },
+                                badgeColor = Color(0xFF4285F4) // Blue
+                            )
+                        }
+                        
+                        items(notifications.sortedByDescending { it.createdAt.seconds }) { notification ->
+                            NotificationCard(
+                                notification = notification,
+                                onNotificationClick = { clickedNotification ->
+                                    // Navigate based on notification type
+                                    when (clickedNotification.type) {
+                                        NotificationType.CHAT_MESSAGE -> {
+                                            // Navigate to project dashboard - chat navigation can be handled there
                                             onNavigateToProject(clickedNotification.projectId)
                                         }
+                                        NotificationType.DELEGATION_REMOVED -> {
+                                            // Just mark as read, no navigation
+                                        }
+                                        NotificationType.EXPENSE_SUBMITTED,
+                                        NotificationType.PENDING_APPROVAL -> {
+                                            onNavigateToPendingApprovals(clickedNotification.projectId)
+                                        }
+                                        NotificationType.EXPENSE_APPROVED,
+                                        NotificationType.EXPENSE_REJECTED,
+                                        NotificationType.PROJECT_ASSIGNMENT,
+                                        NotificationType.PROJECT_CHANGED -> {
+                                            onNavigateToProject(clickedNotification.projectId)
+                                        }
+                                        else -> {
+                                            // Default navigation
+                                            if (clickedNotification.projectId.isNotEmpty()) {
+                                                onNavigateToProject(clickedNotification.projectId)
+                                            }
+                                        }
                                     }
+                                    
+                                    // Mark notification as read and delete from local storage
+                                    notificationViewModel.markNotificationAsRead(clickedNotification.id)
+                                    notificationViewModel.deleteNotification(clickedNotification.id)
+                                },
+                                onMarkAsRead = { notificationId ->
+                                    notificationViewModel.markNotificationAsRead(notificationId)
                                 }
-                                
-                                // Mark notification as read
-                                notificationViewModel.markNotificationAsRead(clickedNotification.id)
-                            },
-                            onMarkAsRead = { notificationId ->
-                                notificationViewModel.markNotificationAsRead(notificationId)
+                            )
+                        }
+                    }
+                    
+                    // Empty state if all sections are empty
+                    if (allPhaseRequests.isEmpty() && declinedProjects.isEmpty() && notifications.isEmpty() && !isLoadingPhaseRequests) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        Icons.Default.Notifications,
+                                        contentDescription = "No notifications",
+                                        tint = Color.Gray,
+                                        modifier = Modifier.size(64.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = "No Notifications",
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Gray
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "You're all caught up! No phase requests, declined projects, or notifications.",
+                                        fontSize = 14.sp,
+                                        color = Color.Gray,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -535,7 +557,7 @@ fun ProjectNotificationListScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredNotifications) { notification ->
+                    items(notifications) { notification ->
                         NotificationCard(
                             notification = notification,
                             onNotificationClick = { clickedNotification ->
@@ -586,9 +608,10 @@ private fun NotificationCard(
             .fillMaxWidth()
             .clickable { onNotificationClick(notification) },
         colors = CardDefaults.cardColors(
-            containerColor = if (!notification.isRead) Color(0xFFF3E5F5) else Color.White
+            containerColor = if (!notification.isRead) Color(0xFFF0F8FF) else Color.White
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -596,23 +619,13 @@ private fun NotificationCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // Notification icon
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(
-                        color = getNotificationIconColor(notification.type),
-                        shape = RoundedCornerShape(8.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = getNotificationIcon(notification.type),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            // Notification icon - gray bell icon for notifications section
+            Icon(
+                Icons.Default.Notifications,
+                contentDescription = null,
+                tint = Color.Gray,
+                modifier = Modifier.size(24.dp)
+            )
             
             Spacer(modifier = Modifier.width(12.dp))
             
@@ -623,7 +636,7 @@ private fun NotificationCard(
                 Text(
                     text = notification.title,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal,
                     color = Color.Black
                 )
                 
@@ -636,28 +649,14 @@ private fun NotificationCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Text(
-                    text = FormatUtils.formatTimeAgo(notification.createdAt),
-                    fontSize = 12.sp,
-                    color = Color.Gray
-                )
             }
             
-            // Mark as read button (if unread)
-            if (!notification.isRead) {
-                IconButton(
-                    onClick = { onMarkAsRead(notification.id) }
-                ) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = "Mark as read",
-                        tint = Color(0xFF4CAF50)
-                    )
-                }
-            }
+            // Timestamp on right
+            Text(
+                text = FormatUtils.formatTimeAgo(notification.createdAt),
+                fontSize = 12.sp,
+                color = Color.Gray
+            )
         }
     }
 }
@@ -774,6 +773,161 @@ private fun DeclinedProjectCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Section header with title and badge count
+ */
+@Composable
+private fun SectionHeader(
+    title: String,
+    badgeCount: Int,
+    badgeColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black
+            )
+            if (badgeCount > 0) {
+                Badge(
+                    containerColor = badgeColor,
+                    contentColor = Color.White
+                ) {
+                    Text(
+                        text = badgeCount.toString(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Phase Request Card - matches screenshot design
+ */
+@Composable
+private fun PhaseRequestCard(
+    request: Map<String, Any>,
+    onProjectClick: (String) -> Unit
+) {
+    val phaseName = (request["phaseName"] as? String) ?: "Phase"
+    val projectName = (request["projectName"] as? String) ?: "Project"
+    val projectId = (request["projectId"] as? String) ?: ""
+    val userID = (request["userID"] as? String) ?: ""
+    val extendedDate = (request["extendedDate"] as? String) ?: ""
+    val createdAt = request["createdAt"] as? com.google.firebase.Timestamp
+    
+    // Format date - show extendedDate as-is if available, otherwise show created date
+    val dateText = if (extendedDate.isNotEmpty()) {
+        // Try to format DD/MM/YYYY to MMM dd, yyyy
+        try {
+            val dateParts = extendedDate.split("/")
+            if (dateParts.size == 3) {
+                val day = dateParts[0].toInt()
+                val month = dateParts[1].toInt()
+                val year = dateParts[2].toInt()
+                val dateFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                val date = java.util.Calendar.getInstance().apply {
+                    set(year, month - 1, day)
+                }.time
+                dateFormatter.format(date)
+            } else {
+                extendedDate
+            }
+        } catch (e: Exception) {
+            extendedDate
+        }
+    } else {
+        createdAt?.let { 
+            val dateFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+            dateFormatter.format(it.toDate())
+        } ?: "Recently"
+    }
+    
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { if (projectId.isNotEmpty()) onProjectClick(projectId) },
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Orange clock icon
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        color = Color(0xFFFF9800).copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(8.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.AccessTime,
+                    contentDescription = null,
+                    tint = Color(0xFFFF9800),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            // Content
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = phaseName,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = userID,
+                    fontSize = 14.sp,
+                    color = Color.Gray
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                if (extendedDate.isNotEmpty()) {
+                    Text(
+                        text = "Extend to: $extendedDate",
+                        fontSize = 14.sp,
+                        color = Color(0xFF4285F4),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            // Date on right
+            Text(
+                text = dateText,
+                fontSize = 12.sp,
+                color = Color.Gray
+            )
         }
     }
 } 

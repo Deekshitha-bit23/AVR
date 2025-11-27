@@ -762,6 +762,16 @@ fun ApproverProjectDashboardScreen(
                                                 showNotificationPopup = false
                                             }
                                         },
+                                        onDeleteNotification = { notificationId ->
+                                            // Delete notification from local storage using ViewModel
+                                            // The ViewModel has access to NotificationLocalStorageManager
+                                            notificationViewModel.deleteNotification(notificationId)
+                                            Log.d("ApproverProjectDashboard", "🗑️ Deleted notification from local storage: $notificationId")
+                                            // Reload notifications to update the UI
+                                            authState.user?.phone?.let { userId ->
+                                                notificationViewModel.loadNotifications(userId)
+                                            }
+                                        },
                                         onDismiss = { showNotificationPopup = false }
                                     )
                                 },

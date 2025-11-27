@@ -98,6 +98,33 @@ class ProjectViewModel @Inject constructor(
         _error.value = null
     }
     
+    // State for phase requests across all projects
+    private val _allPhaseRequests = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val allPhaseRequests: StateFlow<List<Map<String, Any>>> = _allPhaseRequests.asStateFlow()
+    
+    private val _isLoadingPhaseRequests = MutableStateFlow(false)
+    val isLoadingPhaseRequests: StateFlow<Boolean> = _isLoadingPhaseRequests.asStateFlow()
+    
+    /**
+     * Load all pending phase requests across all projects for production head
+     */
+    fun loadAllPhaseRequests() {
+        viewModelScope.launch {
+            _isLoadingPhaseRequests.value = true
+            try {
+                Log.d("ProjectViewModel", "🔄 Loading all phase requests across all projects")
+                val requests = projectRepository.getAllPendingPhaseRequestsAcrossAllProjects()
+                _allPhaseRequests.value = requests
+                Log.d("ProjectViewModel", "✅ Loaded ${requests.size} phase requests")
+            } catch (e: Exception) {
+                Log.e("ProjectViewModel", "❌ Error loading all phase requests: ${e.message}")
+                _allPhaseRequests.value = emptyList()
+            } finally {
+                _isLoadingPhaseRequests.value = false
+            }
+        }
+    }
+    
     // Load a single project by ID - faster than loading all projects
     fun loadProjectById(projectId: String) {
         // Cancel previous job if exists

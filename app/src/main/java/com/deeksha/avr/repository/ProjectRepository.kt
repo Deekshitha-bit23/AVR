@@ -891,6 +891,57 @@ class ProjectRepository @Inject constructor(
     }
     
     /**
+     * Get all pending phase requests across all projects for production head
+     */
+    suspend fun getAllPendingPhaseRequestsAcrossAllProjects(): List<Map<String, Any>> {
+        return try {
+            val customerId = getCurrentUserCustomerId()
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ No customer ID found for fetching all phase requests")
+                return emptyList()
+            }
+            
+            Log.d("ProjectRepository", "🔍 Fetching all pending phase requests across all projects for customer: $customerId")
+            
+            // Get all projects for this customer
+            val allProjects = getAllProjects()
+            Log.d("ProjectRepository", "📋 Found ${allProjects.size} projects to check for phase requests")
+            
+            // Fetch requests from all projects in parallel
+            val allRequests = coroutineScope {
+                allProjects.map { project ->
+                    async {
+                        try {
+                            project.id?.let { projectId ->
+                                getAllPendingPhaseRequests(projectId).map { request ->
+                                    request.toMutableMap().apply {
+                                        put("projectId", projectId)
+                                        put("projectName", project.name)
+                                    }
+                                }
+                            } ?: emptyList()
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error fetching requests for project ${project.id}: ${e.message}")
+                            emptyList()
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+            
+            // Sort by createdAt descending (most recent first)
+            val sortedRequests = allRequests.sortedByDescending { 
+                (it["createdAt"] as? com.google.firebase.Timestamp)?.seconds ?: 0L
+            }
+            
+            Log.d("ProjectRepository", "✅ Found ${sortedRequests.size} total pending phase requests across all projects")
+            sortedRequests
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error fetching all pending phase requests: ${e.message}", e)
+            emptyList()
+        }
+    }
+    
+    /**
      * Approve a phase request
      */
     suspend fun approvePhaseRequest(

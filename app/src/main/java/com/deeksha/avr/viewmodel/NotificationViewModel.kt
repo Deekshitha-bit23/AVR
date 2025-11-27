@@ -153,6 +153,28 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
+    fun deleteNotification(notificationId: String) {
+        viewModelScope.launch {
+            try {
+                Log.d("NotificationViewModel", "🗑️ Deleting notification: $notificationId")
+                localStorageManager.deleteNotification(notificationId)
+                
+                // Remove from current notifications list
+                val updatedNotifications = _notifications.value.filter { it.id != notificationId }
+                _notifications.value = updatedNotifications
+                
+                // Update badge
+                currentUserId?.let { userId ->
+                    updateNotificationBadge(userId)
+                }
+                
+                Log.d("NotificationViewModel", "✅ Deleted notification: $notificationId")
+            } catch (e: Exception) {
+                Log.e("NotificationViewModel", "❌ Error deleting notification: ${e.message}")
+            }
+        }
+    }
+    
     fun markNotificationAsRead(notificationId: String) {
         viewModelScope.launch {
             try {

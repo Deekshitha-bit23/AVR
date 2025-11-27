@@ -17,6 +17,7 @@ object NotificationNavigationHandler {
      * @param onNavigateToPendingApprovals Callback to navigate to pending approvals (projectId)
      * @param onNavigateToProjectReview Callback to navigate to project review (projectId)
      * @param onNavigateToProjectDashboard Callback to navigate to project dashboard (projectId)
+     * @param onDeleteNotification Callback to delete notification from local storage (notificationId)
      * @param onDismiss Callback to dismiss the notification popup
      */
     fun handleNotificationNavigation(
@@ -26,6 +27,7 @@ object NotificationNavigationHandler {
         onNavigateToPendingApprovals: (String) -> Unit = { _ -> },
         onNavigateToProjectReview: (String) -> Unit = { _ -> },
         onNavigateToProjectDashboard: (String) -> Unit = { _ -> },
+        onDeleteNotification: (String) -> Unit = { _ -> },
         onDismiss: () -> Unit = {}
     ) {
         val screen = notification.navigationTarget.trim()
@@ -36,6 +38,10 @@ object NotificationNavigationHandler {
         
         Log.d("NotificationNavigation", "🔔 Handling navigation for notification: ${notification.title}")
         Log.d("NotificationNavigation", "   Screen: '$screen', ProjectId: '$projectId', RelatedId: '${notification.relatedId}'")
+        
+        // Delete notification from local storage when clicked
+        onDeleteNotification(notification.id)
+        Log.d("NotificationNavigation", "   🗑️ Deleted notification from local storage: ${notification.id}")
         
         // Map screen types from index.js to navigation actions
         when {
