@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.deeksha.avr.model.Notification
 import com.deeksha.avr.model.NotificationBadge
 import com.deeksha.avr.model.NotificationType
-import com.deeksha.avr.repository.NotificationRepository
 import com.deeksha.avr.utils.NotificationLocalStorageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,7 +19,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
-    private val notificationRepository: NotificationRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     
@@ -55,10 +53,14 @@ class NotificationViewModel @Inject constructor(
                 
                 // Load notifications from local storage only (no Firestore fetching)
                 val localNotifications = localStorageManager.getNotificationsForUser(userId)
-                Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} notifications from local storage")
+                Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} total notifications from local storage")
                 
-                // Show local notifications immediately
-                val sortedNotifications = localNotifications.sortedByDescending { it.createdAt.seconds }
+                // Filter out read notifications - only show unread ones
+                val unreadNotifications = localNotifications.filter { !it.isRead }
+                Log.d("NotificationViewModel", "📋 Filtered to ${unreadNotifications.size} unread notifications (removed ${localNotifications.size - unreadNotifications.size} read notifications)")
+                
+                // Show only unread notifications, sorted by date
+                val sortedNotifications = unreadNotifications.sortedByDescending { it.createdAt.seconds }
                 _notifications.value = sortedNotifications
                 
                 // Log each notification for debugging
@@ -69,7 +71,7 @@ class NotificationViewModel @Inject constructor(
                 // Update badge immediately
                 updateNotificationBadge(userId)
                 
-                Log.d("NotificationViewModel", "✅ Loaded ${sortedNotifications.size} notifications from local storage only")
+                Log.d("NotificationViewModel", "✅ Loaded ${sortedNotifications.size} unread notifications from local storage only")
                 
             } catch (e: Exception) {
                 Log.e("NotificationViewModel", "❌ Error loading notifications: ${e.message}")
@@ -80,7 +82,8 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    // Load all notifications (both read and unread) - for approver notification screen
+    // Load all notifications (only unread) - for approver notification screen
+    // Read notifications are filtered out so they don't display
     fun loadAllNotifications(userId: String) {
         // Cancel any existing listener
         notificationListener?.cancel()
@@ -91,23 +94,27 @@ class NotificationViewModel @Inject constructor(
             _error.value = null
             
             try {
-                Log.d("NotificationViewModel", "🔄 Loading ALL notifications for user: $userId (LOCAL STORAGE ONLY)")
+                Log.d("NotificationViewModel", "🔄 Loading unread notifications for user: $userId (LOCAL STORAGE ONLY)")
                 
                 // Load notifications from local storage only (no Firestore fetching)
                 val localNotifications = localStorageManager.getNotificationsForUser(userId)
-                Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} notifications from local storage")
+                Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} total notifications from local storage")
                 
-                // Show all local notifications immediately
-                val sortedNotifications = localNotifications.sortedByDescending { it.createdAt.seconds }
+                // Filter out read notifications - only show unread ones
+                val unreadNotifications = localNotifications.filter { !it.isRead }
+                Log.d("NotificationViewModel", "📋 Filtered to ${unreadNotifications.size} unread notifications (removed ${localNotifications.size - unreadNotifications.size} read notifications)")
+                
+                // Show only unread notifications, sorted by date
+                val sortedNotifications = unreadNotifications.sortedByDescending { it.createdAt.seconds }
                 _notifications.value = sortedNotifications
                 
                 // Update badge immediately
                 updateNotificationBadge(userId)
                 
-                Log.d("NotificationViewModel", "✅ Loaded ${sortedNotifications.size} ALL notifications from local storage only")
+                Log.d("NotificationViewModel", "✅ Loaded ${sortedNotifications.size} unread notifications from local storage only")
                 
             } catch (e: Exception) {
-                Log.e("NotificationViewModel", "❌ Error loading all notifications: ${e.message}")
+                Log.e("NotificationViewModel", "❌ Error loading notifications: ${e.message}")
                 _error.value = "Failed to load notifications: ${e.message}"
             } finally {
                 _isLoading.value = false
@@ -121,28 +128,20 @@ class NotificationViewModel @Inject constructor(
             _error.value = null
             
             try {
-                Log.d("NotificationViewModel", "🔄 Loading project notifications for user: $userId, project: $projectId")
+                Log.d("NotificationViewModel", "🔄 Loading project notifications for user: $userId, project: $projectId (LOCAL STORAGE ONLY)")
                 
-                // Load from Firestore
-                val firestoreNotifications = notificationRepository.getNotificationsForProject(projectId, userId)
-                
-                // Load from local storage
+                // Load from local storage only (no Firestore fetching)
                 val localNotifications = localStorageManager.getNotificationsForProject(projectId)
                     .filter { it.recipientId == userId || it.recipientId.isEmpty() }
                 
-                // Merge notifications (avoid duplicates)
-                val notificationMap = mutableMapOf<String, Notification>()
-                firestoreNotifications.forEach { notificationMap[it.id] = it }
-                localNotifications.forEach { 
-                    if (!notificationMap.containsKey(it.id)) {
-                        notificationMap[it.id] = it
-                    }
-                }
+                // Filter out read notifications - only show unread ones
+                val unreadNotifications = localNotifications.filter { !it.isRead }
+                Log.d("NotificationViewModel", "📋 Filtered to ${unreadNotifications.size} unread project notifications (removed ${localNotifications.size - unreadNotifications.size} read notifications)")
                 
-                val mergedNotifications = notificationMap.values.sortedByDescending { it.createdAt.seconds }
-                _notifications.value = mergedNotifications
+                val sortedNotifications = unreadNotifications.sortedByDescending { it.createdAt.seconds }
+                _notifications.value = sortedNotifications
                 
-                Log.d("NotificationViewModel", "✅ Loaded ${mergedNotifications.size} project notifications (${firestoreNotifications.size} from Firestore, ${localNotifications.size} from local)")
+                Log.d("NotificationViewModel", "✅ Loaded ${sortedNotifications.size} unread project notifications from local storage only")
                 
             } catch (e: Exception) {
                 Log.e("NotificationViewModel", "❌ Error loading project notifications: ${e.message}")
@@ -178,12 +177,9 @@ class NotificationViewModel @Inject constructor(
     fun markNotificationAsRead(notificationId: String) {
         viewModelScope.launch {
             try {
-                Log.d("NotificationViewModel", "🔄 Marking notification as read: $notificationId")
+                Log.d("NotificationViewModel", "🔄 Marking notification as read: $notificationId (LOCAL STORAGE ONLY)")
                 
-                // Mark as read in Firestore
-                notificationRepository.markNotificationAsRead(notificationId)
-                
-                // Mark as read in local storage
+                // Mark as read in local storage only (no Firestore)
                 localStorageManager.markNotificationAsRead(notificationId)
                 
                 // Remove the read notification from the local list since it should disappear
@@ -207,12 +203,9 @@ class NotificationViewModel @Inject constructor(
     fun markAllNotificationsAsRead(userId: String) {
         viewModelScope.launch {
             try {
-                Log.d("NotificationViewModel", "🔄 Marking all notifications as read for user: $userId")
+                Log.d("NotificationViewModel", "🔄 Marking all notifications as read for user: $userId (LOCAL STORAGE ONLY)")
                 
-                // Mark all as read in Firestore
-                notificationRepository.markAllNotificationsAsRead(userId)
-                
-                // Mark all as read in local storage
+                // Mark all as read in local storage only (no Firestore)
                 localStorageManager.markAllNotificationsAsRead(userId)
                 
                 // Clear the entire list since all notifications are now read and should disappear
@@ -232,9 +225,9 @@ class NotificationViewModel @Inject constructor(
     
     private suspend fun updateNotificationBadge(userId: String) {
         try {
-            Log.d("NotificationViewModel", "🔄 Updating notification badge for user: $userId")
+            Log.d("NotificationViewModel", "🔄 Updating notification badge for user: $userId (LOCAL STORAGE ONLY)")
             
-            // Calculate badge from current notifications first
+            // Calculate badge from current notifications (local storage only)
             val currentNotifications = _notifications.value
             val unreadCount = currentNotifications.count { !it.isRead }
             val hasUnread = unreadCount > 0
@@ -245,30 +238,14 @@ class NotificationViewModel @Inject constructor(
                 Log.d("NotificationViewModel", "   - ${notification.title}: isRead=${notification.isRead}, recipientId=${notification.recipientId}")
             }
             
-            // Also get badge from repository to ensure consistency
-            val repositoryBadge = notificationRepository.getNotificationBadge(userId)
-            
-            Log.d("NotificationViewModel", "📊 Repository badge: count=${repositoryBadge.count}, hasUnread=${repositoryBadge.hasUnread}")
-            
-            // Use the count from current notifications (what's actually loaded and displayed)
-            // This ensures badge matches what user sees on screen
-            val finalCount = unreadCount
-            val finalHasUnread = finalCount > 0
-            
             val finalBadge = NotificationBadge(
-                count = finalCount,
-                hasUnread = finalHasUnread
+                count = unreadCount,
+                hasUnread = hasUnread
             )
             
             _notificationBadge.value = finalBadge
             
-            Log.d("NotificationViewModel", "📊 Final notification badge: count=$finalCount, hasUnread=$finalHasUnread")
-            
-            // Log warning if there's a mismatch
-            if (repositoryBadge.count != unreadCount) {
-                Log.w("NotificationViewModel", "⚠️ Badge mismatch: Local=$unreadCount, Repository=${repositoryBadge.count}")
-                Log.w("NotificationViewModel", "⚠️ Using local count to match displayed notifications")
-            }
+            Log.d("NotificationViewModel", "📊 Final notification badge: count=$unreadCount, hasUnread=$hasUnread")
             
         } catch (e: Exception) {
             Log.e("NotificationViewModel", "❌ Error updating notification badge: ${e.message}")
@@ -277,7 +254,7 @@ class NotificationViewModel @Inject constructor(
     }
     
     fun debugNotificationState(userId: String) {
-        Log.d("NotificationViewModel", "🔍 === DEBUG NOTIFICATION STATE ===")
+        Log.d("NotificationViewModel", "🔍 === DEBUG NOTIFICATION STATE (LOCAL STORAGE ONLY) ===")
         Log.d("NotificationViewModel", "🔍 Current user ID: $userId")
         Log.d("NotificationViewModel", "🔍 Current notifications count: ${_notifications.value.size}")
         Log.d("NotificationViewModel", "🔍 Current badge: count=${_notificationBadge.value.count}, hasUnread=${_notificationBadge.value.hasUnread}")
@@ -286,17 +263,15 @@ class NotificationViewModel @Inject constructor(
             Log.d("NotificationViewModel", "🔍 Notification: ${notification.title} - Read: ${notification.isRead} - Recipient: ${notification.recipientId}")
         }
         
-        // Force reload to check repository state
+        // Check local storage state
         viewModelScope.launch {
             try {
-                val repositoryNotifications = notificationRepository.getNotificationsForUser(userId)
-                val repositoryBadge = notificationRepository.getNotificationBadge(userId)
+                val localNotifications = localStorageManager.getNotificationsForUser(userId)
                 
-                Log.d("NotificationViewModel", "🔍 Repository notifications count: ${repositoryNotifications.size}")
-                Log.d("NotificationViewModel", "🔍 Repository badge: count=${repositoryBadge.count}, hasUnread=${repositoryBadge.hasUnread}")
+                Log.d("NotificationViewModel", "🔍 Local storage notifications count: ${localNotifications.size}")
                 
-                repositoryNotifications.forEach { notification ->
-                    Log.d("NotificationViewModel", "🔍 Repository notification: ${notification.title} - Read: ${notification.isRead} - Recipient: ${notification.recipientId}")
+                localNotifications.forEach { notification ->
+                    Log.d("NotificationViewModel", "🔍 Local storage notification: ${notification.title} - Read: ${notification.isRead} - Recipient: ${notification.recipientId}")
                 }
             } catch (e: Exception) {
                 Log.e("NotificationViewModel", "🔍 Error in debug: ${e.message}")
@@ -390,10 +365,10 @@ class NotificationViewModel @Inject constructor(
             _error.value = null
             
             try {
-                Log.d("NotificationViewModel", "🔄 Loading ALL notifications for debugging")
+                Log.d("NotificationViewModel", "🔄 Loading ALL notifications for debugging (LOCAL STORAGE ONLY)")
                 
-                val allNotifications = notificationRepository.getAllNotifications()
-                Log.d("NotificationViewModel", "📋 Found ${allNotifications.size} total notifications")
+                val allNotifications = localStorageManager.getAllNotifications()
+                Log.d("NotificationViewModel", "📋 Found ${allNotifications.size} total notifications in local storage")
                 
                 // Show notifications with empty recipientId
                 val emptyRecipientNotifications = allNotifications.filter { it.recipientId.isEmpty() }
@@ -418,19 +393,22 @@ class NotificationViewModel @Inject constructor(
     fun fixEmptyRecipientNotifications(userId: String) {
         viewModelScope.launch {
             try {
-                Log.d("NotificationViewModel", "🔄 Fixing notifications with empty recipientId for user: $userId")
+                Log.d("NotificationViewModel", "🔄 Fixing notifications with empty recipientId for user: $userId (LOCAL STORAGE ONLY)")
                 
-                val allNotifications = notificationRepository.getAllNotifications()
+                val allNotifications = localStorageManager.getAllNotifications()
                 val emptyRecipientNotifications = allNotifications.filter { it.recipientId.isEmpty() }
                 
                 if (emptyRecipientNotifications.isNotEmpty()) {
                     Log.d("NotificationViewModel", "📋 Found ${emptyRecipientNotifications.size} notifications with empty recipientId, fixing...")
                     
-                    // Update each notification to assign to current user
+                    // Update each notification to assign to current user in local storage
                     emptyRecipientNotifications.forEach { notification ->
                         try {
-                            // Update the notification in Firestore
-                            notificationRepository.updateNotificationRecipient(notification.id, userId)
+                            // Create updated notification with recipientId
+                            val updatedNotification = notification.copy(recipientId = userId)
+                            localStorageManager.saveNotification(updatedNotification)
+                            // Delete the old one
+                            localStorageManager.deleteNotification(notification.id)
                             Log.d("NotificationViewModel", "✅ Fixed notification: ${notification.title}")
                         } catch (e: Exception) {
                             Log.e("NotificationViewModel", "❌ Failed to fix notification ${notification.id}: ${e.message}")

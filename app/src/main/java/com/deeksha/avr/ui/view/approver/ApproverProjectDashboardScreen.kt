@@ -279,16 +279,15 @@ fun ApproverProjectDashboardScreen(
     val notifications by notificationViewModel.notifications.collectAsState()
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
 
-    // Filter notifications for this project
+    // Filter notifications for this project (only unread)
     val projectNotifications = remember(notifications, projectId) {
         val trimmedProjectId = projectId.trim()
         val filtered = notifications.filter { 
+            // Only show unread notifications
+            !it.isRead &&
             // Match projectId (case-insensitive, trim whitespace)
-            val notifProjectId = it.projectId.trim()
-            // Check if projectId matches (case-insensitive)
-            val matches = notifProjectId.equals(trimmedProjectId, ignoreCase = true) || 
-                         notifProjectId == trimmedProjectId
-            matches
+            (it.projectId.trim().equals(trimmedProjectId, ignoreCase = true) || 
+             it.projectId.trim() == trimmedProjectId)
         }.sortedByDescending { it.createdAt.seconds }
         
         // Debug logging

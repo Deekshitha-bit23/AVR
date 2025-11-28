@@ -212,23 +212,8 @@ class NotificationService @Inject constructor(
                         navigationTarget = "pending_approvals/$projectId"
                     )
 
-                    notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                        Log.d("NotificationService", "✅ Successfully sent expense submission notification to approver '$approverId'")
-                        Log.d("NotificationService", "   - Notification ID: $notificationId")
-                        Log.d("NotificationService", "   - Recipient ID (phone): '$approverId'")
-                        Log.d("NotificationService", "   - Recipient Role: APPROVER")
-                        Log.d("NotificationService", "   - Title: '$title'")
-                        Log.d("NotificationService", "   - Message: '$message'")
-                        Log.d("NotificationService", "   - Project: '$projectName' ($projectId)")
-                        Log.d("NotificationService", "   - Expense ID: '$expenseId'")
-                        Log.d("NotificationService", "   - Type: EXPENSE_SUBMITTED")
-                        Log.d("NotificationService", "   - Navigation Target: pending_approvals/$projectId")
-                        Log.d("NotificationService", "   - Approver should query notifications with recipientId='$approverId' (phone number)")
-                    }.onFailure { error ->
-                        Log.e("NotificationService", "❌ Failed to send notification to approver '$approverId'")
-                        Log.e("NotificationService", "   - Error: ${error.message}")
-                        error.printStackTrace()
-                    }
+                    // Notification creation removed - notifications are now handled by FCM only
+                    Log.d("NotificationService", "📧 Expense submission notification will be sent via FCM (not stored in Firestore)")
                 } else {
                     Log.w("NotificationService", "⚠️ Skipping notification #${index + 1} - empty approver ID")
                 }
@@ -267,22 +252,8 @@ class NotificationService @Inject constructor(
                         navigationTarget = "pending_approvals/$projectId"
                     )
                     
-                    notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                        Log.d("NotificationService", "✅ Successfully sent expense submission notification to production head '$productionHeadId'")
-                        Log.d("NotificationService", "   - Notification ID: $notificationId")
-                        Log.d("NotificationService", "   - Recipient ID (phone): '$productionHeadId'")
-                        Log.d("NotificationService", "   - Recipient Role: PRODUCTION_HEAD")
-                        Log.d("NotificationService", "   - Title: '${notification.title}'")
-                        Log.d("NotificationService", "   - Message: '$message'")
-                        Log.d("NotificationService", "   - Project: '$projectName' ($projectId)")
-                        Log.d("NotificationService", "   - Expense ID: '$expenseId'")
-                        Log.d("NotificationService", "   - Type: EXPENSE_SUBMITTED")
-                        Log.d("NotificationService", "   - Navigation Target: pending_approvals/$projectId")
-                    }.onFailure { error ->
-                        Log.e("NotificationService", "❌ Failed to send notification to production head '$productionHeadId'")
-                        Log.e("NotificationService", "   - Error: ${error.message}")
-                        error.printStackTrace()
-                    }
+                    // Notification creation removed - notifications are now handled by FCM only
+                    Log.d("NotificationService", "📧 Production head notification will be sent via FCM (not stored in Firestore)")
                 } else {
                     Log.w("NotificationService", "⚠️ Skipping notification for empty production head ID")
                 }
@@ -398,11 +369,8 @@ class NotificationService @Inject constructor(
                     navigationTarget = "pending_approvals/$projectId"
                 )
                 
-                notificationRepository.createNotification(notification).onSuccess {
-                    Log.d("NotificationService", "✅ Sent fallback notification to approver: $approverId")
-                }.onFailure { error ->
-                    Log.e("NotificationService", "❌ Failed to send fallback notification to approver $approverId: ${error.message}")
-                }
+                // Notification creation removed - notifications are now handled by FCM only
+                Log.d("NotificationService", "📧 Fallback approver notification will be sent via FCM (not stored in Firestore)")
             }
             
             // Send to production heads
@@ -424,11 +392,8 @@ class NotificationService @Inject constructor(
                     navigationTarget = "pending_approvals/$projectId"
                 )
                 
-                notificationRepository.createNotification(notification).onSuccess {
-                    Log.d("NotificationService", "✅ Sent fallback notification to production head: $productionHeadId")
-                }.onFailure { error ->
-                    Log.e("NotificationService", "❌ Failed to send fallback notification to production head $productionHeadId: ${error.message}")
-                }
+                // Notification creation removed - notifications are now handled by FCM only
+                Log.d("NotificationService", "📧 Fallback production head notification will be sent via FCM (not stored in Firestore)")
             }
             
             Log.d("NotificationService", "✅ Fallback notifications sent successfully")
@@ -513,13 +478,8 @@ class NotificationService @Inject constructor(
                 navigationTarget = "expense_list/$projectId" // Navigate to expense list for the specific project
             )
             
-            notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Successfully sent expense status notification to $submittedByUserName: $notificationId")
-                Log.d("NotificationService", "✅ Notification details: title='$notificationTitle', message='$notificationMessage'")
-                Log.d("NotificationService", "✅ Navigation target: ${notification.navigationTarget}")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send expense status notification to $submittedByUserId: ${error.message}")
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Expense status notification will be sent via FCM (not stored in Firestore)")
             
             Result.success(Unit)
             
@@ -575,11 +535,8 @@ class NotificationService @Inject constructor(
                 }
             )
             
-            notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Sent project assignment notification: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send project assignment notification: ${error.message}")
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Project assignment notification will be sent via FCM (not stored in Firestore)")
             
             Result.success(Unit)
             
@@ -629,11 +586,8 @@ class NotificationService @Inject constructor(
                         navigationTarget = "pending_approvals/$projectId"
                     )
                     
-                    notificationRepository.createNotification(notification).onSuccess { notificationId ->
-                        Log.d("NotificationService", "✅ Sent pending approval notification to production head $productionHeadId: $notificationId")
-                    }.onFailure { error ->
-                        Log.e("NotificationService", "❌ Failed to send pending approval notification to production head $productionHeadId: ${error.message}")
-                    }
+                    // Notification creation removed - notifications are now handled by FCM only
+                    Log.d("NotificationService", "📧 Pending approval notification will be sent via FCM (not stored in Firestore)")
                 }
             }
             
@@ -657,20 +611,9 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - type: ${notification.type}")
             Log.d("NotificationService", "   - projectId: ${notification.projectId}")
             
-            val result = notificationRepository.createNotification(notification)
-            
-            result.onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Notification created successfully: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to create notification: ${error.message}")
-            }
-            
-            // Convert Result<String> to Result<Unit>
-            if (result.isSuccess) {
-                Result.success(Unit)
-            } else {
-                Result.failure(result.exceptionOrNull() ?: Exception("Unknown error"))
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Generic notification will be sent via FCM (not stored in Firestore)")
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending notification: ${e.message}")
             Result.failure(e)
@@ -691,27 +634,9 @@ class NotificationService @Inject constructor(
         return try {
             Log.d("NotificationService", "🔄 Sending delegation change notification to: $approverPhone")
             
-            val result = notificationRepository.createDelegationChangeNotification(
-                approverId = approverId,
-                approverPhone = approverPhone,
-                projectId = projectId,
-                projectName = projectName,
-                changeDescription = changeDescription,
-                changedBy = changedBy
-            )
-            
-            result.onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Delegation change notification sent successfully: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send delegation change notification: ${error.message}")
-            }
-            
-            // Convert Result<String> to Result<Unit>
-            if (result.isSuccess) {
-                Result.success(Unit)
-            } else {
-                Result.failure(result.exceptionOrNull() ?: Exception("Unknown error"))
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Delegation change notification will be sent via FCM (not stored in Firestore)")
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation change notification: ${e.message}")
             Result.failure(e)
@@ -770,20 +695,9 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Message: ${notification.message}")
             Log.d("NotificationService", "   - Action Required: ${notification.actionRequired}")
             
-            val result = notificationRepository.createNotification(notification)
-            
-            result.onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Temporary approver assignment notification sent successfully: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send temporary approver assignment notification: ${error.message}")
-            }
-            
-            // Convert Result<String> to Result<Unit>
-            if (result.isSuccess) {
-                Result.success(Unit)
-            } else {
-                Result.failure(result.exceptionOrNull() ?: Exception("Unknown error"))
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Temporary approver assignment notification will be sent via FCM (not stored in Firestore)")
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending temporary approver assignment notification: ${e.message}")
             e.printStackTrace()
@@ -824,20 +738,9 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Title: ${notification.title}")
             Log.d("NotificationService", "   - Message: ${notification.message}")
             
-            val result = notificationRepository.createNotification(notification)
-            
-            result.onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Delegation expiry notification sent successfully: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send delegation expiry notification: ${error.message}")
-            }
-            
-            // Convert Result<String> to Result<Unit>
-            if (result.isSuccess) {
-                Result.success(Unit)
-            } else {
-                Result.failure(result.exceptionOrNull() ?: Exception("Unknown error"))
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Delegation expiry notification will be sent via FCM (not stored in Firestore)")
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation expiry notification: ${e.message}")
             e.printStackTrace()
@@ -877,20 +780,9 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Title: ${notification.title}")
             Log.d("NotificationService", "   - Message: ${notification.message}")
             
-            val result = notificationRepository.createNotification(notification)
-            
-            result.onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Delegation removal notification sent successfully: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send delegation removal notification: ${error.message}")
-            }
-            
-            // Convert Result<String> to Result<Unit>
-            if (result.isSuccess) {
-                Result.success(Unit)
-            } else {
-                Result.failure(result.exceptionOrNull() ?: Exception("Unknown error"))
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Delegation removal notification will be sent via FCM (not stored in Firestore)")
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation removal notification: ${e.message}")
             e.printStackTrace()
@@ -941,20 +833,9 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Title: ${notification.title}")
             Log.d("NotificationService", "   - Message: ${notification.message}")
             
-            val result = notificationRepository.createNotification(notification)
-            
-            result.onSuccess { notificationId ->
-                Log.d("NotificationService", "✅ Delegation response confirmation sent successfully: $notificationId")
-            }.onFailure { error ->
-                Log.e("NotificationService", "❌ Failed to send delegation response confirmation: ${error.message}")
-            }
-            
-            // Convert Result<String> to Result<Unit>
-            if (result.isSuccess) {
-                Result.success(Unit)
-            } else {
-                Result.failure(result.exceptionOrNull() ?: Exception("Unknown error"))
-            }
+            // Notification creation removed - notifications are now handled by FCM only
+            Log.d("NotificationService", "📧 Delegation response confirmation will be sent via FCM (not stored in Firestore)")
+            Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation response confirmation: ${e.message}")
             e.printStackTrace()

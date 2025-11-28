@@ -563,6 +563,29 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             Log.d("AuthViewModel", "🔄 Logging out user...")
             
+            // Get current user info before clearing state
+            val currentUser = _authState.value.user
+            val userPhone = currentUser?.phone ?: ""
+            val userUid = currentUser?.uid ?: ""
+            val userRole = currentUser?.role
+            
+            // Delete FCM token from user collection before signing out
+            try {
+                if (userPhone.isNotBlank()) {
+                    Log.d("AuthViewModel", "🗑️ Deleting FCM token for user phone: $userPhone")
+                    fcmTokenManager.deleteFCMTokenFromUser(userPhone)
+                }
+                
+                // For production head, also remove from customers FCMlist
+                if (userRole == UserRole.PRODUCTION_HEAD && userUid.isNotBlank()) {
+                    Log.d("AuthViewModel", "🗑️ Removing FCM token from customer FCMlist: $userUid")
+                    fcmTokenManager.removeFCMTokenFromCustomer(userUid)
+                }
+            } catch (e: Exception) {
+                Log.e("AuthViewModel", "❌ Error deleting FCM token during logout: ${e.message}", e)
+                // Continue with logout even if FCM token deletion fails
+            }
+            
             // Sign out from Firebase Auth (this is what caches the session!)
             try {
                 firebaseAuth.signOut()

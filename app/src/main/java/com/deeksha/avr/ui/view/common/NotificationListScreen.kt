@@ -45,18 +45,27 @@ fun NotificationListScreen(
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     
+    // Get user role
+    val userRole = authState.user?.role?.name ?: ""
+    
     // Load notifications when screen opens and refresh when screen becomes visible
     LaunchedEffect(Unit) {
-        val currentUserId = authState.user?.phone
-        if (currentUserId != null) {
-            notificationViewModel.loadNotifications(currentUserId)
+        val currentUserId = authState.user?.phone ?: authState.user?.uid ?: ""
+        if (currentUserId.isNotEmpty()) {
+            // For Production Head, load all notifications (read and unread)
+            // For others, load only unread notifications
+            if (userRole == "PRODUCTION_HEAD") {
+                notificationViewModel.loadAllNotifications(currentUserId)
+            } else {
+                notificationViewModel.loadNotifications(currentUserId)
+            }
         }
     }
     
     // Refresh notifications when screen becomes visible (for better UX)
     LaunchedEffect(Unit) {
-        val currentUserId = authState.user?.phone
-        if (currentUserId != null) {
+        val currentUserId = authState.user?.phone ?: authState.user?.uid ?: ""
+        if (currentUserId.isNotEmpty()) {
             // Small delay to ensure screen is fully loaded
             delay(500)
             notificationViewModel.onScreenVisible(currentUserId)
@@ -68,93 +77,34 @@ fun NotificationListScreen(
             .fillMaxSize()
             .background(Color(0xFFF5F5F5))
     ) {
-        // Top Bar
+        // Top Bar - matching third screenshot with "Done" button
         TopAppBar(
             title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Notifications",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    if (notificationBadge.hasUnread) {
-                        Badge(
-                            containerColor = Color.Red,
-                            contentColor = Color.White
-                        ) {
-                            Text(
-                                text = notificationBadge.count.toString(),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "Notifications",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black // Black text matching screenshot
+                )
             },
             navigationIcon = {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        Icons.Default.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White
-                    )
-                }
+                // No back button - matching screenshot
             },
             actions = {
-                // Debug button to load all notifications
-                IconButton(
-                    onClick = {
-                        val currentUserId = authState.user?.phone
-                        if (currentUserId != null) {
-                            notificationViewModel.loadNotifications(currentUserId)
-                        }
-                    }
+                // Done button on right - matching third screenshot
+                TextButton(
+                    onClick = onNavigateBack
                 ) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = "Debug: Load All Notifications",
-                        tint = Color.White
+                    Text(
+                        text = "Done",
+                        color = Color(0xFF4285F4), // Blue color matching screenshot
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                }
-                
-                // Fix button to fix empty recipient notifications
-                IconButton(
-                    onClick = {
-                        val currentUserId = authState.user?.uid
-                        if (currentUserId != null) {
-                            notificationViewModel.fixEmptyRecipientNotifications(currentUserId)
-                        }
-                    }
-                ) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = "Fix Empty Recipient Notifications",
-                        tint = Color.White
-                    )
-                }
-                
-                if (notificationBadge.hasUnread) {
-                    TextButton(
-                        onClick = {
-                            val currentUserId = authState.user?.phone
-                            if (currentUserId != null) {
-                                notificationViewModel.markAllNotificationsAsRead(currentUserId)
-                            }
-                        }
-                    ) {
-                        Text(
-                            text = "Mark All Read",
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
-                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color(0xFF8B5FBF)
+                containerColor = Color(0xFFF5F5F5) // Light gray background matching screenshot
             )
         )
         
@@ -275,10 +225,10 @@ private fun NotificationItem(
             .fillMaxWidth()
             .clickable { onNotificationClick() },
         colors = CardDefaults.cardColors(
-            containerColor = if (notification.isRead) Color.White else Color(0xFFF0F8FF)
+            containerColor = Color.White // Always white background matching third screenshot
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(12.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(0.dp) // No rounded corners matching screenshot
     ) {
         Row(
             modifier = Modifier
@@ -286,25 +236,13 @@ private fun NotificationItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // Read/Unread indicator
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .background(
-                        color = if (notification.isRead) Color.Gray else Color(0xFF8B5FBF),
-                        shape = androidx.compose.foundation.shape.CircleShape
-                    )
-                    .padding(top = 2.dp)
-            ) {
-                if (notification.isRead) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Read",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+            // Gray bell icon on left - matching third screenshot
+            Icon(
+                Icons.Default.Notifications,
+                contentDescription = null,
+                tint = Color.Gray,
+                modifier = Modifier.size(24.dp)
+            )
             
             Spacer(modifier = Modifier.width(12.dp))
             
@@ -328,33 +266,14 @@ private fun NotificationItem(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = FormatUtils.formatTimeAgo(notification.createdAt),
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-                    
-                    if (notification.actionRequired && !notification.isRead) {
-                        Badge(
-                            containerColor = Color.Red,
-                            contentColor = Color.White
-                        ) {
-                            Text(
-                                text = "Action Required",
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
-                }
             }
+            
+            // Timestamp on right - matching third screenshot
+            Text(
+                text = FormatUtils.formatTimeAgo(notification.createdAt),
+                fontSize = 12.sp,
+                color = Color.Gray
+            )
         }
     }
 }

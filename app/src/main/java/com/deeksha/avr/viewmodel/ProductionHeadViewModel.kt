@@ -944,50 +944,8 @@ class ProductionHeadViewModel @Inject constructor(
                     else -> "Project status changed to $newStatus"
                 }
                 
-                // Send notification to manager (approver)
-                val managerId = project.managerId ?: project.managerIds.firstOrNull()
-                val manager = managerId?.let { id -> allUsers.find { it.phone == id } }
-                if (manager != null && managerId != null) {
-                    notificationRepository.createProjectChangeNotification(
-                        recipientId = manager.phone,
-                        recipientRole = manager.role.name,
-                        projectId = project.id ?: "",
-                        projectName = project.name,
-                        changeDescription = statusMessage,
-                        changedBy = changedBy
-                    )
-                }
-                
-                // Send notifications to approvers (use managerIds from new model or approverIds from legacy)
-                val approverIds = project.approverIds ?: project.managerIds
-                approverIds.forEach { approverId ->
-                    val approver = allUsers.find { it.phone == approverId }
-                    if (approver != null) {
-                        notificationRepository.createProjectChangeNotification(
-                            recipientId = approverId,
-                            recipientRole = approver.role.name,
-                            projectId = project.id ?: "",
-                            projectName = project.name,
-                            changeDescription = statusMessage,
-                            changedBy = changedBy
-                        )
-                    }
-                }
-                
-                // Send notifications to team members
-                project.teamMembers.forEach { memberId ->
-                    val member = allUsers.find { it.phone == memberId }
-                    if (member != null) {
-                        notificationRepository.createProjectChangeNotification(
-                            recipientId = memberId,
-                            recipientRole = member.role.name,
-                            projectId = project.id ?: "",
-                            projectName = project.name,
-                            changeDescription = statusMessage,
-                            changedBy = changedBy
-                        )
-                    }
-                }
+                // Notification creation removed - notifications are now handled by FCM only
+                android.util.Log.d("ProductionHeadViewModel", "📧 Status change notifications will be sent via FCM (not stored in Firestore)")
                 
                 android.util.Log.d("ProductionHeadViewModel", "✅ Sent status change notifications for project: ${project.name}")
             } catch (e: Exception) {
@@ -1008,45 +966,8 @@ class ProductionHeadViewModel @Inject constructor(
                 // Get all users to determine their roles
                 val allUsers = authRepository.getAllUsers()
                 
-                // Send notification to manager (approver)
-                val manager = allUsers.find { it.phone == managerId }
-                if (manager != null) {
-                    notificationRepository.createNewProjectNotification(
-                        recipientId = managerId,
-                        recipientRole = manager.role.name,
-                        projectId = project.id ?: "",
-                        projectName = project.name,
-                        assignedRole = "Project Manager"
-                    )
-                }
-                
-                // Send notifications to team members
-                teamMemberIds.forEach { memberId ->
-                    val member = allUsers.find { it.phone == memberId }
-                    if (member != null) {
-                        notificationRepository.createNewProjectNotification(
-                            recipientId = memberId,
-                            recipientRole = member.role.name,
-                            projectId = project.id ?: "",
-                            projectName = project.name,
-                            assignedRole = "Team Member"
-                        )
-                    }
-                }
-                
-                // Send notifications to approvers (managers)
-                project.managerIds.forEach { approverId ->
-                    val approver = allUsers.find { it.phone == approverId }
-                    if (approver != null) {
-                        notificationRepository.createNewProjectNotification(
-                            recipientId = approverId,
-                            recipientRole = approver.role.name,
-                            projectId = project.id ?: "",
-                            projectName = project.name,
-                            assignedRole = "Approver"
-                        )
-                    }
-                }
+                // Notification creation removed - notifications are now handled by FCM only
+                android.util.Log.d("ProductionHeadViewModel", "📧 New project notifications will be sent via FCM (not stored in Firestore)")
                 
                 android.util.Log.d("ProductionHeadViewModel", "✅ Sent new project notifications for project: ${project.name}")
             } catch (e: Exception) {
@@ -1110,50 +1031,8 @@ class ProductionHeadViewModel @Inject constructor(
                 val currentUser = authRepository.getCurrentUser()
                 val changedBy = currentUser?.name ?: "Production Head"
                 
-                // Send notification to manager (approver)
-                val managerId = updatedProject.managerId ?: updatedProject.managerIds.firstOrNull()
-                val manager = managerId?.let { id -> allUsers.find { it.phone == id } }
-                if (manager != null && managerId != null) {
-                    notificationRepository.createProjectChangeNotification(
-                        recipientId = manager.phone,
-                        recipientRole = manager.role.name,
-                        projectId = updatedProject.id ?: "",
-                        projectName = updatedProject.name,
-                        changeDescription = changeDescription,
-                        changedBy = changedBy
-                    )
-                }
-                
-                // Send notifications to approvers
-                val approverIds = updatedProject.approverIds ?: updatedProject.managerIds
-                approverIds.forEach { approverId ->
-                    val approver = allUsers.find { it.phone == approverId }
-                    if (approver != null) {
-                        notificationRepository.createProjectChangeNotification(
-                            recipientId = approverId,
-                            recipientRole = approver.role.name,
-                            projectId = updatedProject.id ?: "",
-                            projectName = updatedProject.name,
-                            changeDescription = changeDescription,
-                            changedBy = changedBy
-                        )
-                    }
-                }
-                
-                // Send notifications to team members
-                updatedProject.teamMembers.forEach { memberId ->
-                    val member = allUsers.find { it.phone == memberId }
-                    if (member != null) {
-                        notificationRepository.createProjectChangeNotification(
-                            recipientId = memberId,
-                            recipientRole = member.role.name,
-                            projectId = updatedProject.id ?: "",
-                            projectName = updatedProject.name,
-                            changeDescription = changeDescription,
-                            changedBy = changedBy
-                        )
-                    }
-                }
+                // Notification creation removed - notifications are now handled by FCM only
+                android.util.Log.d("ProductionHeadViewModel", "📧 Project change notifications will be sent via FCM (not stored in Firestore)")
                 
                 // Send special budget change notifications to approvers if budget was modified
                 if (originalProject.budget != updatedProject.budget) {
@@ -1179,35 +1058,8 @@ class ProductionHeadViewModel @Inject constructor(
                 val allUsers = authRepository.getAllUsers()
                 val budgetChangeMessage = "Budget changed from ₹$oldBudget to ₹$newBudget"
                 
-                // Send to all approvers
-                val approverIds = project.approverIds ?: project.managerIds
-                approverIds.forEach { approverId ->
-                    val approver = allUsers.find { it.phone == approverId }
-                    if (approver != null) {
-                        notificationRepository.createProjectChangeNotification(
-                            recipientId = approverId,
-                            recipientRole = approver.role.name,
-                            projectId = project.id ?: "",
-                            projectName = project.name,
-                            changeDescription = budgetChangeMessage,
-                            changedBy = changedBy
-                        )
-                    }
-                }
-                
-                // Send to project manager if they're an approver
-                val managerId = project.managerId ?: project.managerIds.firstOrNull()
-                val manager = managerId?.let { id -> allUsers.find { it.phone == id } }
-                if (manager != null && manager.role == UserRole.APPROVER && managerId != null) {
-                    notificationRepository.createProjectChangeNotification(
-                        recipientId = managerId,
-                        recipientRole = manager.role.name,
-                        projectId = project.id ?: "",
-                        projectName = project.name,
-                        changeDescription = budgetChangeMessage,
-                        changedBy = changedBy
-                    )
-                }
+                // Notification creation removed - notifications are now handled by FCM only
+                android.util.Log.d("ProductionHeadViewModel", "📧 Budget change notifications will be sent via FCM (not stored in Firestore)")
                 
                 android.util.Log.d("ProductionHeadViewModel", "💰 Sent budget change notifications for project: ${project.name}")
             } catch (e: Exception) {

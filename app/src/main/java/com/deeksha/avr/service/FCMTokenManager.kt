@@ -134,6 +134,100 @@ class FCMTokenManager @Inject constructor() {
             Log.e("FCMTokenManager", "Error removing FCM token: ${e.message}")
         }
     }
+    
+    /**
+     * Delete FCM token from users collection by phone number
+     * Used when user logs out
+     */
+    suspend fun deleteFCMTokenFromUser(phoneNumber: String) {
+        try {
+            Log.d("FCMTokenManager", "🗑️ Deleting FCM token for phone: $phoneNumber")
+            
+            // Get current FCM token to remove it
+            val currentToken = getFCMToken()
+            
+            // Find user document by phone number
+            val querySnapshot = firestore.collection("users")
+                .whereEqualTo("phoneNumber", phoneNumber)
+                .get()
+                .await()
+            
+            if (!querySnapshot.isEmpty) {
+                val document = querySnapshot.documents.first()
+                val userDoc = firestore.collection("users").document(document.id)
+                
+                // Delete fcmToken field and set isActive to false
+                val updates = mutableMapOf<String, Any?>(
+                    "fcmToken" to null,
+                    "isActive" to false
+                )
+                
+                // Also update deviceInfo if it exists
+                val userData = document.data
+                if (userData != null && userData.containsKey("deviceInfo")) {
+                    val existingDeviceInfo = userData["deviceInfo"] as? Map<*, *>
+                    val deviceInfo = mutableMapOf<String, Any?>()
+                    
+                    // Copy existing deviceInfo values
+                    existingDeviceInfo?.forEach { (key, value) ->
+                        if (key is String) {
+                            deviceInfo[key] = value
+                        }
+                    }
+                    
+                    // Update fcmToken and isOnline
+                    deviceInfo["fcmToken"] = null
+                    deviceInfo["isOnline"] = false
+                    updates["deviceInfo"] = deviceInfo
+                }
+                
+                userDoc.update(updates.filterValues { it != null } as Map<String, Any>).await()
+                
+                Log.d("FCMTokenManager", "✅ FCM token deleted from users collection for phone: $phoneNumber")
+            } else {
+                Log.w("FCMTokenManager", "⚠️ User not found with phone number: $phoneNumber")
+            }
+        } catch (e: Exception) {
+            Log.e("FCMTokenManager", "❌ Error deleting FCM token from user: ${e.message}", e)
+        }
+    }
+    
+    /**
+     * Remove FCM token from customers collection FCMlist array
+     * Used when production head logs out
+     */
+    suspend fun removeFCMTokenFromCustomer(customerId: String) {
+        try {
+            Log.d("FCMTokenManager", "🗑️ Removing FCM token from customer FCMlist: $customerId")
+            
+            // Get current FCM token to remove it
+            val currentToken = getFCMToken()
+            
+            if (currentToken != null) {
+                val customerDoc = firestore.collection("customers").document(customerId)
+                val docSnapshot = customerDoc.get().await()
+                
+                if (docSnapshot.exists()) {
+                    val data = docSnapshot.data ?: return
+                    val currentFCMList = (data["FCMlist"] as? List<*>)?.mapNotNull { it as? String }?.toMutableList() 
+                        ?: mutableListOf()
+                    
+                    // Remove token from list if it exists
+                    if (currentFCMList.contains(currentToken)) {
+                        currentFCMList.remove(currentToken)
+                        customerDoc.update("FCMlist", currentFCMList).await()
+                        Log.d("FCMTokenManager", "✅ FCM token removed from customers FCMlist for customer: $customerId")
+                    } else {
+                        Log.d("FCMTokenManager", "ℹ️ FCM token not found in FCMlist for customer: $customerId")
+                    }
+                } else {
+                    Log.w("FCMTokenManager", "⚠️ Customer document not found: $customerId")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("FCMTokenManager", "❌ Error removing FCM token from customer: ${e.message}", e)
+        }
+    }
 }
 
 

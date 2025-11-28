@@ -82,8 +82,9 @@ fun ProjectNotificationPopup(
                 
                 Divider(color = Color.LightGray)
                 
-                // Notifications List
-                if (notifications.isEmpty()) {
+                // Notifications List (only unread)
+                val unreadNotifications = notifications.filter { !it.isRead }
+                if (unreadNotifications.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -121,16 +122,31 @@ fun ProjectNotificationPopup(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(notifications) { notification ->
-                            ProjectNotificationPopupItem(
-                                notification = notification,
-                                onClick = {
-                                    onNotificationClick(notification)
-                                    if (!notification.isRead) {
+                        if (unreadNotifications.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No unread notifications",
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        } else {
+                            items(unreadNotifications) { notification ->
+                                ProjectNotificationPopupItem(
+                                    notification = notification,
+                                    onClick = {
+                                        onNotificationClick(notification)
                                         onMarkAsRead(notification.id)
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }

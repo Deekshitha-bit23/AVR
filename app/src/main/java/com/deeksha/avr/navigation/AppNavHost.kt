@@ -384,6 +384,9 @@ fun AppNavHost(
                     onNavigateToNewProjectForResubmission = { projectId ->
                         navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
                     },
+                    onViewAllNotifications = {
+                        // Not used - bottom sheet is shown instead
+                    },
                     currentUserId = currentUserId,
                     userRole = userRole,
                     authViewModel = authViewModel

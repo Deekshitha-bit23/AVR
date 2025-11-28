@@ -1298,40 +1298,8 @@ class ChatRepository @Inject constructor(
                                 createdAt = Timestamp.now() // Ensure timestamp is set
                             )
                             
-                            Log.d("ChatRepository", "📧 ========== CREATING NOTIFICATION ==========")
-                            Log.d("ChatRepository", "📧 Notification Details:")
-                            Log.d("ChatRepository", "   - recipientId: '$normalizedReceiverId'")
-                            Log.d("ChatRepository", "   - recipientRole: '$receiverRole'")
-                            Log.d("ChatRepository", "   - title: '${notification.title}'")
-                            Log.d("ChatRepository", "   - message: '${notification.message}'")
-                            Log.d("ChatRepository", "   - type: '${notification.type}'")
-                            Log.d("ChatRepository", "   - projectId: '$projectId'")
-                            Log.d("ChatRepository", "   - projectName: '$projectName'")
-                            Log.d("ChatRepository", "   - relatedId (chatId): '$chatId'")
-                            Log.d("ChatRepository", "   - isRead: ${notification.isRead}")
-                            Log.d("ChatRepository", "   - actionRequired: ${notification.actionRequired}")
-                            Log.d("ChatRepository", "   - navigationTarget: '${notification.navigationTarget}'")
-                            Log.d("ChatRepository", "   - createdAt: ${notification.createdAt}")
-                            
-                            val notificationResult = notificationRepository.createNotification(notification)
-                            
-                            if (notificationResult.isSuccess) {
-                                val notificationId = notificationResult.getOrNull()
-                                Log.d("ChatRepository", "✅ ========== NOTIFICATION CREATED SUCCESSFULLY ==========")
-                                Log.d("ChatRepository", "✅ Notification ID: $notificationId")
-                                Log.d("ChatRepository", "✅ Recipient: $normalizedReceiverId ($receiverRole)")
-                                Log.d("ChatRepository", "✅ Title: $notificationTitle")
-                                Log.d("ChatRepository", "✅ Message: $message")
-                                Log.d("ChatRepository", "✅ Chat ID: $chatId")
-                                Log.d("ChatRepository", "✅ ========== ========== ========== ==========")
-                            } else {
-                                Log.e("ChatRepository", "❌ ========== NOTIFICATION CREATION FAILED ==========")
-                                Log.e("ChatRepository", "❌ Failed to create notification for receiver: $normalizedReceiverId")
-                                Log.e("ChatRepository", "❌ Recipient role: $receiverRole")
-                                Log.e("ChatRepository", "❌ Error: ${notificationResult.exceptionOrNull()?.message}")
-                                Log.e("ChatRepository", "❌ ========== ========== ========== ==========")
-                                notificationResult.exceptionOrNull()?.printStackTrace()
-                            }
+                            // Notification creation removed - notifications are now handled by FCM only
+                            Log.d("ChatRepository", "📧 Notification will be sent via FCM (not stored in Firestore)")
                             
                     } catch (e: Exception) {
                         Log.e("ChatRepository", "❌ Exception creating notification for $receiverId: ${e.message}")
@@ -1446,24 +1414,8 @@ class ChatRepository @Inject constructor(
                                     createdAt = Timestamp.now()
                                 )
                                 
-                                Log.d("ChatRepository", "👔 Creating notification for production head:")
-                                Log.d("ChatRepository", "   - Recipient ID (phone): '$productionHeadId'")
-                                Log.d("ChatRepository", "   - Recipient Role: $productionHeadRole")
-                                Log.d("ChatRepository", "   - Title: '${phNotification.title}'")
-                                Log.d("ChatRepository", "   - Message: '${phNotification.message}'")
-                                Log.d("ChatRepository", "   - Project: $projectNameForPH ($projectId)")
-                                Log.d("ChatRepository", "   - Chat ID: $chatId")
-                                
-                                val phNotificationResult = notificationRepository.createNotification(phNotification)
-                                
-                                if (phNotificationResult.isSuccess) {
-                                    Log.d("ChatRepository", "👔 ✅ Successfully notified production head: $productionHeadId")
-                                    Log.d("ChatRepository", "   - Notification ID: ${phNotificationResult.getOrNull()}")
-                                } else {
-                                    Log.e("ChatRepository", "👔 ❌ Failed to notify production head: $productionHeadId")
-                                    Log.e("ChatRepository", "   - Error: ${phNotificationResult.exceptionOrNull()?.message}")
-                                    phNotificationResult.exceptionOrNull()?.printStackTrace()
-                                }
+                                // Notification creation removed - notifications are now handled by FCM only
+                                Log.d("ChatRepository", "👔 Production head notification will be sent via FCM (not stored in Firestore)")
                             } catch (e: Exception) {
                                 Log.e("ChatRepository", "👔 ❌ Error notifying production head $productionHeadId: ${e.message}")
                                 e.printStackTrace()
@@ -1593,17 +1545,8 @@ class ChatRepository @Inject constructor(
                                         Log.d("ChatRepository", "   - Project: $projectName ($projectId)")
                                         Log.d("ChatRepository", "   - Expense ID: ${expense.id}")
                                         
-                                        val notificationResult = notificationRepository.createNotification(approverNotification)
-                                        
-                                        if (notificationResult.isSuccess) {
-                                            Log.d("ChatRepository", "🔔 ✅ Successfully notified approver: $approverId")
-                                            Log.d("ChatRepository", "   - Notification ID: ${notificationResult.getOrNull()}")
-                                            Log.d("ChatRepository", "   - Approver should query notifications with recipientId='$approverId' (phone number)")
-                                        } else {
-                                            Log.e("ChatRepository", "🔔 ❌ Failed to notify approver: $approverId")
-                                            Log.e("ChatRepository", "   - Error: ${notificationResult.exceptionOrNull()?.message}")
-                                            notificationResult.exceptionOrNull()?.printStackTrace()
-                                        }
+                                        // Notification creation removed - notifications are now handled by FCM only
+                                        Log.d("ChatRepository", "📧 Approver notification will be sent via FCM (not stored in Firestore)")
                                     } catch (e: Exception) {
                                         Log.e("ChatRepository", "🔔 ❌ Error notifying approver $approverId: ${e.message}")
                                         e.printStackTrace()
