@@ -420,7 +420,8 @@ fun ProjectSelectionScreen(
                                 Icon(
                                     Icons.Default.Notifications,
                                     contentDescription = "View Notifications",
-                                    tint = Color(0xFF4285F4)
+                                    tint = Color(0xFF4285F4),
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }

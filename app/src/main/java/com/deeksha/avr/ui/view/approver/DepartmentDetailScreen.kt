@@ -184,9 +184,14 @@ fun DepartmentDetailScreen(
     val currentProject = projects.find { it.id == projectId }
     val authState by authViewModel.authState.collectAsState()
     
-    // Load project data to get phases
+    // Load project data to get phases - only if not already loaded
     LaunchedEffect(projectId) {
-        approverProjectViewModel.loadProjectBudgetSummary(projectId)
+        val currentPhases = approverProjectViewModel.allPhases.value
+        val currentPhaseBreakdowns = approverProjectViewModel.phaseBreakdowns.value
+        // Check if we need to load - if phases are empty or phase breakdowns are empty for this project
+        if (currentPhases.isEmpty() || currentPhaseBreakdowns.isEmpty()) {
+            approverProjectViewModel.loadProjectBudgetSummary(projectId)
+        }
     }
     
     // Get phase breakdowns from view model
@@ -377,27 +382,7 @@ fun DepartmentDetailScreen(
         0.0
     }
     
-    // Debug logging
-    LaunchedEffect(departmentName, currentProject, phaseBreakdowns, allPhases, isPhaseSpecificOthers, specificPhaseId, departmentExpenses) {
-        Log.d("DepartmentDetailScreen", "🏢 Department: $departmentName")
-        Log.d("DepartmentDetailScreen", "🔍 Is Phase-Specific Others: $isPhaseSpecificOthers")
-        Log.d("DepartmentDetailScreen", "🔍 Specific Phase ID: $specificPhaseId")
-        Log.d("DepartmentDetailScreen", "📋 All Phases: ${allPhases.size}")
-        Log.d("DepartmentDetailScreen", "📋 Anonymous Departments (all): $anonymousDepartments")
-        Log.d("DepartmentDetailScreen", "📋 Phase-Specific Anonymous Departments: $phaseSpecificAnonymousDepartments")
-        Log.d("DepartmentDetailScreen", "💰 Department Budget: ₹$departmentBudget")
-        Log.d("DepartmentDetailScreen", "💸 Total Spent: ₹$totalSpent")
-        Log.d("DepartmentDetailScreen", "📊 Budget Utilization: ${String.format("%.2f", budgetUtilization)}%")
-        Log.d("DepartmentDetailScreen", "📋 Available Department Budgets: ${currentProject?.departmentBudgets}")
-        Log.d("DepartmentDetailScreen", "📋 Phase Breakdowns: ${phaseBreakdowns.size} phases")
-        Log.d("DepartmentDetailScreen", "📊 Total Expenses in ReportData: ${reportData.detailedExpenses.size}")
-        Log.d("DepartmentDetailScreen", "📊 Filtered Department Expenses: ${departmentExpenses.size}")
-        
-        // Log all expenses with their phaseId and department
-        reportData.detailedExpenses.take(10).forEach { expense ->
-            Log.d("DepartmentDetailScreen", "  📋 Expense: ${expense.id} - Phase: '${expense.phaseId}', Dept: '${expense.department}', Status: ${expense.status}")
-        }
-    }
+    // Debug logging - removed to improve performance
     
     // Filter state
     var selectedStatus by remember { mutableStateOf<String?>("All") }
@@ -480,11 +465,15 @@ fun DepartmentDetailScreen(
         filtered
     }
     
+    // Optimize loading - only load if data is empty and not already loading
     LaunchedEffect(projectId) {
-        if (reportData.detailedExpenses.isEmpty()) {
+        if (reportData.detailedExpenses.isEmpty() && !isLoading) {
             reportsViewModel.loadReportsForProject(projectId)
         }
-        projectViewModel.loadProjects()
+        // Only load projects if not already loaded
+        if (projects.isEmpty()) {
+            projectViewModel.loadProjects()
+        }
     }
     
     Box(
@@ -1074,7 +1063,7 @@ fun DepartmentDetailScreen(
                             
                             Spacer(modifier = Modifier.height(12.dp))
                             
-                            // Budget Utilization Section
+                            // Budget Utilization Section - Single continuous bar
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1086,14 +1075,22 @@ fun DepartmentDetailScreen(
                                     color = Color.Black
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
-                                LinearProgressIndicator(
-                                    progress = minOf((budgetUtilization / 100.0).toFloat(), 1f),
+                                // Single continuous progress bar
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(8.dp),
-                                    color = Color(0xFF34C759), // Vibrant green color
-                                    trackColor = Color(0xFFE0E0E0)
-                                )
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFFE0E0E0))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(minOf((budgetUtilization / 100.0).coerceIn(0.0, 1.0)).toFloat())
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color(0xFF34C759))
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text = if (budgetUtilization == 0.0) {

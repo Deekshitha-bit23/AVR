@@ -35,6 +35,7 @@ import com.deeksha.avr.viewmodel.ApproverProjectViewModel
 import com.deeksha.avr.viewmodel.NotificationViewModel
 import com.deeksha.avr.ui.common.NotificationBadgeComponent
 import com.deeksha.avr.ui.common.ProjectNotificationSummaryCard
+import com.deeksha.avr.ui.common.ApproverNotificationPopup
 import com.deeksha.avr.ui.view.common.NewProjectCard
 import com.deeksha.avr.utils.FormatUtils
 import android.util.Log
@@ -67,6 +68,9 @@ fun ApproverProjectSelectionScreen(
     
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val notifications by notificationViewModel.notifications.collectAsState()
+    
+    // Notification popup state
+    var showNotificationPopup by remember { mutableStateOf(false) }
     
     // Search state
     var searchQuery by remember { mutableStateOf("") }
@@ -272,7 +276,7 @@ fun ApproverProjectSelectionScreen(
                 .background(Color.White)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // Notification, Overall Reports icon and hamburger menu on the right
+            // Notification icon and hamburger menu on the right
             var showMenu by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier
@@ -283,7 +287,13 @@ fun ApproverProjectSelectionScreen(
                 // Notification icon with badge
                 Box {
                     IconButton(
-                        onClick = onNavigateToNotifications
+                        onClick = { 
+                            // Load all notifications before showing popup
+                            if (effectiveUserId.isNotEmpty()) {
+                                notificationViewModel.loadAllNotifications(effectiveUserId)
+                            }
+                            showNotificationPopup = true 
+                        }
                     ) {
                         Icon(
                             Icons.Default.Notifications,
@@ -293,26 +303,11 @@ fun ApproverProjectSelectionScreen(
                     }
                     // Notification badge
                     if (notificationBadge.hasUnread && notificationBadge.count > 0) {
-                        Badge(
-                        modifier = Modifier.align(Alignment.TopEnd)
-                        ) {
-                            Text(
-                                text = if (notificationBadge.count > 99) "99+" else notificationBadge.count.toString(),
-                                fontSize = 10.sp
-                            )
-                        }
+                        NotificationBadgeComponent(
+                            badge = notificationBadge,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        )
                     }
-                }
-                
-                // Overall Reports icon
-                IconButton(
-                    onClick = onNavigateToOverallReports
-                ) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = "Overall Reports",
-                        tint = Color.Black
-                    )
                 }
                 
                 // Hamburger menu
@@ -617,6 +612,86 @@ fun ApproverProjectSelectionScreen(
                         }
                     }
                 }
+            }
+        }
+        
+        // Notification Popup Dialog
+        if (showNotificationPopup) {
+            ApproverNotificationPopup(
+                notifications = notifications,
+                onDismiss = { showNotificationPopup = false },
+                onNotificationClick = { notification ->
+                    showNotificationPopup = false
+                    // Handle notification navigation
+                    handleApproverNotificationNavigation(
+                        notification = notification,
+                        onNavigateToProject = { projectId ->
+                            onProjectSelected(projectId)
+                        },
+                        onNavigateToProjectReview = { projectId ->
+                            onProjectReview(projectId)
+                        },
+                        onNavigateToPendingApprovals = { projectId ->
+                            onNavigateToAllPendingApprovals()
+                        },
+                        onNavigateToChat = { projectId, chatId, otherUserName ->
+                            // For chat, navigate to project for now
+                            onProjectSelected(projectId)
+                        }
+                    )
+                },
+                onMarkAsRead = { notificationId ->
+                    notificationViewModel.markNotificationAsRead(notificationId)
+                }
+            )
+        }
+    }
+}
+
+/**
+ * Handle notification navigation for ApproverNotificationPopup
+ */
+private fun handleApproverNotificationNavigation(
+    notification: com.deeksha.avr.model.Notification,
+    onNavigateToProject: (String) -> Unit,
+    onNavigateToProjectReview: (String) -> Unit,
+    onNavigateToPendingApprovals: (String) -> Unit,
+    onNavigateToChat: (String, String, String) -> Unit
+) {
+    // For approvers, navigate based on notification type
+    if (notification.projectId.isNotEmpty()) {
+        when (notification.type) {
+            com.deeksha.avr.model.NotificationType.DELEGATION_REMOVED -> {
+                // For delegation removed notifications, just mark as read and don't navigate
+                return
+            }
+            com.deeksha.avr.model.NotificationType.PROJECT_ASSIGNMENT -> {
+                // For new project assignments, navigate to project review screen
+                onNavigateToProjectReview(notification.projectId)
+            }
+            com.deeksha.avr.model.NotificationType.EXPENSE_SUBMITTED -> {
+                // Navigate to pending approvals for new expense submissions
+                onNavigateToPendingApprovals(notification.projectId)
+            }
+            com.deeksha.avr.model.NotificationType.CHAT_MESSAGE -> {
+                // Navigate to specific chat
+                if (notification.navigationTarget.startsWith("chat/")) {
+                    val parts = notification.navigationTarget.split("/")
+                    if (parts.size >= 4) {
+                        val projectId = parts[1]
+                        val chatId = parts[2]
+                        val otherUserName = parts[3]
+                        // Navigate to chat screen
+                        onNavigateToChat(projectId, chatId, otherUserName)
+                    }
+                } else {
+                    // Fallback to project dashboard if navigation target is invalid
+                    onNavigateToProject(notification.projectId)
+                }
+            }
+            else -> {
+                // For other notification types, navigate to project dashboard
+                onNavigateToProject(notification.projectId)
             }
         }
     }

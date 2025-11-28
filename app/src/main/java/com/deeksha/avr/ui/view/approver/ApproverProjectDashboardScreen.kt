@@ -586,61 +586,30 @@ fun ApproverProjectDashboardScreen(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = "Project Notifications",
                                     tint = Color(0xFF4285F4),
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
-                            // Badge counter for project notifications
+                            // Badge counter for project notifications - positioned exactly above the icon
                             if (projectNotificationBadge.hasUnread && projectNotificationBadge.count > 0) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .offset(x = 8.dp, y = (-4).dp)
-                                        .size(18.dp)
+                                        .offset(x = 6.dp, y = (-2).dp)
+                                        .size(20.dp)
                                         .background(Color.Red, androidx.compose.foundation.shape.CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = if (projectNotificationBadge.count > 99) "99+" else projectNotificationBadge.count.toString(),
                                         color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 14.sp
                                     )
                                 }
                             }
                         }
                         
-                        // Notification icon button only for Production Head role (phase requests)
-                        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
-                            val phaseRequestCount by approverProjectViewModel.phaseRequestCount.collectAsState()
-                            Box {
-                                IconButton(onClick = { showPhaseRequestsModal = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Info,
-                                        contentDescription = "Phase Requests",
-                                        tint = Color(0xFF4285F4),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                // Badge counter for phase requests
-                                if (phaseRequestCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 8.dp, y = (-4).dp)
-                                            .size(18.dp)
-                                            .background(Color.Red, androidx.compose.foundation.shape.CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (phaseRequestCount > 99) "99+" else phaseRequestCount.toString(),
-                                            color = Color.White,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
                         // Edit project button only for Production Head role
                         if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
                             IconButton(onClick = { onNavigateToEditProject(projectId) }) {
@@ -953,12 +922,16 @@ fun ApproverProjectDashboardScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            // Back button
-                                            IconButton(onClick = { showAllPhases = false }) {
+                                            // Back button - improved styling
+                                            IconButton(
+                                                onClick = { showAllPhases = false },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
                                                 Icon(
                                                     Icons.Default.ArrowBack,
                                                     contentDescription = "Back",
-                                                    tint = Color.Black
+                                                    tint = Color.Black,
+                                                    modifier = Modifier.size(24.dp)
                                                 )
                                             }
                                             
@@ -972,13 +945,17 @@ fun ApproverProjectDashboardScreen(
                                                 textAlign = TextAlign.Center
                                             )
                                             
-                                            // Add Phase button (only for Production Head)
+                                            // Add Phase button (only for Production Head) - improved styling
                                             if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
-                                                IconButton(onClick = { showAddPhaseSheet = true }) {
+                                                IconButton(
+                                                    onClick = { showAddPhaseSheet = true },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
                                                     Icon(
                                                         Icons.Default.Add,
                                                         contentDescription = "Add Phase",
-                                                        tint = Color(0xFF007AFF)
+                                                        tint = Color(0xFF007AFF),
+                                                        modifier = Modifier.size(28.dp)
                                                     )
                                                 }
                                             } else {
@@ -1732,8 +1709,8 @@ private fun ProjectOverviewSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Planned Date
                 if (plannedDate != null) {
@@ -1744,26 +1721,26 @@ private fun ProjectOverviewSection(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DateRange,
                                 contentDescription = "Planned",
                                 tint = Color(0xFF4285F4),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = "Planned:",
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 color = Color(0xFF666666),
-                                fontWeight = FontWeight.Normal
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Text(
                             text = plannedDate,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             color = Color.Black,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -1777,26 +1754,26 @@ private fun ProjectOverviewSection(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Handover",
                                 tint = Color(0xFF4285F4),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = "Handover:",
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 color = Color(0xFF666666),
-                                fontWeight = FontWeight.Normal
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Text(
                             text = handoverDate,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             color = Color.Black,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -1810,26 +1787,26 @@ private fun ProjectOverviewSection(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Maintenance",
                                 tint = Color(0xFFFF9800),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = "Maintenance:",
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 color = Color(0xFF666666),
-                                fontWeight = FontWeight.Normal
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Text(
                             text = maintenanceDate,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             color = Color.Black,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -1845,14 +1822,14 @@ private fun ProjectOverviewSection(
                             imageVector = Icons.Default.Person,
                             contentDescription = "Approver",
                             tint = Color(0xFF666666),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "${approverUser?.name ?: ""} • ${approverUser?.phone ?: ""}",
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             color = Color(0xFF666666),
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -2115,7 +2092,7 @@ private fun ProjectOverviewSection(
                     }
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
+                            .size(14.dp)
                             .background(
                                 statusColor,
                                 CircleShape
@@ -2297,26 +2274,26 @@ private fun ProjectOverviewSection(
                     .fillMaxSize()
                     .padding(16.dp)
             ) {
-                // Navigation arrow in top-right
+                // Navigation arrow in top-right - improved styling
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowRight,
                     contentDescription = "View Team Members",
-                    tint = Color.Gray,
+                    tint = Color(0xFF9E9E9E),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(16.dp)
+                        .size(20.dp)
                 )
                 
                 Column(
 modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Icon at the top
+                    // Icon at the top - improved styling
                     Icon(
                         imageVector = Icons.Default.Group,
                         contentDescription = "Team Members",
                         tint = Color(0xFF4285F4),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                     
                     // Bottom section - Number and Label
@@ -2557,12 +2534,12 @@ modifier = Modifier.fillMaxSize(),
                     .padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Icon at the top
+                // Icon at the top - improved styling
                 Icon(
                     imageVector = Icons.Default.Folder,
                     contentDescription = "Phases",
                     tint = Color(0xFF9C27B0),
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(28.dp)
                 )
                 
                 // Bottom section - Number and Label
@@ -3143,11 +3120,11 @@ private fun PhaseBudgetsSection(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    // Phase name
+                    // Phase name - improved styling
                     TruncatedTextWithPopup(
                         text = title,
                         maxLength = 10,
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
                     )
@@ -3165,7 +3142,7 @@ private fun PhaseBudgetsSection(
                     
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.onGloballyPositioned { coordinates ->
                             daysRemainingWidth = with(density) { coordinates.size.width.toDp() }
                         }
@@ -3174,11 +3151,11 @@ private fun PhaseBudgetsSection(
                             imageVector = Icons.Default.AccessTime,
                             contentDescription = null,
                             tint = daysRemainingColor,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = daysText,
-                            fontSize = 12.sp,
+                            fontSize = 14.sp,
                             color = daysRemainingColor,
                             fontWeight = FontWeight.Bold
                         )
@@ -3335,13 +3312,13 @@ private fun PhaseBudgetsSection(
                                         Box {
                                             IconButton(
                                                 onClick = { showMenu = true },
-                                                modifier = Modifier.size(20.dp)
+                                                modifier = Modifier.size(24.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.MoreHoriz,
                                                     contentDescription = "More options",
                                                     tint = Color(0xFF666666),
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                             
@@ -3389,7 +3366,7 @@ private fun PhaseBudgetsSection(
                                             imageVector = Icons.Default.Add,
                                             contentDescription = "Add Department",
                                             tint = Color.White,
-                                            modifier = Modifier.size(12.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -3401,13 +3378,13 @@ private fun PhaseBudgetsSection(
                             Box {
                                 IconButton(
                                     onClick = { showMenu = true },
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More options",
                                         tint = Color(0xFF666666),
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 
@@ -3440,7 +3417,7 @@ private fun PhaseBudgetsSection(
                 ) {
                     IconButton(
                         onClick = onEditClick,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -3467,20 +3444,22 @@ private fun PhaseBudgetsSection(
                     // Phase name with edit icon beside it
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         TruncatedTextWithPopup(
                             text = title,
                             maxLength = 10,
-                            fontSize = 18.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
                         )
-                        // Edit icon - only for Production Head in All Phases view
+                        // Edit icon - only for Production Head in All Phases view - placed right beside phase name
                         if (showEditButton) {
                             IconButton(
                                 onClick = onEditClick,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .offset(x = (-4).dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
@@ -3584,15 +3563,16 @@ private fun PhaseBudgetsSection(
                 }
                 
                 // Right side: Active and Extended chips (vertical), toggle, and plus button
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isOngoing) {
+                // Match the exact structure from main view (showDaysRemaining = true)
+                if (isOngoing) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
                         // Active, Extended, and Completed chips stacked vertically
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalAlignment = Alignment.Start
+                            horizontalAlignment = Alignment.End
                         ) {
                             // Completed chip - show if phase is completed (end date is today or passed)
                             if (isPhaseCompleted) {
@@ -3604,9 +3584,9 @@ private fun PhaseBudgetsSection(
                                     Text(
                                         text = "Completed",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal,
+                                        fontWeight = FontWeight.Medium,
                                         color = Color(0xFFD32F2F), // Soft red text
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -3614,16 +3594,16 @@ private fun PhaseBudgetsSection(
                             // Active chip - show only if phase is not completed
                             if (!isPhaseCompleted) {
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFC8E6C9)),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
                                     shape = RoundedCornerShape(16.dp),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                 ) {
                                     Text(
                                         text = "Active",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF4CAF50),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -3631,28 +3611,29 @@ private fun PhaseBudgetsSection(
                             // Extended chip - show if phase has approved request and is not completed
                             if (hasApprovedRequest && !isPhaseCompleted) {
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
                                     shape = RoundedCornerShape(16.dp),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                 ) {
                                     Text(
                                         text = "Extended",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFFF9800),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
                         }
                         
-                        // Toggle switch - only for Production Head
+                        // Row: Toggle on left, Column (Three dots above Plus icon) on right
                         if (userRole == UserRole.PRODUCTION_HEAD) {
-                            var activeState by remember(phaseId) { mutableStateOf(isActive) }
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // Toggle switch
+                                var activeState by remember(phaseId) { mutableStateOf(isActive) }
                                 Switch(
                                     checked = activeState,
                                     onCheckedChange = { newVal ->
@@ -3662,7 +3643,7 @@ private fun PhaseBudgetsSection(
                                         }
                                     },
                                     enabled = isToggleEnabled,
-                                    modifier = Modifier.scale(0.75f),
+                                    modifier = Modifier.scale(0.9f),
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
                                         checkedTrackColor = Color(0xFF007AFF),
@@ -3674,23 +3655,129 @@ private fun PhaseBudgetsSection(
                                         disabledUncheckedTrackColor = Color(0xFFE0E0E0)
                                     )
                                 )
+                                
+                                // Column: Three dots above Plus icon (vertically aligned)
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    // Three dots menu - show if phase start date is in the future OR for Production Head
+                                    // Hide three dots menu if phase is completed
+                                    if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
+                                        var showMenu by remember { mutableStateOf(false) }
+                                        Box {
+                                            IconButton(
+                                                onClick = { showMenu = true },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.MoreHoriz,
+                                                    contentDescription = "More options",
+                                                    tint = Color(0xFF666666),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            
+                                            DropdownMenu(
+                                                expanded = showMenu,
+                                                onDismissRequest = { showMenu = false }
+                                            ) {
+                                                // Start Now option - show if phase start date is in the future
+                                                if (showStartNowOption) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Start Now") },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            // Update phase start date to today
+                                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                                val today = java.util.Calendar.getInstance().apply {
+                                                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                                    set(java.util.Calendar.MINUTE, 0)
+                                                                    set(java.util.Calendar.SECOND, 0)
+                                                                    set(java.util.Calendar.MILLISECOND, 0)
+                                                                }.time
+                                                                val todayFormatted = dateFormatter.format(today)
+                                                                
+                                                                // Get phase from ViewModel
+                                                                val allPhasesList = approverProjectViewModel.allPhases.value
+                                                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                                if (currentPhase != null) {
+                                                                    approverProjectViewModel.updatePhaseDetails(
+                                                                        projectId = projectId,
+                                                                        phaseId = phaseId,
+                                                                        phaseName = currentPhase.phaseName,
+                                                                        startDate = todayFormatted,
+                                                                        endDate = currentPhase.endDate
+                                                                    )
+                                                                } else {
+                                                                    // If phase not found in allPhases, just update the start date
+                                                                    approverProjectViewModel.updatePhaseDetails(
+                                                                        projectId = projectId,
+                                                                        phaseId = phaseId,
+                                                                        phaseName = title, // Use the title parameter
+                                                                        startDate = todayFormatted,
+                                                                        endDate = endDate
+                                                                    )
+                                                                }
+                                                                
+                                                                android.widget.Toast.makeText(
+                                                                    context,
+                                                                    "Phase started. Start date set to today.",
+                                                                    android.widget.Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                                
+                                                // Complete Phase option - only for Production Head
+                                                // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
+                                                if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Complete Phase") },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            phaseIdForDialog = phaseId
+                                                            showCompletePhaseDialog = true
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    
+                                    // Plus icon
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .background(Color(0xFF007AFF), CircleShape)
+                                            .clickable { showAddDeptSheet = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "Add Department",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
-                        }
-                    }
-                    
-                    // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
-                    // Hide three dots menu if phase is completed
-                    if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
+                        } else if (showStartNowOption && !isPhaseCompleted) {
+                            // For non-Production Head users, show only three dots if Start Now option is available
+                            // Hide three dots menu if phase is completed
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(
-                                    onClick = { showMenu = true }
+                                    onClick = { showMenu = true },
+                                    modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More options",
-                                        tint = Color(0xFF007AFF),
-                                        modifier = Modifier.size(24.dp)
+                                        tint = Color(0xFF666666),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 
@@ -3698,86 +3785,53 @@ private fun PhaseBudgetsSection(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false }
                                 ) {
-                                    // Start Now option - show if phase start date is in the future
-                                    if (showStartNowOption) {
-                                        DropdownMenuItem(
-                                            text = { Text("Start Now") },
-                                            onClick = {
-                                                showMenu = false
-                                                // Update phase start date to today
-                                                if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
-                                                    val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                                                    val today = java.util.Calendar.getInstance().apply {
-                                                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                                        set(java.util.Calendar.MINUTE, 0)
-                                                        set(java.util.Calendar.SECOND, 0)
-                                                        set(java.util.Calendar.MILLISECOND, 0)
-                                                    }.time
-                                                    val todayFormatted = dateFormatter.format(today)
-                                                    
-                                                    // Get phase from ViewModel
-                                                    val allPhasesList = approverProjectViewModel.allPhases.value
-                                                    val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
-                                                    if (currentPhase != null) {
-                                                        approverProjectViewModel.updatePhaseDetails(
-                                                            projectId = projectId,
-                                                            phaseId = phaseId,
-                                                            phaseName = currentPhase.phaseName,
-                                                            startDate = todayFormatted,
-                                                            endDate = currentPhase.endDate
-                                                        )
-                                                    } else {
-                                                        // If phase not found in allPhases, just update the start date
-                                                        approverProjectViewModel.updatePhaseDetails(
-                                                            projectId = projectId,
-                                                            phaseId = phaseId,
-                                                            phaseName = title, // Use the title parameter
-                                                            startDate = todayFormatted,
-                                                            endDate = endDate
-                                                        )
-                                                    }
-                                                    
-                                                    android.widget.Toast.makeText(
-                                                        context,
-                                                        "Phase started. Start date set to today.",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
+                                    DropdownMenuItem(
+                                        text = { Text("Start Now") },
+                                        onClick = {
+                                            showMenu = false
+                                            // Update phase start date to today
+                                            if (approverProjectViewModel != null && projectId.isNotEmpty() && phaseId.isNotEmpty()) {
+                                                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                                                val today = java.util.Calendar.getInstance().apply {
+                                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                                    set(java.util.Calendar.MINUTE, 0)
+                                                    set(java.util.Calendar.SECOND, 0)
+                                                    set(java.util.Calendar.MILLISECOND, 0)
+                                                }.time
+                                                val todayFormatted = dateFormatter.format(today)
+                                                
+                                                // Get phase from ViewModel
+                                                val allPhasesList = approverProjectViewModel.allPhases.value
+                                                val currentPhase = allPhasesList.firstOrNull { it.id == phaseId }
+                                                if (currentPhase != null) {
+                                                    approverProjectViewModel.updatePhaseDetails(
+                                                        projectId = projectId,
+                                                        phaseId = phaseId,
+                                                        phaseName = currentPhase.phaseName,
+                                                        startDate = todayFormatted,
+                                                        endDate = currentPhase.endDate
+                                                    )
+                                                } else {
+                                                    // If phase not found in allPhases, just update the start date
+                                                    approverProjectViewModel.updatePhaseDetails(
+                                                        projectId = projectId,
+                                                        phaseId = phaseId,
+                                                        phaseName = title, // Use the title parameter
+                                                        startDate = todayFormatted,
+                                                        endDate = endDate
+                                                    )
                                                 }
+                                                
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Phase started. Start date set to today.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
                                             }
-                                        )
-                                    }
-                                    
-                                    // Complete Phase option - only for Production Head in All Phases view
-                                    // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
-                                    if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
-                                        DropdownMenuItem(
-                                            text = { Text("Complete Phase") },
-                                            onClick = {
-                                                showMenu = false
-                                                phaseIdForDialog = phaseId
-                                                showCompletePhaseDialog = true
-                                            }
-                                        )
-                                    }
+                                        }
+                                    )
                                 }
                             }
-                        }
-                    
-                    // Plus icon - only for Production Head
-                    if (userRole == UserRole.PRODUCTION_HEAD) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .background(Color(0xFF007AFF), CircleShape)
-                                .clickable { showAddDeptSheet = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Add Department",
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
                         }
                     }
                 }
@@ -3885,13 +3939,14 @@ private fun PhaseBudgetsSection(
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(
-                                    onClick = { showMenu = true }
+                                    onClick = { showMenu = true },
+                                    modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = "More options",
-                                        tint = Color(0xFF007AFF),
-                                        modifier = Modifier.size(24.dp)
+                                        tint = Color(0xFF666666),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 
@@ -3964,11 +4019,11 @@ private fun PhaseBudgetsSection(
                             }
                         }
                         
-                        // Plus icon - only for Production Head
+                        // Plus icon - only for Production Head - improved styling
                         if (userRole == UserRole.PRODUCTION_HEAD) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .background(Color(0xFF007AFF), CircleShape)
                                     .clickable { showAddDeptSheet = true },
                                 contentAlignment = Alignment.Center
@@ -3977,7 +4032,7 @@ private fun PhaseBudgetsSection(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Add Department",
                                     tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -4379,8 +4434,8 @@ private fun DepartmentBudgetCard(
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = "Info",
-                    tint = Color.Gray,
-                    modifier = Modifier.size(16.dp)
+                    tint = Color(0xFF9E9E9E),
+                    modifier = Modifier.size(18.dp)
                 )
             }
             

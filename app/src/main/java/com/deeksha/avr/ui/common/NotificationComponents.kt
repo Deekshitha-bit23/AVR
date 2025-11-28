@@ -33,9 +33,10 @@ fun NotificationBadgeComponent(
     badge: NotificationBadge,
     modifier: Modifier = Modifier
 ) {
-    if (badge.hasUnread) {
+    if (badge.hasUnread && badge.count > 0) {
         Box(
             modifier = modifier
+                .offset(x = 6.dp, y = (-2).dp)
                 .size(20.dp)
                 .background(
                     color = Color.Red,
@@ -46,8 +47,9 @@ fun NotificationBadgeComponent(
             Text(
                 text = if (badge.count > 99) "99+" else badge.count.toString(),
                 color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 14.sp
             )
         }
     }
