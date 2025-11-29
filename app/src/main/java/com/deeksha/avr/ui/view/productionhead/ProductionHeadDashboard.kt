@@ -52,7 +52,7 @@ fun ProductionHeadDashboard(
     
     // Load pending approvals data
     LaunchedEffect(Unit) {
-        approvalViewModel.loadPendingApprovals()
+        approvalViewModel.loadPendingApprovals(forceRefresh = true)
     }
     
     // Load all projects for production head

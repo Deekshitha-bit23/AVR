@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,10 +36,7 @@ import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.utils.ImageUriHelper
 import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.Timestamp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -54,6 +52,7 @@ fun PendingApprovalsScreen(
 ) {
     val pendingExpenses by approvalViewModel.pendingExpenses.collectAsState()
     val isProcessing by approvalViewModel.isProcessing.collectAsState()
+    val isLoading by approvalViewModel.isLoading.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val error by approvalViewModel.error.collectAsState()
     val currentProject by approvalViewModel.currentProject.collectAsState()
@@ -150,9 +149,9 @@ fun PendingApprovalsScreen(
                     
                 IconButton(onClick = { 
                     if (projectId != null) {
-                        approvalViewModel.loadPendingApprovalsForProject(projectId)
+                        approvalViewModel.loadPendingApprovalsForProject(projectId, forceRefresh = true)
                     } else {
-                        approvalViewModel.loadPendingApprovals()
+                        approvalViewModel.loadPendingApprovals(forceRefresh = true)
                     }
                 }) {
                     Icon(
@@ -209,7 +208,9 @@ fun PendingApprovalsScreen(
                             }
                         },
                         onExpenseClick = { onReviewExpense(expense.id) },
-                        onChatClick = { onNavigateToExpenseChat(expense.id) },
+                        onChatClick = { 
+                            onNavigateToExpenseChat(expense.id)
+                        },
                         onAttachmentClick = { 
                             expense.attachmentUrl.takeIf { it.isNotEmpty() }?.let { url ->
                                 ImageUriHelper.openFirebaseStorageFile(
@@ -229,7 +230,21 @@ fun PendingApprovalsScreen(
                     )
                 }
                 
-                if (filteredExpenses.isEmpty()) {
+                // Show proper empty / loading states
+                if (isLoading && pendingExpenses.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF4CAF50)
+                            )
+                        }
+                    }
+                } else if (filteredExpenses.isEmpty()) {
                     item {
                         Box(
                             modifier = Modifier
@@ -682,4 +697,4 @@ fun ExpenseTableRow(
             )
         }
     }
-} 
+}

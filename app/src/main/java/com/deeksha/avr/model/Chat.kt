@@ -37,3 +37,13 @@ data class ChatMember(
     val isOnline: Boolean = false,
     val lastSeen: Long = 0L
 )
+
+data class ExpenseChat(
+    @PropertyName("id") val id: String = "",
+    @PropertyName("mediaURL") val mediaURL: String? = null,
+    @PropertyName("mention") val mention: String? = null,
+    @PropertyName("senderId") val senderId: String = "",
+    @PropertyName("senderRole") val senderRole: String = "",
+    @PropertyName("textMessage") val textMessage: String = "",
+    @PropertyName("timestamp") val timestamp: Timestamp? = null
+)

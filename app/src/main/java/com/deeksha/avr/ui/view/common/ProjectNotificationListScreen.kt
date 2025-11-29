@@ -46,7 +46,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Locale
-import android.util.Log
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,32 +72,16 @@ fun ProjectNotificationListScreen(
     // State for showing bottom sheet with all notifications
     var showAllNotificationsSheet by remember { mutableStateOf(false) }
     
-    // Debug logging for notifications
-    LaunchedEffect(notifications.size, userRole) {
-        if (userRole == "PRODUCTION_HEAD") {
-            Log.d("ProjectNotificationListScreen", "📊 Production Head - Total notifications loaded: ${notifications.size}")
-            Log.d("ProjectNotificationListScreen", "📊 Current user ID: $currentUserId")
-            notifications.forEachIndexed { index, notification ->
-                Log.d("ProjectNotificationListScreen", "   [$index] ${notification.title} - type=${notification.type}, recipientId='${notification.recipientId}', isRead=${notification.isRead}")
-            }
-        }
-    }
-    
     // For Production Head: Show DECLINED projects (check both DECLINED and REVIEW REJECTED status)
     val declinedProjects = remember(projects, userRole) {
         if (userRole == "PRODUCTION_HEAD") {
-            val declined = projects.filter { 
+            val filtered = projects.filter { 
                 val status = it.status?.trim() ?: ""
-                status.equals("DECLINED", ignoreCase = true) || 
-                status.equals("REVIEW REJECTED", ignoreCase = true)
-            }.sortedByDescending { it.updatedAt.seconds } // Sort by updatedAt descending
-            
-            Log.d("ProjectNotificationListScreen", "🔍 Declined projects: ${declined.size} out of ${projects.size} total projects")
-            declined.forEach { project ->
-                Log.d("ProjectNotificationListScreen", "   📋 Declined: ${project.name} - Status: '${project.status}'")
-            }
-            
-            declined
+                val isDeclined = status.equals("DECLINED", ignoreCase = true) || 
+                                status.equals("REVIEW REJECTED", ignoreCase = true)
+                isDeclined
+            }.sortedByDescending { it.updatedAt.seconds }
+            filtered
         } else {
             emptyList()
         }
@@ -162,18 +145,16 @@ fun ProjectNotificationListScreen(
     // The notifications section will show all notifications from local storage
     
     // Load projects, phase requests, and notifications for Production Head
-    LaunchedEffect(Unit) {
+    LaunchedEffect(userRole, currentUserId) {
         if (userRole == "PRODUCTION_HEAD") {
-            projectViewModel.loadProjects()
+            // Force reload projects to ensure we have the latest data including declined projects
+            // For Production Head, load all projects (pass null or empty to get all projects)
+            projectViewModel.loadProjects(null) // Load all projects for Production Head
             projectViewModel.loadAllPhaseRequests() // Load all phase requests across all projects
             // Also load notifications for Production Head
-            // For Production Head, try both phone number and UID
             if (currentUserId.isNotEmpty()) {
-                Log.d("ProjectNotificationListScreen", "🔄 Loading notifications for Production Head with userId: $currentUserId")
                 // Load all notifications (read and unread) for Production Head to show chat messages
                 notificationViewModel.loadAllNotifications(currentUserId)
-            } else {
-                Log.w("ProjectNotificationListScreen", "⚠️ currentUserId is empty for Production Head")
             }
         } else if (currentUserId.isNotEmpty()) {
             notificationViewModel.loadNotifications(currentUserId)
@@ -188,7 +169,7 @@ fun ProjectNotificationListScreen(
         }
     }
     
-    // Convert to Dialog popup
+    // Convert to Dialog popup - Always show as popup, not full screen
     Dialog(
         onDismissRequest = onNavigateBack,
         properties = DialogProperties(
@@ -198,8 +179,8 @@ fun ProjectNotificationListScreen(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.85f),
+                .fillMaxWidth(0.9f)
+                .fillMaxHeight(0.8f),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
@@ -244,25 +225,6 @@ fun ProjectNotificationListScreen(
                 
                         // Scrollable content
                 when {
-                    (isLoading || isLoadingProjects) && userRole == "PRODUCTION_HEAD" -> {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                CircularProgressIndicator(color = Color(0xFF4285F4))
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = "Loading notifications...",
-                                    color = Color.Gray
-                                )
-                            }
-                        }
-                    }
                     error != null -> {
                         Box(
                             modifier = Modifier
@@ -303,36 +265,7 @@ fun ProjectNotificationListScreen(
                             }
                         }
                     }
-                    userRole == "PRODUCTION_HEAD" && declinedProjects.isEmpty() && allPhaseRequests.isEmpty() && notifications.isEmpty() && !isLoadingPhaseRequests -> {
-                        // Empty state for Production Head
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(32.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Notifications,
-                                    contentDescription = "No notifications",
-                                    tint = Color.Gray,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                
-                                Spacer(modifier = Modifier.height(16.dp))
-                                
-                                Text(
-                                    text = "No Notifications",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.Gray
-                                )
-                            }
-                        }
-                    }
+                    // Removed empty state condition - always show sections for Production Head
                     notifications.isEmpty() && userRole != "PRODUCTION_HEAD" -> {
                         // Empty state for other roles
                         Box(
@@ -373,6 +306,7 @@ fun ProjectNotificationListScreen(
                         }
                         
                         // Show three sections: Phase Requests, Declined Projects, and Notifications
+                        // Always show all three sections for Production Head, even if empty
                         LazyColumn(
                             modifier = Modifier
                                 .weight(1f)
@@ -380,52 +314,80 @@ fun ProjectNotificationListScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            // Section 1: PHASE REQUESTS
-                            if (allPhaseRequests.isNotEmpty() || isLoadingPhaseRequests) {
+                            // Section 1: PHASE REQUESTS - Always show header
+                            item {
+                                SectionHeader(
+                                    title = "PHASE REQUESTS",
+                                    badgeCount = allPhaseRequests.size,
+                                    badgeColor = Color(0xFFFF9800) // Orange
+                                )
+                            }
+                            
+                            if (isLoadingPhaseRequests) {
                                 item {
-                                    SectionHeader(
-                                        title = "PHASE REQUESTS",
-                                        badgeCount = allPhaseRequests.size,
-                                        badgeColor = Color(0xFFFF9800) // Orange
-                                    )
-                                }
-                                
-                                if (isLoadingPhaseRequests) {
-                                    item {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                color = Color(0xFFFF9800)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(allPhaseRequests) { request ->
-                                        PhaseRequestCard(
-                                            request = request,
-                                            onProjectClick = { projectId ->
-                                                onNavigateToProject(projectId)
-                                            }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            color = Color(0xFFFF9800)
                                         )
                                     }
                                 }
-                            }
-                            
-                            // Section 2: DECLINED PROJECTS
-                            if (declinedProjects.isNotEmpty()) {
+                            } else if (allPhaseRequests.isEmpty()) {
                                 item {
-                                    SectionHeader(
-                                        title = "DECLINED PROJECTS",
-                                        badgeCount = declinedProjects.size,
-                                        badgeColor = Color(0xFFF44336) // Red
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "No phase requests",
+                                            color = Color.Gray,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(allPhaseRequests) { request ->
+                                    PhaseRequestCard(
+                                        request = request,
+                                        onProjectClick = { projectId ->
+                                            onNavigateToProject(projectId)
+                                        }
                                     )
                                 }
-                                
+                            }
+                            
+                            // Section 2: DECLINED PROJECTS - Always show header
+                            item {
+                                SectionHeader(
+                                    title = "DECLINED PROJECTS",
+                                    badgeCount = declinedProjects.size,
+                                    badgeColor = Color(0xFFF44336) // Red
+                                )
+                            }
+                            
+                            if (declinedProjects.isEmpty()) {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "No declined projects",
+                                            color = Color.Gray,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                            } else {
                                 items(declinedProjects) { project ->
                                     DeclinedProjectCard(
                                         project = project,
@@ -438,16 +400,31 @@ fun ProjectNotificationListScreen(
                                 }
                             }
                             
-                            // Section 3: NOTIFICATIONS (local saved notifications) - Show only latest 3
-                            if (notifications.isNotEmpty()) {
+                            // Section 3: NOTIFICATIONS - Always show header
+                            item {
+                                SectionHeader(
+                                    title = "NOTIFICATIONS",
+                                    badgeCount = notifications.count { !it.isRead },
+                                    badgeColor = Color(0xFF4285F4) // Blue
+                                )
+                            }
+                            
+                            if (notifications.isEmpty()) {
                                 item {
-                                    SectionHeader(
-                                        title = "NOTIFICATIONS",
-                                        badgeCount = notifications.count { !it.isRead },
-                                        badgeColor = Color(0xFF4285F4) // Blue
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "No notifications",
+                                            color = Color.Gray,
+                                            fontSize = 14.sp
+                                        )
+                                    }
                                 }
-                                
+                            } else {
                                 items(latestNotifications) { notification ->
                                     NotificationCard(
                                         notification = notification,
@@ -487,36 +464,6 @@ fun ProjectNotificationListScreen(
                                             notificationViewModel.markNotificationAsRead(notificationId)
                                         }
                                     )
-                                }
-                            }
-                            
-                            // Empty state if all sections are empty
-                            if (allPhaseRequests.isEmpty() && declinedProjects.isEmpty() && notifications.isEmpty() && !isLoadingPhaseRequests) {
-                                item {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Notifications,
-                                                contentDescription = "No notifications",
-                                                tint = Color.Gray,
-                                                modifier = Modifier.size(48.dp)
-                                            )
-                                            Spacer(modifier = Modifier.height(16.dp))
-                                            Text(
-                                                text = "No Notifications",
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = Color.Gray
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }

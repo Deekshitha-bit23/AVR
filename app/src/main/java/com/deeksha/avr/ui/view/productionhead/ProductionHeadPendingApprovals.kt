@@ -31,6 +31,7 @@ import com.deeksha.avr.model.Expense
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.viewmodel.ApprovalViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.viewmodel.ChatViewModel
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.utils.ImageUriHelper
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +52,7 @@ fun ProductionHeadPendingApprovals(
 ) {
     val pendingExpenses by approvalViewModel.pendingExpenses.collectAsState()
     val isProcessing by approvalViewModel.isProcessing.collectAsState()
+    val isLoading by approvalViewModel.isLoading.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val error by approvalViewModel.error.collectAsState()
     val context = LocalContext.current
@@ -153,9 +155,9 @@ fun ProductionHeadPendingApprovals(
                     
                     IconButton(onClick = { 
                         if (projectId != null) {
-                            approvalViewModel.loadPendingApprovalsForProject(projectId)
+                        approvalViewModel.loadPendingApprovalsForProject(projectId, forceRefresh = true)
                         } else {
-                            approvalViewModel.loadPendingApprovals()
+                        approvalViewModel.loadPendingApprovals(forceRefresh = true)
                         }
                     }) {
                         Icon(
@@ -212,7 +214,9 @@ fun ProductionHeadPendingApprovals(
                             }
                         },
                         onExpenseClick = { onReviewExpense(expense.id) },
-                        onChatClick = { onNavigateToExpenseChat(expense.id) },
+                        onChatClick = { 
+                            onNavigateToExpenseChat(expense.id)
+                        },
                         onAttachmentClick = { 
                             expense.attachmentUrl.takeIf { it.isNotEmpty() }?.let { url ->
                                 ImageUriHelper.openFirebaseStorageFile(
@@ -232,7 +236,21 @@ fun ProductionHeadPendingApprovals(
                     )
                 }
                 
-                if (filteredExpenses.isEmpty()) {
+                // Show proper empty / loading states
+                if (isLoading && pendingExpenses.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF4CAF50)
+                            )
+                        }
+                    }
+                } else if (filteredExpenses.isEmpty()) {
                     item {
                         Box(
                             modifier = Modifier
@@ -267,6 +285,7 @@ fun ProductionHeadPendingApprovals(
                 onDismiss = { showDeptModal = false }
             )
         }
+        
         
         // Floating Approve and Reject buttons
         if (selectedExpenseIds.isNotEmpty() && !isProcessing) {

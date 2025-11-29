@@ -51,7 +51,7 @@ fun ApproverDashboardScreen(
     
     // Load pending approvals when screen starts
     LaunchedEffect(Unit) {
-        approvalViewModel.loadPendingApprovals()
+        approvalViewModel.loadPendingApprovals(forceRefresh = true)
     }
     
     // Load user data for display
@@ -84,7 +84,7 @@ fun ApproverDashboardScreen(
                 }
             },
             actions = {
-                IconButton(onClick = { approvalViewModel.loadPendingApprovals() }) {
+                IconButton(onClick = { approvalViewModel.loadPendingApprovals(forceRefresh = true) }) {
                     Icon(
                         Icons.Default.Refresh,
                         contentDescription = "Refresh",
@@ -147,7 +147,7 @@ fun ApproverDashboardScreen(
                         Button(
                             onClick = { 
                                 approvalViewModel.clearError()
-                                approvalViewModel.loadPendingApprovals() 
+                                approvalViewModel.loadPendingApprovals(forceRefresh = true) 
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF4285F4)

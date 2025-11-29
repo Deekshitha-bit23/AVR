@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.deeksha.avr.model.Chat
 import com.deeksha.avr.model.ChatMember
 import com.deeksha.avr.model.Message
+import com.deeksha.avr.model.ExpenseChat
 import com.deeksha.avr.repository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,9 @@ class ChatViewModel @Inject constructor(
 
     private val _chatState = MutableStateFlow(ChatState())
     val chatState: StateFlow<ChatState> = _chatState.asStateFlow()
+    
+    private val _expenseChats = MutableStateFlow<List<ExpenseChat>>(emptyList())
+    val expenseChats: StateFlow<List<ExpenseChat>> = _expenseChats.asStateFlow()
 
     // Load team members for a project
     fun loadTeamMembers(projectId: String, currentUserId: String) {
@@ -200,5 +204,16 @@ class ChatViewModel @Inject constructor(
     // Clear error
     fun clearError() {
         _chatState.value = _chatState.value.copy(error = null)
+    }
+    
+    // Load expenseChats for a specific expense
+    fun loadExpenseChats(projectId: String, expenseId: String) {
+        viewModelScope.launch {
+            android.util.Log.d("ChatViewModel", "Loading expenseChats for expense: $expenseId in project: $projectId")
+            chatRepository.getExpenseChats(projectId, expenseId).collect { chats ->
+                android.util.Log.d("ChatViewModel", "Received ${chats.size} expenseChats from repository")
+                _expenseChats.value = chats
+            }
+        }
     }
 }

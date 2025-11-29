@@ -978,35 +978,32 @@ fun EditProjectScreen(
                                 DropdownMenu(
                                     expanded = showStatusDropdown && !enableSuspension,
                                     onDismissRequest = { showStatusDropdown = false },
-                                    modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
+                                    modifier = Modifier
+                                        .background(Color.White, RoundedCornerShape(8.dp))
+                                        .heightIn(max = 300.dp)
                                 ) {
                                     statusOptions.forEach { status ->
                                         DropdownMenuItem(
                                             text = {
-                                                Box(
+                                                Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    contentAlignment = Alignment.Center
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            text = status,
-                                                            fontSize = 16.sp,
-                                                            color = Color.Black,
-                                                            textAlign = TextAlign.Center
+                                                    Text(
+                                                        text = status,
+                                                        fontSize = 16.sp,
+                                                        color = Color.Black,
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                    if (status == projectStatus) {
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFF4285F4),
+                                                            modifier = Modifier.size(20.dp)
                                                         )
-                                                        if (status == projectStatus) {
-                                                            Spacer(modifier = Modifier.width(8.dp))
-                                                            Icon(
-                                                                imageVector = Icons.Default.Check,
-                                                                contentDescription = null,
-                                                                tint = Color(0xFF4285F4),
-                                                                modifier = Modifier.size(20.dp)
-                                                            )
-                                                        }
                                                     }
                                                 }
                                             },
@@ -1185,6 +1182,7 @@ fun EditProjectScreen(
                                             modifier = Modifier
                                                 .background(Color.White, RoundedCornerShape(8.dp))
                                                 .fillMaxWidth()
+                                                .heightIn(max = 300.dp)
                                         ) {
                                             suspensionReasons.forEach { reason ->
                                                 DropdownMenuItem(
@@ -2832,58 +2830,56 @@ fun TeamManagementCard(
                         }
                     }
                     
-                    // Dropdown for Project Manager
-                    if (showProjectManagerDropdown && availableApprovers.isNotEmpty()) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset(y = 56.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            shape = RoundedCornerShape(8.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 200.dp)
-                            ) {
-                                items(availableApprovers.size) { index ->
-                                    val approver = availableApprovers[index]
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                onManagerSelected(approver.phone)
-                                                showProjectManagerDropdown = false
-                                            },
-                                        color = if (selectedManagerId == approver.phone) Color(0xFFE3F2FD) else Color.White
+                    // Dropdown for Project Manager - Using Material3 DropdownMenu for proper positioning
+                    DropdownMenu(
+                        expanded = showProjectManagerDropdown && availableApprovers.isNotEmpty(),
+                        onDismissRequest = { showProjectManagerDropdown = false },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                            .background(Color.White, RoundedCornerShape(8.dp))
+                    ) {
+                        availableApprovers.forEach { approver ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = approver.name,
-                                                fontSize = 14.sp,
-                                                color = Color.Black,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .padding(end = 8.dp),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = approver.phone,
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF8E8E93)
+                                        Text(
+                                            text = approver.name,
+                                            fontSize = 14.sp,
+                                            color = Color.Black,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = approver.phone,
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF8E8E93)
+                                        )
+                                        if (selectedManagerId == approver.phone) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color(0xFF4285F4),
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
-                                }
-                            }
+                                },
+                                onClick = {
+                                    onManagerSelected(approver.phone)
+                                    showProjectManagerDropdown = false
+                                },
+                                modifier = Modifier.background(
+                                    if (selectedManagerId == approver.phone) Color(0xFFE3F2FD) else Color.Transparent
+                                )
+                            )
                         }
                     }
                 }

@@ -4,6 +4,7 @@ import android.util.Log
 import com.deeksha.avr.model.Chat
 import com.deeksha.avr.model.ChatMember
 import com.deeksha.avr.model.Message
+import com.deeksha.avr.model.ExpenseChat
 import com.deeksha.avr.model.Notification
 import com.deeksha.avr.model.NotificationType
 import com.deeksha.avr.model.Project
@@ -25,12 +26,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 import javax.inject.Singleton
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.deeksha.avr.utils.NotificationLocalStorageManager
 
 @Singleton
 class ChatRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val notificationRepository: NotificationRepository,
-    private val projectRepository: ProjectRepository
+    private val projectRepository: ProjectRepository,
+    @ApplicationContext private val context: Context
 ) {
     private val usersCollection = firestore.collection("users")
     // Note: projectsCollection is deprecated - use projectRepository.getProjectDocument() instead
@@ -69,6 +74,25 @@ class ChatRepository @Inject constructor(
             // Fallback to old structure for backward compatibility
             Log.w("ChatRepository", "⚠️ Could not find customer for project: $projectId, using fallback path")
             return projectsCollection.document(projectId).collection("chats").document(chatId).collection("messages")
+        }
+    }
+    
+    // Get expenseChats collection reference for expenses/{expenseId}/expenseChats
+    private suspend fun getExpenseChatsCollection(projectId: String, expenseId: String): com.google.firebase.firestore.CollectionReference {
+        // Find customer ID for this project
+        val customerId = projectRepository.findCustomerIdForProject(projectId)
+        if (customerId != null) {
+            return firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
+                .document(projectId)
+                .collection("expenses")
+                .document(expenseId)
+                .collection("expenseChats")
+        } else {
+            // Fallback to old structure for backward compatibility
+            Log.w("ChatRepository", "⚠️ Could not find customer for project: $projectId, using fallback path")
+            return projectsCollection.document(projectId).collection("expenses").document(expenseId).collection("expenseChats")
         }
     }
 
@@ -1191,7 +1215,56 @@ class ChatRepository @Inject constructor(
                 "readBy" to listOf(senderId)
             )
             
-            messagesCollection.add(messageData).await()
+            val messageDocRef = messagesCollection.add(messageData).await()
+            
+            // If this is an expense approval chat, also save to expenseChats subcollection
+            if (chatId.startsWith("expense_approval_")) {
+                try {
+                    val expenseId = chatId.removePrefix("expense_approval_")
+                    Log.d("ChatRepository", "💾 ========== SAVING TO EXPENSECHATS ==========")
+                    Log.d("ChatRepository", "💾 ProjectId: $projectId")
+                    Log.d("ChatRepository", "💾 ExpenseId: $expenseId")
+                    Log.d("ChatRepository", "💾 ChatId: $chatId")
+                    Log.d("ChatRepository", "💾 Message: $message")
+                    Log.d("ChatRepository", "💾 SenderId: $senderId")
+                    Log.d("ChatRepository", "💾 SenderRole: $senderRole")
+                    Log.d("ChatRepository", "💾 MediaUrl: $mediaUrl")
+                    
+                    if (expenseId.isEmpty()) {
+                        Log.e("ChatRepository", "💾 ❌ ExpenseId is empty! Cannot save to expenseChats")
+                    } else {
+                        val expenseChatsCollection = getExpenseChatsCollection(projectId, expenseId)
+                        Log.d("ChatRepository", "💾 ExpenseChats collection path: customers/{customerId}/projects/$projectId/expenses/$expenseId/expenseChats")
+                        
+                        val expenseChatData = hashMapOf<String, Any>(
+                            "id" to messageDocRef.id,
+                            "senderId" to senderId,
+                            "senderRole" to senderRole,
+                            "textMessage" to message,
+                            "timestamp" to Timestamp.now()
+                        )
+                        
+                        // Only add mediaURL if it's not null/empty
+                        if (!mediaUrl.isNullOrEmpty()) {
+                            expenseChatData["mediaURL"] = mediaUrl
+                        }
+                        
+                        // Only add mention if it's not null (for future use)
+                        // expenseChatData["mention"] = null // Skip null fields
+                        
+                        Log.d("ChatRepository", "💾 ExpenseChat data: $expenseChatData")
+                        
+                        val expenseChatDocRef = expenseChatsCollection.add(expenseChatData).await()
+                        Log.d("ChatRepository", "💾 ✅ Successfully saved to expenseChats with doc ID: ${expenseChatDocRef.id}")
+                    }
+                } catch (e: Exception) {
+                    Log.e("ChatRepository", "💾 ❌ Error saving to expenseChats: ${e.message}", e)
+                    Log.e("ChatRepository", "💾 ❌ Stack trace: ${e.stackTrace.joinToString("\n")}")
+                    // Don't fail the entire message send if expenseChats save fails
+                }
+            } else {
+                Log.d("ChatRepository", "💾 Not an expense approval chat, skipping expenseChats save")
+            }
             
             // Update chat's last message
             chatsCollection.document(chatId).update(
@@ -1545,8 +1618,23 @@ class ChatRepository @Inject constructor(
                                         Log.d("ChatRepository", "   - Project: $projectName ($projectId)")
                                         Log.d("ChatRepository", "   - Expense ID: ${expense.id}")
                                         
-                                        // Notification creation removed - notifications are now handled by FCM only
-                                        Log.d("ChatRepository", "📧 Approver notification will be sent via FCM (not stored in Firestore)")
+                                        // Generate unique notification ID
+                                        val notificationId = "expense_chat_${projectId}_${expense.id}_${System.currentTimeMillis()}"
+                                        val notificationWithId = approverNotification.copy(id = notificationId)
+                                        
+                                        // Save notification to local storage so it appears in notification tab immediately
+                                        try {
+                                            // @ApplicationContext provides non-null context, use non-null assertion since it's guaranteed
+                                            val storageManager = NotificationLocalStorageManager(context!!)
+                                            storageManager.saveNotification(notificationWithId)
+                                            Log.d("ChatRepository", "💾 Saved notification to local storage for immediate display")
+                                            Log.d("ChatRepository", "💾 Notification ID: $notificationId")
+                                        } catch (e: Exception) {
+                                            Log.e("ChatRepository", "❌ Error saving notification to local storage: ${e.message}", e)
+                                        }
+                                        
+                                        // Notification will also be sent via FCM for push notification
+                                        Log.d("ChatRepository", "📧 Approver notification saved locally and will be sent via FCM")
                                     } catch (e: Exception) {
                                         Log.e("ChatRepository", "🔔 ❌ Error notifying approver $approverId: ${e.message}")
                                         e.printStackTrace()
@@ -2002,6 +2090,62 @@ class ChatRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("ChatRepository", "Error getting user: ${e.message}")
             null
+        }
+    }
+    
+    // Get expenseChats for a specific expense
+    fun getExpenseChats(projectId: String, expenseId: String): Flow<List<com.deeksha.avr.model.ExpenseChat>> = callbackFlow {
+        Log.d("ChatRepository", "📋 Loading expenseChats for expense: $expenseId in project: $projectId")
+        
+        try {
+            val expenseChatsCollection = getExpenseChatsCollection(projectId, expenseId)
+            
+            val listener = expenseChatsCollection
+                .orderBy("timestamp", Query.Direction.ASCENDING)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.e("ChatRepository", "❌ Error loading expenseChats: ${error.message}")
+                        close(error)
+                        return@addSnapshotListener
+                    }
+                    
+                    if (snapshot != null) {
+                        Log.d("ChatRepository", "📋 Received snapshot with ${snapshot.documents.size} documents")
+                        val expenseChats = snapshot.documents.mapNotNull { doc ->
+                            try {
+                                val data = doc.data ?: return@mapNotNull null
+                                Log.d("ChatRepository", "📋 Parsing expenseChat doc: ${doc.id}, data keys: ${data.keys}")
+                                
+                                val expenseChat = com.deeksha.avr.model.ExpenseChat(
+                                    id = doc.id,
+                                    mediaURL = data["mediaURL"] as? String,
+                                    mention = data["mention"] as? String,
+                                    senderId = data["senderId"] as? String ?: "",
+                                    senderRole = data["senderRole"] as? String ?: "",
+                                    textMessage = data["textMessage"] as? String ?: "",
+                                    timestamp = data["timestamp"] as? Timestamp
+                                )
+                                
+                                Log.d("ChatRepository", "📋 Parsed expenseChat: ${expenseChat.senderId} - ${expenseChat.textMessage}")
+                                expenseChat
+                            } catch (e: Exception) {
+                                Log.e("ChatRepository", "❌ Error parsing expenseChat doc ${doc.id}: ${e.message}", e)
+                                null
+                            }
+                        }
+                        
+                        Log.d("ChatRepository", "📋 Loaded ${expenseChats.size} expenseChats")
+                        trySend(expenseChats)
+                    } else {
+                        Log.w("ChatRepository", "📋 Snapshot is null")
+                        trySend(emptyList())
+                    }
+                }
+            
+            awaitClose { listener.remove() }
+        } catch (e: Exception) {
+            Log.e("ChatRepository", "❌ Error setting up expenseChats listener: ${e.message}", e)
+            close(e)
         }
     }
 }
