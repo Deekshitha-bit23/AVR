@@ -438,8 +438,10 @@ fun ProjectSelectionScreen(
                     // Logout button
                     IconButton(onClick = {
                         println("🚪 Logout button clicked")
-                        authViewModel.logout()
-                        onLogout()
+                        scope.launch {
+                            authViewModel.performLogout()
+                            onLogout()
+                        }
                     }) {
                         Icon(
                             Icons.Default.ExitToApp,

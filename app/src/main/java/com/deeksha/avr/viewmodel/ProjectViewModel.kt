@@ -125,6 +125,97 @@ class ProjectViewModel @Inject constructor(
         }
     }
     
+    /**
+     * Approve a phase request
+     */
+    fun approvePhaseRequest(
+        projectId: String,
+        phaseId: String,
+        requestId: String,
+        extendedDate: String,
+        reason: String = "Approved",
+        onComplete: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isLoadingPhaseRequests.value = true
+            try {
+                Log.d("ProjectViewModel", "✅ Approving phase request: $requestId")
+                Log.d("ProjectViewModel", "📅 Extended date: $extendedDate")
+                Log.d("ProjectViewModel", "💬 Reason: $reason")
+                
+                val result = projectRepository.approvePhaseRequest(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    requestId = requestId,
+                    extendedDate = extendedDate,
+                    reason = reason
+                )
+                if (result.isSuccess) {
+                    Log.d("ProjectViewModel", "✅ Phase request approved - updating phase end date to $extendedDate")
+                    Log.d("ProjectViewModel", "✅ Extended badge will now show for this phase")
+                    
+                    // Reload phase requests to remove approved request from list
+                    loadAllPhaseRequests()
+                    
+                    // Reload projects to update phase end dates (so Extended badge shows)
+                    loadProjects()
+                    
+                    onComplete(true)
+                } else {
+                    Log.e("ProjectViewModel", "❌ Failed to approve phase request")
+                    onComplete(false)
+                }
+            } catch (e: Exception) {
+                Log.e("ProjectViewModel", "❌ Error approving phase request: ${e.message}")
+                onComplete(false)
+            } finally {
+                _isLoadingPhaseRequests.value = false
+            }
+        }
+    }
+    
+    /**
+     * Reject a phase request
+     */
+    fun rejectPhaseRequest(
+        projectId: String,
+        phaseId: String,
+        requestId: String,
+        reason: String,
+        onComplete: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isLoadingPhaseRequests.value = true
+            try {
+                Log.d("ProjectViewModel", "❌ Rejecting phase request: $requestId")
+                Log.d("ProjectViewModel", "💬 Rejection reason: $reason")
+                
+                val result = projectRepository.rejectPhaseRequest(
+                    projectId = projectId,
+                    phaseId = phaseId,
+                    requestId = requestId,
+                    reason = reason
+                )
+                if (result.isSuccess) {
+                    Log.d("ProjectViewModel", "✅ Phase request rejected - user will see REJECTED status")
+                    
+                    // Reload phase requests to remove rejected request from list
+                    loadAllPhaseRequests()
+                    
+                    onComplete(true)
+                } else {
+                    Log.e("ProjectViewModel", "❌ Failed to reject phase request")
+                    onComplete(false)
+                }
+            } catch (e: Exception) {
+                Log.e("ProjectViewModel", "❌ Error rejecting phase request: ${e.message}")
+                onComplete(false)
+            } finally {
+                _isLoadingPhaseRequests.value = false
+            }
+        }
+    }
+    
     // Load a single project by ID - faster than loading all projects
     fun loadProjectById(projectId: String) {
         // Cancel previous job if exists

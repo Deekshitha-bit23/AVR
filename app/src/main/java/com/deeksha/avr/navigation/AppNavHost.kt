@@ -107,9 +107,21 @@ fun AppNavHost(
     
     // Auto-navigate authenticated users (for both existing sessions and OTP-based authentication)
     LaunchedEffect(authState.isAuthenticated, authState.user) {
+        val currentRoute = navController.currentDestination?.route
+        
+        // If user is not authenticated and we're not on login screen, navigate to login
+        if (!authState.isAuthenticated && currentRoute != Screen.Login.route && currentRoute != null) {
+            android.util.Log.d("AppNavHost", "🚪 User logged out - navigating to login")
+            navController.navigate(Screen.Login.route) {
+                popUpTo(0) { inclusive = true }
+            }
+            // Reset cached session restoration flag
+            isCachedSessionRestoration = true
+            return@LaunchedEffect
+        }
+        
         if (authState.isAuthenticated && authState.user != null) {
             val user = authState.user!!
-            val currentRoute = navController.currentDestination?.route
             
             android.util.Log.d("AppNavHost", "🎯 Auth state changed - isAuthenticated: ${authState.isAuthenticated}, user: ${user.name} (${user.phone}), role: ${user.role}")
             android.util.Log.d("AppNavHost", "🎯 Current route: $currentRoute")
@@ -368,11 +380,16 @@ fun AppNavHost(
         composable(Screen.NotificationList.route) {
             val authState = authViewModel.authState.collectAsState().value
             val currentUser = authState.user
+            // Get role from enum name, with fallback check
             val userRole = currentUser?.role?.name ?: ""
             val currentUserId = currentUser?.phone ?: currentUser?.uid ?: ""
             
-            // For Production Head, show ProjectNotificationListScreen with DECLINED projects
-            if (userRole == "PRODUCTION_HEAD") {
+            // Check if user is Production Head - use both enum name and string comparison for robustness
+            val isProductionHead = userRole == "PRODUCTION_HEAD" || 
+                                  currentUser?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD
+            
+            // For Production Head, ALWAYS show ProjectNotificationListScreen with three sections
+            if (isProductionHead) {
                 ProjectNotificationListScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToProject = { projectId ->
@@ -388,7 +405,7 @@ fun AppNavHost(
                         // Not used - bottom sheet is shown instead
                     },
                     currentUserId = currentUserId,
-                    userRole = userRole,
+                    userRole = userRole.ifEmpty { "PRODUCTION_HEAD" }, // Fallback to ensure role is set
                     authViewModel = authViewModel
                 )
             } else {

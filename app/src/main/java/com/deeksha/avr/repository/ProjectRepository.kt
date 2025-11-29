@@ -966,14 +966,24 @@ class ProjectRepository @Inject constructor(
                 .collection("requests")
                 .document(requestId)
             
-            // Update request status to APPROVED
+            // Get request data to get userID
+            val requestDoc = requestRef.get().await()
+            val userID = requestDoc.getString("userID") ?: ""
+            
+            // Update request status to APPROVED with both reasonToReact and reason fields
+            // reasonToReact is used internally, reason is used for user display
             requestRef.update(
-                "status", "APPROVED",
-                "reasonToReact", reason,
-                "updatedAt", com.google.firebase.Timestamp.now()
+                mapOf(
+                    "status" to "APPROVED",
+                    "reasonToReact" to reason,
+                    "reason" to reason, // Also update reason field for user display
+                    "updatedAt" to com.google.firebase.Timestamp.now()
+                )
             ).await()
             
-            // Update phase end date
+            Log.d("ProjectRepository", "✅ Updated request status to APPROVED for user: $userID")
+            
+            // Update phase end date to the extended date
             val phaseRef = firestore.collection("customers")
                 .document(customerId)
                 .collection("projects")
@@ -988,7 +998,8 @@ class ProjectRepository @Inject constructor(
             
             phaseRef.update("endDate", formattedDate).await()
             
-            Log.d("ProjectRepository", "✅ Phase request approved successfully")
+            Log.d("ProjectRepository", "✅ Updated phase end date to: $formattedDate")
+            Log.d("ProjectRepository", "✅ Phase request approved successfully - Extended badge will now show")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error approving phase request: ${e.message}", e)
@@ -1020,14 +1031,23 @@ class ProjectRepository @Inject constructor(
                 .collection("requests")
                 .document(requestId)
             
-            // Update request status to REJECTED
+            // Get request data to get userID
+            val requestDoc = requestRef.get().await()
+            val userID = requestDoc.getString("userID") ?: ""
+            
+            // Update request status to REJECTED with both reasonToReact and reason fields
+            // reasonToReact is used internally, reason is used for user display
             requestRef.update(
-                "status", "REJECTED",
-                "reasonToReact", reason,
-                "updatedAt", com.google.firebase.Timestamp.now()
+                mapOf(
+                    "status" to "REJECTED",
+                    "reasonToReact" to reason,
+                    "reason" to reason, // Also update reason field for user display
+                    "updatedAt" to com.google.firebase.Timestamp.now()
+                )
             ).await()
             
-            Log.d("ProjectRepository", "✅ Phase request rejected successfully")
+            Log.d("ProjectRepository", "✅ Updated request status to REJECTED for user: $userID")
+            Log.d("ProjectRepository", "✅ Phase request rejected successfully - User will see rejected status")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error rejecting phase request: ${e.message}", e)

@@ -38,6 +38,8 @@ import com.google.android.libraries.intelligence.acceleration.Analytics
 import com.deeksha.avr.utils.FormatUtils
 import java.util.*
 import com.deeksha.avr.viewmodel.AuthViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +64,9 @@ fun ProductionHeadProjectSelectionScreen(
     
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val notifications by notificationViewModel.notifications.collectAsState()
+    
+    // Coroutine scope for logout
+    val scope = rememberCoroutineScope()
     
     // Search state
     var searchQuery by remember { mutableStateOf("") }
@@ -143,8 +148,10 @@ fun ProductionHeadProjectSelectionScreen(
                     // Logout button
                     IconButton(onClick = { 
                         println("🚪 Logout button clicked")
-                        authViewModel.logout()
-                        onLogout()
+                        scope.launch {
+                            authViewModel.performLogout()
+                            onLogout()
+                        }
                     }) {
                         Icon(
                             Icons.Default.ExitToApp,

@@ -561,46 +561,58 @@ class AuthViewModel @Inject constructor(
     
     fun logout() {
         viewModelScope.launch {
-            Log.d("AuthViewModel", "🔄 Logging out user...")
-            
-            // Get current user info before clearing state
-            val currentUser = _authState.value.user
-            val userPhone = currentUser?.phone ?: ""
-            val userUid = currentUser?.uid ?: ""
-            val userRole = currentUser?.role
-            
-            // Delete FCM token from user collection before signing out
+            performLogout()
+        }
+    }
+    
+    /**
+     * Suspend function to perform logout - can be awaited
+     * Optimized for immediate logout - clears state first, then does cleanup in background
+     */
+    suspend fun performLogout() {
+        Log.d("AuthViewModel", "🔄 Logging out user...")
+        
+        // Get current user info before clearing state (needed for background cleanup)
+        val currentUser = _authState.value.user
+        val userPhone = currentUser?.phone ?: ""
+        val userUid = currentUser?.uid ?: ""
+        val userRole = currentUser?.role
+        
+        // IMMEDIATE: Sign out from Firebase Auth first (this is what caches the session!)
+        try {
+            firebaseAuth.signOut()
+            Log.d("AuthViewModel", "✅ Firebase Auth signout completed")
+        } catch (e: Exception) {
+            Log.e("AuthViewModel", "❌ Error signing out from Firebase: ${e.message}")
+        }
+        
+        // IMMEDIATE: Clear the repository
+        authRepository.signOut()
+        
+        // IMMEDIATE: Clear all state - this makes the UI update immediately
+        setUnauthenticatedState()
+        
+        Log.d("AuthViewModel", "✅ Logout complete - all state cleared")
+        
+        // BACKGROUND: Delete FCM token in background (fire and forget - don't block logout)
+        // Use viewModelScope.launch to run in background without blocking
+        viewModelScope.launch {
             try {
                 if (userPhone.isNotBlank()) {
-                    Log.d("AuthViewModel", "🗑️ Deleting FCM token for user phone: $userPhone")
+                    Log.d("AuthViewModel", "🗑️ [Background] Deleting FCM token for user phone: $userPhone")
                     fcmTokenManager.deleteFCMTokenFromUser(userPhone)
                 }
                 
                 // For production head, also remove from customers FCMlist
                 if (userRole == UserRole.PRODUCTION_HEAD && userUid.isNotBlank()) {
-                    Log.d("AuthViewModel", "🗑️ Removing FCM token from customer FCMlist: $userUid")
+                    Log.d("AuthViewModel", "🗑️ [Background] Removing FCM token from customer FCMlist: $userUid")
                     fcmTokenManager.removeFCMTokenFromCustomer(userUid)
                 }
+                Log.d("AuthViewModel", "✅ [Background] FCM token cleanup completed")
             } catch (e: Exception) {
-                Log.e("AuthViewModel", "❌ Error deleting FCM token during logout: ${e.message}", e)
-                // Continue with logout even if FCM token deletion fails
+                Log.e("AuthViewModel", "❌ [Background] Error deleting FCM token during logout: ${e.message}", e)
+                // This is background cleanup, so we don't care if it fails
             }
-            
-            // Sign out from Firebase Auth (this is what caches the session!)
-            try {
-                firebaseAuth.signOut()
-                Log.d("AuthViewModel", "✅ Firebase Auth signout completed")
-            } catch (e: Exception) {
-                Log.e("AuthViewModel", "❌ Error signing out from Firebase: ${e.message}")
-            }
-            
-            // Clear the repository
-            authRepository.signOut()
-            
-            // Clear all state
-            setUnauthenticatedState()
-            
-            Log.d("AuthViewModel", "✅ Logout complete - all state cleared")
         }
     }
     

@@ -684,8 +684,10 @@ fun ProductionHeadProjectsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            authViewModel.logout()
-                            onLogout()
+                            scope.launch {
+                                authViewModel.performLogout()
+                                onLogout()
+                            }
                             showMenu = false
                         },
                     color = Color(0xFFFFEBEE),

@@ -17,6 +17,12 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,6 +52,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Locale
+import android.util.Log
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,12 +76,28 @@ fun ProjectNotificationListScreen(
     val projects by projectViewModel.projects.collectAsState()
     val isLoadingProjects by projectViewModel.isLoading.collectAsState()
     
+    // Get role from authState as fallback if userRole parameter is empty
+    // Use both string and enum comparison for robustness
+    val effectiveUserRole = remember(userRole, authState.user?.role) {
+        if (userRole.isNotEmpty()) {
+            userRole
+        } else {
+            authState.user?.role?.name ?: ""
+        }
+    }
+    
+    // Determine if user is Production Head - use multiple checks for robustness
+    val isProductionHead = remember(effectiveUserRole, authState.user?.role) {
+        effectiveUserRole == "PRODUCTION_HEAD" || 
+        authState.user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD
+    }
+    
     // State for showing bottom sheet with all notifications
     var showAllNotificationsSheet by remember { mutableStateOf(false) }
     
     // For Production Head: Show DECLINED projects (check both DECLINED and REVIEW REJECTED status)
-    val declinedProjects = remember(projects, userRole) {
-        if (userRole == "PRODUCTION_HEAD") {
+    val declinedProjects = remember(projects, isProductionHead) {
+        if (isProductionHead) {
             val filtered = projects.filter { 
                 val status = it.status?.trim() ?: ""
                 val isDeclined = status.equals("DECLINED", ignoreCase = true) || 
@@ -145,8 +168,10 @@ fun ProjectNotificationListScreen(
     // The notifications section will show all notifications from local storage
     
     // Load projects, phase requests, and notifications for Production Head
-    LaunchedEffect(userRole, currentUserId) {
-        if (userRole == "PRODUCTION_HEAD") {
+    // Use both effectiveUserRole and authState.user?.role for robustness
+    LaunchedEffect(isProductionHead, currentUserId) {
+        if (isProductionHead) {
+            Log.d("ProjectNotificationListScreen", "🔄 Loading data for Production Head")
             // Force reload projects to ensure we have the latest data including declined projects
             // For Production Head, load all projects (pass null or empty to get all projects)
             projectViewModel.loadProjects(null) // Load all projects for Production Head
@@ -166,6 +191,18 @@ fun ProjectNotificationListScreen(
         if (currentUserId.isNotEmpty()) {
             delay(500)
             notificationViewModel.onScreenVisible(currentUserId)
+        }
+    }
+    
+    // Ensure role is refreshed from authState if not set initially (handles login timing issues)
+    LaunchedEffect(authState.user?.role) {
+        if (authState.user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD && isProductionHead) {
+            // Force reload data when role is confirmed
+            projectViewModel.loadProjects(null)
+            projectViewModel.loadAllPhaseRequests()
+            if (currentUserId.isNotEmpty()) {
+                notificationViewModel.loadAllNotifications(currentUserId)
+            }
         }
     }
     
@@ -223,80 +260,10 @@ fun ProjectNotificationListScreen(
                 
                 Divider(color = Color.LightGray.copy(alpha = 0.3f))
                 
-                        // Scrollable content
-                when {
-                    error != null -> {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(16.dp)
-                            ) {
-                                Text(
-                                    text = "❌ Error Loading Notifications",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Red
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = error ?: "Unknown error occurred",
-                                    color = Color.Gray,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { 
-                                        notificationViewModel.clearError()
-                                        if (currentUserId.isNotEmpty()) {
-                                            notificationViewModel.forceLoadNotifications(currentUserId)
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF4285F4)
-                                    )
-                                ) {
-                                    Text("Retry")
-                                }
-                            }
-                        }
-                    }
-                    // Removed empty state condition - always show sections for Production Head
-                    notifications.isEmpty() && userRole != "PRODUCTION_HEAD" -> {
-                        // Empty state for other roles
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(32.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Notifications,
-                                    contentDescription = "No notifications",
-                                    tint = Color.Gray,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                
-                                Spacer(modifier = Modifier.height(16.dp))
-                                
-                                Text(
-                                    text = "No Notifications",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.Gray
-                                )
-                            }
-                        }
-                    }
-                    userRole == "PRODUCTION_HEAD" -> {
+                // Scrollable content
+                // For Production Head, ALWAYS show the three sections (Phase Requests, Declined Projects, Notifications)
+                // regardless of loading state, error, or empty data
+                if (isProductionHead) {
                         // Calculate latest notifications outside LazyColumn
                         val sortedNotifications = remember(notifications) {
                             notifications.sortedByDescending { it.createdAt.seconds }
@@ -354,12 +321,59 @@ fun ProjectNotificationListScreen(
                                 }
                             } else {
                                 items(allPhaseRequests) { request ->
+                                    var showAcceptRejectDialog by remember { mutableStateOf(false) }
+                                    
                                     PhaseRequestCard(
                                         request = request,
-                                        onProjectClick = { projectId ->
-                                            onNavigateToProject(projectId)
+                                        onProjectClick = { 
+                                            // Open Accept/Reject dialog instead of navigating
+                                            showAcceptRejectDialog = true
                                         }
                                     )
+                                    
+                                    // Accept/Reject Dialog
+                                    if (showAcceptRejectDialog) {
+                                        PhaseRequestAcceptRejectDialog(
+                                            request = request,
+                                            onDismiss = { showAcceptRejectDialog = false },
+                                            onAccept = { extendedDate, reason ->
+                                                showAcceptRejectDialog = false
+                                                val projectId = (request["projectId"] as? String) ?: ""
+                                                val phaseId = (request["phaseId"] as? String) ?: ""
+                                                val requestId = (request["id"] as? String) ?: ""
+                                                projectViewModel.approvePhaseRequest(
+                                                    projectId = projectId,
+                                                    phaseId = phaseId,
+                                                    requestId = requestId,
+                                                    extendedDate = extendedDate,
+                                                    reason = reason,
+                                                    onComplete = { success ->
+                                                        if (success) {
+                                                            // Request approved successfully
+                                                        }
+                                                    }
+                                                )
+                                            },
+                                            onReject = { reason ->
+                                                showAcceptRejectDialog = false
+                                                val projectId = (request["projectId"] as? String) ?: ""
+                                                val phaseId = (request["phaseId"] as? String) ?: ""
+                                                val requestId = (request["id"] as? String) ?: ""
+                                                projectViewModel.rejectPhaseRequest(
+                                                    projectId = projectId,
+                                                    phaseId = phaseId,
+                                                    requestId = requestId,
+                                                    reason = reason,
+                                                    onComplete = { success ->
+                                                        if (success) {
+                                                            // Request rejected successfully
+                                                        }
+                                                    }
+                                                )
+                                            },
+                                            projectViewModel = projectViewModel
+                                        )
+                                    }
                                 }
                             }
                             
@@ -467,55 +481,129 @@ fun ProjectNotificationListScreen(
                                 }
                             }
                         }
-                    }
-                    else -> {
-                        // Notifications list for other roles
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(notifications) { notification ->
-                                NotificationCard(
-                                    notification = notification,
-                                    onNotificationClick = { clickedNotification ->
-                                        // Navigate based on notification type
-                                        when (clickedNotification.type) {
-                                            NotificationType.DELEGATION_REMOVED -> {
-                                                // For delegation removed notifications, just mark as read and don't navigate
-                                                // The notification will disappear from the list
-                                                // No navigation needed - just mark as read
+                } else {
+                    // For non-Production Head users, use when statement
+                    when {
+                        // Error state for non-Production Head users
+                        error != null -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    Text(
+                                        text = "❌ Error Loading Notifications",
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Red
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = error ?: "Unknown error occurred",
+                                        color = Color.Gray,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Button(
+                                        onClick = { 
+                                            notificationViewModel.clearError()
+                                            if (currentUserId.isNotEmpty()) {
+                                                notificationViewModel.forceLoadNotifications(currentUserId)
                                             }
-                                            NotificationType.EXPENSE_SUBMITTED,
-                                            NotificationType.PENDING_APPROVAL -> {
-                                                onNavigateToPendingApprovals(clickedNotification.projectId)
-                                            }
-                                            NotificationType.EXPENSE_APPROVED,
-                                            NotificationType.EXPENSE_REJECTED,
-                                            NotificationType.PROJECT_ASSIGNMENT -> {
-                                                onNavigateToProject(clickedNotification.projectId)
-                                            }
-                                            else -> {
-                                                onNavigateToProject(clickedNotification.projectId)
-                                            }
-                                        }
-                                        
-                                        // Mark notification as read
-                                        notificationViewModel.markNotificationAsRead(clickedNotification.id)
-                                    },
-                                    onMarkAsRead = { notificationId ->
-                                        notificationViewModel.markNotificationAsRead(notificationId)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF4285F4)
+                                        )
+                                    ) {
+                                        Text("Retry")
                                     }
-                                )
+                                }
+                            }
+                        }
+                        // Empty state for non-Production Head users
+                        notifications.isEmpty() -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Notifications,
+                                        contentDescription = "No notifications",
+                                        tint = Color.Gray,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    
+                                    Text(
+                                        text = "No Notifications",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.Gray
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            // Notifications list for other roles
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(notifications) { notification ->
+                                    NotificationCard(
+                                        notification = notification,
+                                        onNotificationClick = { clickedNotification ->
+                                            // Navigate based on notification type
+                                            when (clickedNotification.type) {
+                                                NotificationType.DELEGATION_REMOVED -> {
+                                                    // For delegation removed notifications, just mark as read and don't navigate
+                                                    // The notification will disappear from the list
+                                                    // No navigation needed - just mark as read
+                                                }
+                                                NotificationType.EXPENSE_SUBMITTED,
+                                                NotificationType.PENDING_APPROVAL -> {
+                                                    onNavigateToPendingApprovals(clickedNotification.projectId)
+                                                }
+                                                NotificationType.EXPENSE_APPROVED,
+                                                NotificationType.EXPENSE_REJECTED,
+                                                NotificationType.PROJECT_ASSIGNMENT -> {
+                                                    onNavigateToProject(clickedNotification.projectId)
+                                                }
+                                                else -> {
+                                                    onNavigateToProject(clickedNotification.projectId)
+                                                }
+                                            }
+                                            
+                                            // Mark notification as read
+                                            notificationViewModel.markNotificationAsRead(clickedNotification.id)
+                                        },
+                                        onMarkAsRead = { notificationId ->
+                                            notificationViewModel.markNotificationAsRead(notificationId)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 
                 // Bottom buttons - View All and Close (only for Production Head)
-                if (userRole == "PRODUCTION_HEAD") {
+                if (isProductionHead) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1110,6 +1198,357 @@ private fun PhaseRequestCard(
                 fontSize = 12.sp,
                 color = Color.Gray
             )
+        }
+    }
+}
+
+/**
+ * Dialog for Accept/Reject Phase Request
+ */
+@Composable
+private fun PhaseRequestAcceptRejectDialog(
+    request: Map<String, Any>,
+    onDismiss: () -> Unit,
+    onAccept: (String, String) -> Unit,
+    onReject: (String) -> Unit,
+    projectViewModel: ProjectViewModel
+) {
+    val phaseName = (request["phaseName"] as? String) ?: "Phase"
+    val projectName = (request["projectName"] as? String) ?: "Project"
+    val userID = (request["userID"] as? String) ?: ""
+    val extendedDate = (request["extendedDate"] as? String) ?: ""
+    
+    var showRejectReason by remember { mutableStateOf(false) }
+    var rejectReason by remember { mutableStateOf("") }
+    var acceptReason by remember { mutableStateOf("") }
+    val isLoading by projectViewModel.isLoadingPhaseRequests.collectAsState()
+    
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .fillMaxHeight(if (showRejectReason) 0.7f else 0.5f),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showRejectReason) "Reject Phase Request" else "Phase Request",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.Gray
+                        )
+                    }
+                }
+                
+                Divider(
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    color = Color.LightGray.copy(alpha = 0.3f)
+                )
+                
+                // Request Details
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Phase Name
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Phase:",
+                            fontSize = 14.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.width(100.dp)
+                        )
+                        Text(
+                            text = phaseName,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                    }
+                    
+                    // Project Name
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Project:",
+                            fontSize = 14.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.width(100.dp)
+                        )
+                        Text(
+                            text = projectName,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Black
+                        )
+                    }
+                    
+                    // User ID
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Requested by:",
+                            fontSize = 14.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.width(100.dp)
+                        )
+                        Text(
+                            text = userID,
+                            fontSize = 14.sp,
+                            color = Color.Black
+                        )
+                    }
+                    
+                    // Extended Date
+                    if (extendedDate.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Extend to:",
+                                fontSize = 14.sp,
+                                color = Color.Gray,
+                                modifier = Modifier.width(100.dp)
+                            )
+                            Text(
+                                text = extendedDate,
+                                fontSize = 14.sp,
+                                color = Color(0xFF4285F4),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Reason Input
+                    if (showRejectReason) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Reason for Rejection *",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.Black
+                            )
+                            OutlinedTextField(
+                                value = rejectReason,
+                                onValueChange = { rejectReason = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = {
+                                    Text(
+                                        text = "Enter reason for rejection...",
+                                        color = Color.Gray
+                                    )
+                                },
+                                minLines = 3,
+                                maxLines = 5,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFFF44336),
+                                    unfocusedBorderColor = Color.LightGray
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                    } else {
+                        // Optional reason for acceptance
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Reason (Optional)",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.Black
+                            )
+                            OutlinedTextField(
+                                value = acceptReason,
+                                onValueChange = { acceptReason = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = {
+                                    Text(
+                                        text = "Enter reason for acceptance...",
+                                        color = Color.Gray
+                                    )
+                                },
+                                minLines = 2,
+                                maxLines = 3,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4CAF50),
+                                    unfocusedBorderColor = Color.LightGray
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Action Buttons
+                if (showRejectReason) {
+                    // Reject confirmation buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Cancel button
+                        OutlinedButton(
+                            onClick = { showRejectReason = false },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color.Gray
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        
+                        // Confirm Reject button
+                        Button(
+                            onClick = {
+                                if (rejectReason.isNotBlank()) {
+                                    onReject(rejectReason)
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = rejectReason.isNotBlank() && !isLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFF44336),
+                                disabledContainerColor = Color.LightGray
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Cancel,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Reject",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Accept/Reject buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Reject button
+                        OutlinedButton(
+                            onClick = { showRejectReason = true },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color(0xFFF44336)
+                            ),
+                            border = BorderStroke(1.5.dp, Color(0xFFF44336)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Cancel,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Reject",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        
+                        // Accept button
+                        Button(
+                            onClick = {
+                                if (extendedDate.isNotEmpty()) {
+                                    onAccept(extendedDate, acceptReason.ifBlank { "Approved" })
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = !isLoading && extendedDate.isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF4CAF50),
+                                disabledContainerColor = Color.LightGray
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Accept",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 } 

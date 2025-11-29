@@ -48,6 +48,8 @@ import java.util.*
 import com.deeksha.avr.viewmodel.AuthViewModel
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +71,9 @@ fun NewProjectSelectionScreen(
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val notifications by notificationViewModel.notifications.collectAsState()
     val isNotificationsLoading by notificationViewModel.isLoading.collectAsState()
+    
+    // Coroutine scope for logout
+    val scope = rememberCoroutineScope()
     
     // Get current user from AuthViewModel
     val authState by authViewModel.authState.collectAsState()
@@ -372,8 +377,10 @@ fun NewProjectSelectionScreen(
                             subtitle = "Logout from your account",
                             onClick = {
                                 showMenu = false
-                                authViewModel.logout()
-                                onLogout()
+                                scope.launch {
+                                    authViewModel.performLogout()
+                                    onLogout()
+                                }
                             },
                             titleColor = Color.Red,
                             subtitleColor = Color.Red,

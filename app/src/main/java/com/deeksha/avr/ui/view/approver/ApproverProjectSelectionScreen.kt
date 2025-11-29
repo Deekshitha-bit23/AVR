@@ -370,8 +370,10 @@ fun ApproverProjectSelectionScreen(
                             subtitle = "Logout from your account",
                             onClick = {
                                 showMenu = false
-                                authViewModel.logout()
-                                onLogout()
+                                scope.launch {
+                                    authViewModel.performLogout()
+                                    onLogout()
+                                }
                             },
                             titleColor = Color.Red,
                             subtitleColor = Color.Red,

@@ -38,6 +38,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +66,9 @@ fun UserDashboardScreen(
     val notifications by notificationViewModel.notifications.collectAsState()
     val notificationBadge by notificationViewModel.notificationBadge.collectAsState()
     val isNotificationsLoading by notificationViewModel.isLoading.collectAsState()
+    
+    // Coroutine scope for logout
+    val scope = rememberCoroutineScope()
 
     // Refresh user data when screen opens to ensure current user is loaded
     LaunchedEffect(Unit) {
@@ -155,8 +160,10 @@ fun UserDashboardScreen(
                     IconButton(
                         onClick = { 
                             println("🚪 Logout button clicked")
-                            authViewModel.logout()
-                            onLogout()
+                            scope.launch {
+                                authViewModel.performLogout()
+                                onLogout()
+                            }
                         }
                     ) {
                         Icon(
