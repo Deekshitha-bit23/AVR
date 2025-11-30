@@ -373,12 +373,13 @@ class AuthRepository @Inject constructor(
     
     /**
      * Get user by email (for Production Head users)
+     * Validates only in customers collection (matching iOS behavior)
      */
     suspend fun getUserByEmail(email: String): User? {
         return try {
-            Log.d("AuthRepository", "🔍 Querying Firestore for email: '$email'")
+            Log.d("AuthRepository", "🔍 Querying customers collection for email: '$email'")
             
-            val querySnapshot = firestore.collection("users")
+            val querySnapshot = firestore.collection("customers")
                 .whereEqualTo("email", email)
                 .limit(1)
                 .get()
@@ -386,62 +387,66 @@ class AuthRepository @Inject constructor(
             
             if (!querySnapshot.isEmpty) {
                 val document = querySnapshot.documents.first()
-                val userData = document.data ?: return null
+                val customerData = document.data ?: return null
                 
-                Log.d("AuthRepository", "✅ Found user by email: ${userData["name"]}")
+                Log.d("AuthRepository", "✅ Found customer by email: ${customerData["name"]}")
                 
-                // Parse role
-                val roleString = userData["role"] as? String
-                val userRole = when (roleString?.uppercase()?.replace(" ", "_")) {
-                    "APPROVER" -> UserRole.APPROVER
-                    "ADMIN" -> UserRole.ADMIN
-                    "USER" -> UserRole.USER
-                    "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
-                    else -> UserRole.USER
-                }
+                // Email-based login is always PRODUCTION_HEAD
+                val userRole = UserRole.PRODUCTION_HEAD
                 
-                // Parse device info
-                val deviceInfoData = userData["deviceInfo"] as? Map<*, *>
+                // Parse customer data
+                val customerName = customerData["name"] as? String ?: ""
+                val customerPhone = customerData["phoneNumber"] as? String ?: ""
+                val createdAt = (customerData["createdAt"] as? Timestamp)?.toDate()?.time 
+                    ?: System.currentTimeMillis()
+                
+                // Create default device info
                 val deviceInfo = DeviceInfo(
-                    fcmToken = deviceInfoData?.get("fcmToken") as? String ?: "",
-                    deviceId = deviceInfoData?.get("deviceId") as? String ?: "",
-                    deviceModel = deviceInfoData?.get("deviceModel") as? String ?: "",
-                    osVersion = deviceInfoData?.get("osVersion") as? String ?: "",
-                    appVersion = deviceInfoData?.get("appVersion") as? String ?: "",
-                    lastLoginAt = deviceInfoData?.get("lastLoginAt") as? Long ?: System.currentTimeMillis(),
-                    isOnline = deviceInfoData?.get("isOnline") as? Boolean ?: true
+                    fcmToken = "",
+                    deviceId = "",
+                    deviceModel = "",
+                    osVersion = "",
+                    appVersion = "",
+                    lastLoginAt = System.currentTimeMillis(),
+                    isOnline = true
                 )
                 
-                // Parse notification preferences
-                val notificationPrefsData = userData["notificationPreferences"] as? Map<*, *>
+                // Create default notification preferences
                 val notificationPreferences = NotificationPreferences(
-                    pushNotifications = notificationPrefsData?.get("pushNotifications") as? Boolean ?: true,
-                    expenseSubmitted = notificationPrefsData?.get("expenseSubmitted") as? Boolean ?: true,
-                    expenseApproved = notificationPrefsData?.get("expenseApproved") as? Boolean ?: true,
-                    expenseRejected = notificationPrefsData?.get("expenseRejected") as? Boolean ?: true,
-                    projectAssignment = notificationPrefsData?.get("projectAssignment") as? Boolean ?: true,
-                    pendingApprovals = notificationPrefsData?.get("pendingApprovals") as? Boolean ?: true
+                    pushNotifications = true,
+                    expenseSubmitted = true,
+                    expenseApproved = true,
+                    expenseRejected = true,
+                    projectAssignment = true,
+                    pendingApprovals = true
                 )
+                
+                // Use document ID as customerId
+                val customerId = document.id
+                
+                // Get Firebase user UID if available
+                val firebaseUser = auth.currentUser
+                val uid = firebaseUser?.uid ?: customerId
                 
                 User(
-                    uid = userData["uid"] as? String ?: "",
-                    name = userData["name"] as? String ?: "",
-                    email = userData["email"] as? String ?: "",
-                    phone = userData["phoneNumber"] as? String ?: "",
+                    uid = uid,
+                    name = customerName,
+                    email = email,
+                    phone = customerPhone,
                     role = userRole,
-                    createdAt = (userData["timestamp"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
-                    isActive = userData["isActive"] as? Boolean ?: true,
-                    assignedProjects = (userData["assignedProjects"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                    createdAt = createdAt,
+                    isActive = true,
+                    assignedProjects = emptyList(),
                     deviceInfo = deviceInfo,
                     notificationPreferences = notificationPreferences,
-                    customerId = userData["customerId"] as? String
+                    customerId = customerId
                 )
             } else {
-                Log.d("AuthRepository", "❌ No user found with email: $email")
+                Log.d("AuthRepository", "❌ No customer found with email: $email")
                 null
             }
         } catch (e: Exception) {
-            Log.e("AuthRepository", "❌ Error getting user by email: ${e.message}", e)
+            Log.e("AuthRepository", "❌ Error getting customer by email: ${e.message}", e)
             null
         }
     }
@@ -884,90 +889,112 @@ class AuthRepository @Inject constructor(
     
     suspend fun signInWithEmail(email: String, password: String): Result<User> {
         return try {
-            val authResult = auth.signInWithEmailAndPassword(email, password).await()
-            val firebaseUser = authResult.user
+            Log.d("AuthRepository", "🔐 Starting email sign in for: $email")
             
-            if (firebaseUser != null) {
-                // Get user from Firestore by email
-                val querySnapshot = firestore.collection("users")
-                    .whereEqualTo("email", email)
-                    .get()
-                    .await()
-                
-                if (!querySnapshot.isEmpty) {
-                    val document = querySnapshot.documents.first()
-                    val userData = document.data ?: return Result.failure(Exception("User data not found"))
-                    
-                    // Email login = always PRODUCTION_HEAD (as per user requirement)
-                    // Phone OTP login = role from backend
-                    val userRole = UserRole.PRODUCTION_HEAD
-                    
-                    // Update the role in database if it's not PRODUCTION_HEAD (for consistency)
-                    val roleString = userData["role"] as? String
-                    if (roleString?.uppercase()?.replace(" ", "_") != "PRODUCTION_HEAD") {
-                        try {
-                            firestore.collection("users")
-                                .document(document.id)
-                                .update("role", "PRODUCTION_HEAD")
-                                .await()
-                            Log.d("AuthRepository", "✅ Updated user role to PRODUCTION_HEAD for email login: $email")
-                        } catch (e: Exception) {
-                            Log.w("AuthRepository", "⚠️ Could not update role to PRODUCTION_HEAD: ${e.message}")
-                        }
-                    }
-                    
-                    // Parse user data - only the fields we store: createdAt, fcmToken, isActive, name, ownerID, phoneNumber, role
-                    val fcmToken = userData["fcmToken"] as? String ?: ""
-                    val createdAt = (userData["createdAt"] as? Timestamp)?.toDate()?.time 
-                        ?: (userData["timestamp"] as? Timestamp)?.toDate()?.time 
-                        ?: System.currentTimeMillis()
-                    
-                    // Create default device info and notification preferences for User model compatibility
-                    val deviceInfo = DeviceInfo(
-                        fcmToken = fcmToken,
-                        deviceId = "",
-                        deviceModel = "",
-                        osVersion = "",
-                        appVersion = "",
-                        lastLoginAt = System.currentTimeMillis(),
-                        isOnline = true
-                    )
-                    
-                    val notificationPreferences = NotificationPreferences(
-                        pushNotifications = true,
-                        expenseSubmitted = true,
-                        expenseApproved = true,
-                        expenseRejected = true,
-                        projectAssignment = true,
-                        pendingApprovals = true
-                    )
-                    
-                    val user = User(
-                        uid = firebaseUser.uid,
-                        name = userData["name"] as? String ?: "",
-                        email = email,
-                        phone = userData["phoneNumber"] as? String ?: "",
-                        role = userRole,
-                        createdAt = createdAt,
-                        isActive = userData["isActive"] as? Boolean ?: true,
-                        assignedProjects = emptyList(), // Not stored in new structure
-                        deviceInfo = deviceInfo,
-                        notificationPreferences = notificationPreferences,
-                        customerId = userData["ownerID"] as? String // Map ownerID to customerId
-                    )
-                    
-                    Log.d("AuthRepository", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")
-                    Result.success(user)
-                } else {
-                    Log.e("AuthRepository", "❌ User not found in Firestore for email: $email")
-                    auth.signOut()
-                    Result.failure(Exception("User not found in database"))
-                }
-            } else {
-                Result.failure(Exception("Authentication failed"))
+            // First, check if customer exists in customers collection (matching iOS behavior)
+            Log.d("AuthRepository", "🔍 Checking customers collection for email: $email")
+            val customerQuerySnapshot = firestore.collection("customers")
+                .whereEqualTo("email", email)
+                .limit(1)
+                .get()
+                .await()
+            
+            if (customerQuerySnapshot.isEmpty) {
+                Log.e("AuthRepository", "❌ Customer not found in customers collection for email: $email")
+                return Result.failure(Exception("Customer not found. Please check your email or contact administrator."))
             }
+            
+            val customerDocument = customerQuerySnapshot.documents.first()
+            val customerData = customerDocument.data ?: return Result.failure(Exception("Customer data not found"))
+            Log.d("AuthRepository", "✅ Found customer in customers collection: ${customerData["name"]}")
+            
+            // Now authenticate with Firebase Auth
+            Log.d("AuthRepository", "🔐 Authenticating with Firebase Auth...")
+            val authResult = try {
+                auth.signInWithEmailAndPassword(email, password).await()
+            } catch (authError: Exception) {
+                Log.e("AuthRepository", "❌ Firebase Auth error: ${authError.message}")
+                Log.e("AuthRepository", "❌ Firebase Auth error type: ${authError.javaClass.simpleName}")
+                
+                // Check if it's a network error or user not found
+                val errorMessage = authError.message ?: "Unknown error"
+                when {
+                    errorMessage.contains("network", ignoreCase = true) -> {
+                        Log.e("AuthRepository", "⚠️ Network error detected. This might be a connectivity issue.")
+                        return Result.failure(Exception("Network error. Please check your internet connection and try again."))
+                    }
+                    errorMessage.contains("user-not-found", ignoreCase = true) || 
+                    errorMessage.contains("wrong-password", ignoreCase = true) || 
+                    errorMessage.contains("invalid-credential", ignoreCase = true) -> {
+                        Log.e("AuthRepository", "⚠️ Invalid credentials. User may not exist in Firebase Auth.")
+                        return Result.failure(Exception("Invalid email or password. Please check your credentials."))
+                    }
+                    else -> {
+                        return Result.failure(Exception("Authentication failed: $errorMessage"))
+                    }
+                }
+            }
+            
+            val firebaseUser = authResult.user
+            if (firebaseUser == null) {
+                Log.e("AuthRepository", "❌ Firebase Auth returned null user")
+                return Result.failure(Exception("Authentication failed: No user returned"))
+            }
+            
+            Log.d("AuthRepository", "✅ Firebase Auth successful. UID: ${firebaseUser.uid}")
+            
+            // Email login = always PRODUCTION_HEAD (as per user requirement)
+            val userRole = UserRole.PRODUCTION_HEAD
+            
+            // Parse customer data
+            val customerName = customerData["name"] as? String ?: ""
+            val customerPhone = customerData["phoneNumber"] as? String ?: ""
+            val createdAt = (customerData["createdAt"] as? Timestamp)?.toDate()?.time 
+                ?: System.currentTimeMillis()
+            
+            // Create default device info and notification preferences for User model compatibility
+            val deviceInfo = DeviceInfo(
+                fcmToken = "",
+                deviceId = "",
+                deviceModel = "",
+                osVersion = "",
+                appVersion = "",
+                lastLoginAt = System.currentTimeMillis(),
+                isOnline = true
+            )
+            
+            val notificationPreferences = NotificationPreferences(
+                pushNotifications = true,
+                expenseSubmitted = true,
+                expenseApproved = true,
+                expenseRejected = true,
+                projectAssignment = true,
+                pendingApprovals = true
+            )
+            
+            // Use document ID as customerId
+            val customerId = customerDocument.id
+            
+            val user = User(
+                uid = firebaseUser.uid,
+                name = customerName,
+                email = email,
+                phone = customerPhone,
+                role = userRole,
+                createdAt = createdAt,
+                isActive = true,
+                assignedProjects = emptyList(),
+                deviceInfo = deviceInfo,
+                notificationPreferences = notificationPreferences,
+                customerId = customerId
+            )
+            
+            Log.d("AuthRepository", "✅ Sign in successful for customer: ${user.name} with role: ${user.role}")
+            Result.success(user)
         } catch (e: Exception) {
-            Log.e("AuthRepository", "❌ Sign in error: ${e.message}")
+            Log.e("AuthRepository", "❌ Sign in error: ${e.message}", e)
+            Log.e("AuthRepository", "❌ Exception type: ${e.javaClass.simpleName}")
+            e.printStackTrace()
             Result.failure(e)
         }
     }

@@ -155,9 +155,13 @@ class AuthViewModel @Inject constructor(
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
                     
                     // Save FCM token for cached user
-                    if (user.role == UserRole.PRODUCTION_HEAD && user.uid.isNotBlank()) {
-                        fcmTokenManager.saveFCMTokenToCustomer(user.uid)
-                        Log.d("AuthViewModel", "✅ FCM token saving to customers FCMlist initiated for cached production head: ${user.uid}")
+                    if (user.role == UserRole.PRODUCTION_HEAD) {
+                        // For production heads, use customerId if available, otherwise fallback to uid
+                        val customerId = user.customerId ?: user.uid
+                        if (customerId.isNotBlank()) {
+                            fcmTokenManager.saveFCMTokenToCustomer(customerId)
+                            Log.d("AuthViewModel", "✅ FCM token saving to customers FCMlist initiated for cached production head: $customerId")
+                        }
                     } else if (user.phone.isNotBlank()) {
                         fcmTokenManager.saveFCMTokenToUser(user.phone)
                         Log.d("AuthViewModel", "✅ FCM token saving initiated for cached user: ${user.phone}")
@@ -526,10 +530,27 @@ class AuthViewModel @Inject constructor(
                     Log.d("AuthViewModel", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
                     
-                    // Save FCM token to users collection
-                    if (user.phone.isNotBlank()) {
-                        fcmTokenManager.saveFCMTokenToUser(user.phone)
-                        Log.d("AuthViewModel", "✅ FCM token saving initiated for user: ${user.phone}")
+                    // Save FCM token based on user role (run in background to not block UI)
+                    viewModelScope.launch {
+                        try {
+                            // For production head, save FCM token to customers collection FCMlist
+                            if (user.role == UserRole.PRODUCTION_HEAD) {
+                                // Use customerId if available, otherwise fallback to uid
+                                val customerId = user.customerId ?: user.uid
+                                if (customerId.isNotBlank()) {
+                                    fcmTokenManager.saveFCMTokenToCustomer(customerId)
+                                    Log.d("AuthViewModel", "✅ FCM token saved to customers FCMlist for production head: $customerId")
+                                }
+                            }
+                            
+                            // For all users (including production heads), also save to users collection if phone exists
+                            if (user.phone.isNotBlank()) {
+                                fcmTokenManager.saveFCMTokenToUser(user.phone)
+                                Log.d("AuthViewModel", "✅ FCM token saved to users collection for user: ${user.phone}")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("AuthViewModel", "❌ Error saving FCM token: ${e.message}", e)
+                        }
                     }
                     
                     // Clear detected OTP after successful verification
@@ -567,18 +588,50 @@ class AuthViewModel @Inject constructor(
     
     /**
      * Suspend function to perform logout - can be awaited
-     * Optimized for immediate logout - clears state first, then does cleanup in background
+     * Ensures FCM token deletion completes before clearing state
      */
     suspend fun performLogout() {
         Log.d("AuthViewModel", "🔄 Logging out user...")
         
-        // Get current user info before clearing state (needed for background cleanup)
+        // Get current user info before clearing state (needed for FCM token cleanup)
         val currentUser = _authState.value.user
         val userPhone = currentUser?.phone ?: ""
         val userUid = currentUser?.uid ?: ""
         val userRole = currentUser?.role
         
-        // IMMEDIATE: Sign out from Firebase Auth first (this is what caches the session!)
+        Log.d("AuthViewModel", "📋 User info for logout - Phone: $userPhone, UID: $userUid, Role: $userRole")
+        
+        // Remove FCM token FIRST - ensure it completes before clearing state
+        // This is important to prevent receiving notifications after logout
+        try {
+            // For production head, remove from customers FCMlist first
+            if (userRole == UserRole.PRODUCTION_HEAD) {
+                // Use customerId if available, otherwise fallback to uid
+                val customerId = currentUser?.customerId ?: userUid
+                if (customerId.isNotBlank()) {
+                    Log.d("AuthViewModel", "🗑️ Removing FCM token from customer FCMlist: $customerId")
+                    fcmTokenManager.removeFCMTokenFromCustomer(customerId)
+                    Log.d("AuthViewModel", "✅ FCM token removed from customers FCMlist")
+                }
+            }
+            
+            // For all users (including production heads), also remove from users collection if phone exists
+            if (userPhone.isNotBlank()) {
+                Log.d("AuthViewModel", "🗑️ Removing FCM token for user phone: $userPhone")
+                fcmTokenManager.deleteFCMTokenFromUser(userPhone)
+                Log.d("AuthViewModel", "✅ FCM token removed from users collection")
+            } else {
+                Log.w("AuthViewModel", "⚠️ User phone is blank, cannot remove FCM token from users collection")
+            }
+            
+            Log.d("AuthViewModel", "✅ FCM token cleanup completed")
+        } catch (e: Exception) {
+            Log.e("AuthViewModel", "❌ Error removing FCM token during logout: ${e.message}", e)
+            e.printStackTrace()
+            // Continue with logout even if FCM token removal fails
+        }
+        
+        // NOW: Sign out from Firebase Auth (this is what caches the session!)
         try {
             firebaseAuth.signOut()
             Log.d("AuthViewModel", "✅ Firebase Auth signout completed")
@@ -586,34 +639,13 @@ class AuthViewModel @Inject constructor(
             Log.e("AuthViewModel", "❌ Error signing out from Firebase: ${e.message}")
         }
         
-        // IMMEDIATE: Clear the repository
+        // Clear the repository
         authRepository.signOut()
         
-        // IMMEDIATE: Clear all state - this makes the UI update immediately
+        // Clear all state - this makes the UI update immediately
         setUnauthenticatedState()
         
         Log.d("AuthViewModel", "✅ Logout complete - all state cleared")
-        
-        // BACKGROUND: Delete FCM token in background (fire and forget - don't block logout)
-        // Use viewModelScope.launch to run in background without blocking
-        viewModelScope.launch {
-            try {
-                if (userPhone.isNotBlank()) {
-                    Log.d("AuthViewModel", "🗑️ [Background] Deleting FCM token for user phone: $userPhone")
-                    fcmTokenManager.deleteFCMTokenFromUser(userPhone)
-                }
-                
-                // For production head, also remove from customers FCMlist
-                if (userRole == UserRole.PRODUCTION_HEAD && userUid.isNotBlank()) {
-                    Log.d("AuthViewModel", "🗑️ [Background] Removing FCM token from customer FCMlist: $userUid")
-                    fcmTokenManager.removeFCMTokenFromCustomer(userUid)
-                }
-                Log.d("AuthViewModel", "✅ [Background] FCM token cleanup completed")
-            } catch (e: Exception) {
-                Log.e("AuthViewModel", "❌ [Background] Error deleting FCM token during logout: ${e.message}", e)
-                // This is background cleanup, so we don't care if it fails
-            }
-        }
     }
     
     fun clearError() {
@@ -689,14 +721,27 @@ class AuthViewModel @Inject constructor(
                     Log.d("AuthViewModel", "✅ Sign in successful for user: ${user.name} with role: ${user.role}")
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
                     
-                    // For production head, save FCM token to customers collection FCMlist
-                    if (user.role == UserRole.PRODUCTION_HEAD && user.uid.isNotBlank()) {
-                        fcmTokenManager.saveFCMTokenToCustomer(user.uid)
-                        Log.d("AuthViewModel", "✅ FCM token saving to customers FCMlist initiated for production head: ${user.uid}")
-                    } else if (user.phone.isNotBlank()) {
-                        // For regular users, save to users collection
-                        fcmTokenManager.saveFCMTokenToUser(user.phone)
-                        Log.d("AuthViewModel", "✅ FCM token saving initiated for user: ${user.phone}")
+                    // Save FCM token based on user role (run in background to not block UI)
+                    viewModelScope.launch {
+                        try {
+                            // For production head, save FCM token to customers collection FCMlist
+                            if (user.role == UserRole.PRODUCTION_HEAD) {
+                                // Use customerId if available, otherwise fallback to uid
+                                val customerId = user.customerId ?: user.uid
+                                if (customerId.isNotBlank()) {
+                                    fcmTokenManager.saveFCMTokenToCustomer(customerId)
+                                    Log.d("AuthViewModel", "✅ FCM token saved to customers FCMlist for production head: $customerId")
+                                }
+                            }
+                            
+                            // For all users (including production heads), also save to users collection if phone exists
+                            if (user.phone.isNotBlank()) {
+                                fcmTokenManager.saveFCMTokenToUser(user.phone)
+                                Log.d("AuthViewModel", "✅ FCM token saved to users collection for user: ${user.phone}")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("AuthViewModel", "❌ Error saving FCM token: ${e.message}", e)
+                        }
                     }
                     
                     // Ensure state is fully synchronized
@@ -861,6 +906,29 @@ class AuthViewModel @Inject constructor(
                 
                 // Set the user as authenticated
                 setAuthenticatedUser(testUser, isDevelopmentSkip = true)
+                
+                // Save FCM token (run in background to not block UI)
+                viewModelScope.launch {
+                    try {
+                        // For production head, save FCM token to customers collection FCMlist
+                        if (testUser.role == UserRole.PRODUCTION_HEAD) {
+                            // Use customerId if available, otherwise fallback to uid
+                            val customerId = testUser.customerId ?: testUser.uid
+                            if (customerId.isNotBlank()) {
+                                fcmTokenManager.saveFCMTokenToCustomer(customerId)
+                                Log.d("AuthViewModel", "✅ FCM token saved to customers FCMlist for production head: $customerId")
+                            }
+                        }
+                        
+                        // For all users (including production heads), also save to users collection if phone exists
+                        if (testUser.phone.isNotBlank()) {
+                            fcmTokenManager.saveFCMTokenToUser(testUser.phone)
+                            Log.d("AuthViewModel", "✅ FCM token saved to users collection for user: ${testUser.phone}")
+                        }
+                    } catch (e: Exception) {
+                        Log.e("AuthViewModel", "❌ Error saving FCM token during development skip: ${e.message}", e)
+                    }
+                }
                 
                 Log.d("AuthViewModel", "✅ Development skip successful: ${testUser.name} (${testUser.role})")
                 Log.d("AuthViewModel", "🚀 Calling navigation callback with role: ${testUser.role}")

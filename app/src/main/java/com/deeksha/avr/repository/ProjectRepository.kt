@@ -1197,8 +1197,28 @@ class ProjectRepository @Inject constructor(
                 .document(projectId)
                 .collection("phases")
             phases.forEach { phase ->
+                // Generate document ID first
                 val doc = phasesCol.document()
-                batch.set(doc, phase)
+                val phaseDocumentId = doc.id
+                
+                // Transform departments map to use format: phaseDocumentId_enteredDepartmentName
+                val transformedDepartments = phase.departments.mapKeys { (enteredDepartmentName, _) ->
+                    "${phaseDocumentId}_$enteredDepartmentName"
+                }
+                
+                Log.d("ProjectRepository", "📋 Transforming departments for phase: ${phase.phaseName}")
+                Log.d("ProjectRepository", "  Phase Document ID: $phaseDocumentId")
+                phase.departments.forEach { (originalName, budget) ->
+                    val transformedName = "${phaseDocumentId}_$originalName"
+                    Log.d("ProjectRepository", "  - '$originalName' -> '$transformedName' (Budget: $budget)")
+                }
+                
+                // Create new Phase object with transformed departments
+                val phaseWithTransformedDepartments = phase.copy(
+                    departments = transformedDepartments
+                )
+                
+                batch.set(doc, phaseWithTransformedDepartments)
             }
             batch.commit().await()
             
@@ -1297,12 +1317,34 @@ class ProjectRepository @Inject constructor(
                 .collection("projects")
                 .document(projectId)
                 .collection("phases")
-            val docRef = phasesCol.add(phase).await()
+            
+            // Generate document ID first
+            val doc = phasesCol.document()
+            val phaseDocumentId = doc.id
+            
+            // Transform departments map to use format: phaseDocumentId_enteredDepartmentName
+            val transformedDepartments = phase.departments.mapKeys { (enteredDepartmentName, _) ->
+                "${phaseDocumentId}_$enteredDepartmentName"
+            }
+            
+            Log.d("ProjectRepository", "📋 Transforming departments for single phase: ${phase.phaseName}")
+            Log.d("ProjectRepository", "  Phase Document ID: $phaseDocumentId")
+            phase.departments.forEach { (originalName, budget) ->
+                val transformedName = "${phaseDocumentId}_$originalName"
+                Log.d("ProjectRepository", "  - '$originalName' -> '$transformedName' (Budget: $budget)")
+            }
+            
+            // Create new Phase object with transformed departments
+            val phaseWithTransformedDepartments = phase.copy(
+                departments = transformedDepartments
+            )
+            
+            doc.set(phaseWithTransformedDepartments).await()
             
             // After phase is added, recalculate and update handover and maintenance dates
             calculateAndUpdateProjectDates(customerId, projectId)
             
-            Result.success(docRef.id)
+            Result.success(phaseDocumentId)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error adding phase to project: ${e.message}")
             Result.failure(e)
@@ -1337,13 +1379,29 @@ class ProjectRepository @Inject constructor(
                         else -> true // Default to true if not found
                     }
                     
+                    // Parse departments and extract original department names (remove phaseDocumentId_ prefix)
+                    val phaseDocumentId = doc.id
+                    val departmentsWithPrefix = (doc.get("departments") as? Map<String, Any>)?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 } ?: emptyMap()
+                    
+                    // Extract original department names by removing the phaseDocumentId_ prefix
+                    val departments = departmentsWithPrefix.mapKeys { (key, _) ->
+                        // Check if key starts with phaseDocumentId_ prefix
+                        if (key.startsWith("${phaseDocumentId}_")) {
+                            // Remove the prefix to get original department name
+                            key.substring(phaseDocumentId.length + 1)
+                        } else {
+                            // If it doesn't have the prefix (backward compatibility with old data), use as-is
+                            key
+                        }
+                    }
+                    
                     Phase(
                         id = doc.id,
                         phaseName = doc.getString("phaseName") ?: "",
                         phaseNumber = (doc.getLong("phaseNumber") ?: 0L).toInt(),
                         startDate = doc.getString("startDate"),
                         endDate = doc.getString("endDate"),
-                        departments = (doc.get("departments") as? Map<String, Any>)?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 } ?: emptyMap(),
+                        departments = departments,
                         categories = (doc.get("categories") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                         isEnabled = isEnabled,
                         isanonymous = (doc.get("isanonymous") as? Map<String, Any>)?.mapValues { (it.value as? Boolean) ?: false } ?: emptyMap(),
@@ -1801,10 +1859,28 @@ class ProjectRepository @Inject constructor(
 
             Log.d("ProjectRepository", "📋 Current departments: $currentDepartments")
 
+            // Use format: phaseDocumentId_enteredDepartmentName
+            val departmentKey = "${phaseId}_$departmentName"
+            
+            // Check if department already exists (check both new format and old format for backward compatibility)
+            val existingKey = currentDepartments.keys.firstOrNull { key ->
+                // Check if it matches the new format
+                key.equals(departmentKey, ignoreCase = true) ||
+                // Or if it matches the old format (backward compatibility) - extract original name
+                (key.startsWith("${phaseId}_") && key.substring(phaseId.length + 1).equals(departmentName, ignoreCase = true)) ||
+                // Or if it's in old format without prefix
+                (!key.contains("_") && key.trim().equals(departmentName.trim(), ignoreCase = true))
+            }
+            
             val updated = currentDepartments.toMutableMap()
-            updated[departmentName] = budget
+            if (existingKey != null && existingKey != departmentKey) {
+                // Department exists but with different key format - migrate to new format
+                Log.d("ProjectRepository", "🔄 Department exists with key '$existingKey', migrating to new format: '$departmentKey'")
+                updated.remove(existingKey)
+            }
+            updated[departmentKey] = budget
 
-            Log.d("ProjectRepository", "📋 Updated departments: $updated")
+            Log.d("ProjectRepository", "📋 Updated departments: $updated (using key: $departmentKey)")
 
             phaseRef.update(
                 mapOf(
@@ -1886,17 +1962,35 @@ class ProjectRepository @Inject constructor(
             Log.d("ProjectRepository", "📋 Current departments: $currentDepartments")
 
             // Use case-insensitive matching to find the department
-            val matchingDeptName = currentDepartments.keys.firstOrNull { 
-                it.trim().equals(departmentName.trim(), ignoreCase = true) 
+            // Check both old format (just department name) and new format (phaseDocumentId_departmentName)
+            val departmentKeyWithPrefix = "${phaseId}_$departmentName"
+            val matchingDeptKey = currentDepartments.keys.firstOrNull { key ->
+                // Check if it matches the new format (phaseId_departmentName)
+                key.equals(departmentKeyWithPrefix, ignoreCase = true) ||
+                // Or if the departmentName passed is already in full format (phaseId_departmentName), match directly
+                key.trim().equals(departmentName.trim(), ignoreCase = true) ||
+                // Or if it matches the old format (backward compatibility - just department name without prefix)
+                (key.trim().equals(departmentName.trim(), ignoreCase = true) && !key.contains("_") && !departmentName.contains("_"))
             }
             
-            if (matchingDeptName == null) {
+            if (matchingDeptKey == null) {
                 Log.e("ProjectRepository", "❌ Department '$departmentName' not found in phase $phaseId")
                 return Result.failure(Exception("Department not found in this phase"))
             }
 
             val updated = currentDepartments.toMutableMap()
-            updated[matchingDeptName] = newBudget
+            // Remove old key
+            updated.remove(matchingDeptKey)
+            // If the matching key was already in full format (phaseId_departmentName), use it directly
+            // Otherwise, construct the new format key
+            val finalKey = if (matchingDeptKey.contains("_") && matchingDeptKey.startsWith("${phaseId}_")) {
+                // Key is already in correct format, use it
+                matchingDeptKey
+            } else {
+                // Construct new format key
+                departmentKeyWithPrefix
+            }
+            updated[finalKey] = newBudget
 
             Log.d("ProjectRepository", "📋 Updated departments: $updated")
 
@@ -1949,7 +2043,17 @@ class ProjectRepository @Inject constructor(
         departmentName: String
     ): Result<Unit> {
         return try {
-            val phaseRef = firestore.collection("Project1")
+            // Find customerId for this project
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.e("ProjectRepository", "❌ Could not find customerId for project: $projectId")
+                return Result.failure(Exception("Could not find customer for project"))
+            }
+            
+            // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
+            val phaseRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
@@ -1962,9 +2066,23 @@ class ProjectRepository @Inject constructor(
             val currentDepartments = (snapshot.get("departments") as? Map<String, Any>)
                 ?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 }
                 ?: emptyMap()
+            
+            // Check both old format (just department name) and new format (phaseDocumentId_departmentName)
+            val departmentKeyWithPrefix = "${phaseId}_$departmentName"
+            val matchingDeptKey = currentDepartments.keys.firstOrNull { key ->
+                // Check if it matches the new format
+                key.equals(departmentKeyWithPrefix, ignoreCase = true) ||
+                // Or if it matches the old format (backward compatibility)
+                (key.trim().equals(departmentName.trim(), ignoreCase = true) && !key.contains("_"))
+            }
+            
+            if (matchingDeptKey == null) {
+                Log.e("ProjectRepository", "❌ Department '$departmentName' not found in phase $phaseId")
+                return Result.failure(Exception("Department not found in this phase"))
+            }
 
             val updated = currentDepartments.toMutableMap()
-            updated.remove(departmentName)
+            updated.remove(matchingDeptKey)
 
             phaseRef.update(
                 mapOf(
@@ -1974,7 +2092,10 @@ class ProjectRepository @Inject constructor(
             ).await()
 
             // Update project total budget - sum of all department budgets across all active phases
-            val projectRef = firestore.collection("Project1").document(projectId)
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
+                .document(projectId)
             val allPhases = getPhasesForProject(projectId)
             val newTotalBudget = allPhases
                 .filter { it.isEnabled }
@@ -2096,6 +2217,54 @@ class ProjectRepository @Inject constructor(
      * Returns false if any phase would have zero departments after deletion
      * A phase must have at least one department at all times
      */
+    /**
+     * Get department name by ID from departments collection
+     */
+    suspend fun getDepartmentNameById(departmentId: String): String? {
+        return try {
+            val doc = firestore.collection("departments")
+                .document(departmentId)
+                .get()
+                .await()
+            
+            if (doc.exists()) {
+                val data = doc.data
+                val name = data?.get("name") as? String 
+                    ?: data?.get("departmentName") as? String
+                    ?: data?.get("title") as? String
+                Log.d("ProjectRepository", "✅ Found department name for ID $departmentId: $name")
+                name
+            } else {
+                Log.w("ProjectRepository", "⚠️ Department not found for ID: $departmentId")
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error fetching department name for ID $departmentId: ${e.message}")
+            null
+        }
+    }
+    
+    /**
+     * Get multiple department names by IDs (batch fetch)
+     */
+    suspend fun getDepartmentNamesByIds(departmentIds: List<String>): Map<String, String> {
+        return try {
+            val results = mutableMapOf<String, String>()
+            departmentIds.forEach { id ->
+                val name = getDepartmentNameById(id)
+                if (name != null) {
+                    results[id] = name
+                }
+            }
+            
+            Log.d("ProjectRepository", "✅ Fetched ${results.size} department names out of ${departmentIds.size} IDs")
+            results
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error batch fetching department names: ${e.message}")
+            emptyMap()
+        }
+    }
+    
     suspend fun canDeleteDepartment(
         projectId: String,
         departmentName: String

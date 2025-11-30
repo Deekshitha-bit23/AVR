@@ -17,6 +17,9 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class AVRFirebaseMessagingService : FirebaseMessagingService() {
     
@@ -56,8 +59,62 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
         super.onNewToken(token)
         android.util.Log.d("AVRFirebaseMessagingService", "🔄 New FCM token received: ${token.take(20)}...")
         
-        // FCM token is automatically handled by FCMTokenManager
-        // The token will be saved when user logs in or app starts
+        // Automatically save the new token if user is logged in
+        saveNewTokenToFirestore(token)
+    }
+    
+    /**
+     * Save new FCM token to Firestore when token is refreshed
+     */
+    private fun saveNewTokenToFirestore(token: String) {
+        try {
+            android.util.Log.d("AVRFirebaseMessagingService", "💾 Attempting to save new FCM token to Firestore...")
+            
+            // Get user info from SharedPreferences or Firebase Auth
+            val prefs = getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
+            val userPhone = prefs.getString("current_user_phone", null)
+            val userUid = prefs.getString("current_user_id", null)
+            
+            // Also try Firebase Auth
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
+            val phoneFromAuth = firebaseUser?.phoneNumber?.replace("+91", "") ?: ""
+            val uidFromAuth = firebaseUser?.uid ?: ""
+            
+            val phoneNumber = userPhone ?: phoneFromAuth
+            val customerId = userUid ?: uidFromAuth
+            
+            if (phoneNumber.isNotBlank()) {
+                android.util.Log.d("AVRFirebaseMessagingService", "💾 Saving FCM token for user phone: $phoneNumber")
+                
+                // Use coroutine to save token asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val fcmTokenManager = FCMTokenManager()
+                        fcmTokenManager.saveFCMTokenToUser(phoneNumber)
+                        android.util.Log.d("AVRFirebaseMessagingService", "✅ New FCM token saved to users collection")
+                    } catch (e: Exception) {
+                        android.util.Log.e("AVRFirebaseMessagingService", "❌ Error saving new FCM token: ${e.message}", e)
+                    }
+                }
+            } else if (customerId.isNotBlank()) {
+                android.util.Log.d("AVRFirebaseMessagingService", "💾 Saving FCM token for customer: $customerId")
+                
+                // Use coroutine to save token asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val fcmTokenManager = FCMTokenManager()
+                        fcmTokenManager.saveFCMTokenToCustomer(customerId)
+                        android.util.Log.d("AVRFirebaseMessagingService", "✅ New FCM token saved to customers collection")
+                    } catch (e: Exception) {
+                        android.util.Log.e("AVRFirebaseMessagingService", "❌ Error saving new FCM token: ${e.message}", e)
+                    }
+                }
+            } else {
+                android.util.Log.w("AVRFirebaseMessagingService", "⚠️ No user info found, token will be saved on next login")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("AVRFirebaseMessagingService", "❌ Error in saveNewTokenToFirestore: ${e.message}", e)
+        }
     }
     
     private fun showNotification(

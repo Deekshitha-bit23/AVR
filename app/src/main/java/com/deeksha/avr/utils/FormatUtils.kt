@@ -116,6 +116,22 @@ object FormatUtils {
     }
     
     // Format time ago for notifications
+    /**
+     * Extract display name from department name.
+     * If department name is in format "phaseDocumentId_enteredDepartmentName",
+     * returns "enteredDepartmentName". Otherwise returns the name as-is.
+     * This is used only for display purposes - backend operations should use the full format.
+     */
+    fun getDepartmentDisplayName(departmentName: String): String {
+        return if (departmentName.contains("_")) {
+            // Extract everything after the first underscore
+            departmentName.substringAfter("_")
+        } else {
+            // Return as-is for backward compatibility (old format without prefix)
+            departmentName
+        }
+    }
+    
     fun formatTimeAgo(timestamp: Timestamp?): String {
         if (timestamp == null) return "Unknown"
         

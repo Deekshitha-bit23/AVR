@@ -211,6 +211,40 @@ fun DepartmentDetailScreen(
         departmentName.substringAfter("Others_")
     } else null
     
+    // Extract phaseId from department name if it's in format "phaseId_departmentName"
+    // This is used to filter budget and expenses to only show data from that specific phase
+    val extractedPhaseId = remember(departmentName, allPhases) {
+        if (departmentName.contains("_") && !isPhaseSpecificOthers) {
+            // Extract phaseId from format "phaseId_departmentName"
+            val parts = departmentName.split("_", limit = 2)
+            if (parts.size == 2) {
+                val possiblePhaseId = parts[0]
+                // Verify this is actually a phaseId by checking if it exists in allPhases
+                val phaseExists = allPhases.any { it.id == possiblePhaseId }
+                if (phaseExists) {
+                    possiblePhaseId
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+    }
+    
+    // Extract the display department name (without phaseId prefix)
+    val displayDepartmentName = remember(departmentName, extractedPhaseId) {
+        if (extractedPhaseId != null) {
+            // Remove the phaseId prefix to get the actual department name
+            departmentName.substringAfter("${extractedPhaseId}_")
+        } else {
+            // Use FormatUtils to extract display name (handles backward compatibility)
+            FormatUtils.getDepartmentDisplayName(departmentName)
+        }
+    }
+    
     // Get the specific phase's anonymous departments if this is phase-specific
     val phaseSpecificAnonymousDepartments = remember(allPhases, specificPhaseId) {
         if (specificPhaseId != null) {
@@ -314,8 +348,15 @@ fun DepartmentDetailScreen(
             }
             else -> {
                 // Show expenses for the specific department
+                // If we have an extracted phaseId, filter by both department name AND phaseId
                 reportData.detailedExpenses.filter { expense ->
-                    expense.department.equals(departmentName, ignoreCase = true)
+                    val departmentMatches = expense.department.equals(departmentName, ignoreCase = true)
+                    if (extractedPhaseId != null) {
+                        // Filter by both department name and phaseId to show only expenses from this specific phase
+                        departmentMatches && expense.phaseId.equals(extractedPhaseId, ignoreCase = true)
+                    } else {
+                        departmentMatches
+                    }
                 }
             }
         }
@@ -332,30 +373,79 @@ fun DepartmentDetailScreen(
     // Calculate budget summary for this specific department
     // For "Others", show 0 budget allocated (deleted departments have no budget)
     // For regular departments, calculate from phases or project
-    val departmentBudget = remember(departmentName, phaseBreakdowns, currentProject, isPhaseSpecificOthers) {
+    // If extractedPhaseId is present, only show budget from that specific phase
+    val departmentBudget = remember(departmentName, phaseBreakdowns, currentProject, isPhaseSpecificOthers, extractedPhaseId) {
         if (departmentName == "Others" || isPhaseSpecificOthers) {
             // "Others" has no budget allocated (deleted departments)
             0.0
         } else {
             var totalBudget = 0.0
             
-            // Calculate total budget from all phases for this department
-            // Use case-insensitive matching to handle any name variations
-            phaseBreakdowns.forEach { phaseBreakdown ->
-                phaseBreakdown.departments.forEach { dept ->
-                    if (dept.department.trim().equals(departmentName.trim(), ignoreCase = true)) {
-                        totalBudget += dept.budgetAllocated
-                        Log.d("DepartmentDetailScreen", "📊 Found budget in phase: ${phaseBreakdown.phaseTitle} - ${dept.department}: ₹${dept.budgetAllocated}")
+            // If we have an extracted phaseId, only show budget from that specific phase
+            if (extractedPhaseId != null) {
+                Log.d("DepartmentDetailScreen", "🔍 Looking for budget - phaseId: $extractedPhaseId, departmentName: $departmentName, displayName: $displayDepartmentName")
+                
+                // First, try to get it directly from the phase (most reliable)
+                val specificPhase = allPhases.find { it.id == extractedPhaseId }
+                if (specificPhase != null) {
+                    Log.d("DepartmentDetailScreen", "📋 Phase found: ${specificPhase.phaseName}, departments: ${specificPhase.departments.keys}")
+                    // The phase.departments map has keys in format "phaseId_departmentName"
+                    // Our departmentName is also in format "phaseId_departmentName", so match directly
+                    specificPhase.departments.forEach { (deptKey, budget) ->
+                        Log.d("DepartmentDetailScreen", "  Checking: '$deptKey' == '$departmentName'")
+                        if (deptKey.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                            totalBudget = budget
+                            Log.d("DepartmentDetailScreen", "✅ Found budget directly from phase: ${specificPhase.phaseName} - $deptKey: ₹$budget")
+                        }
+                    }
+                } else {
+                    Log.d("DepartmentDetailScreen", "⚠️ Phase not found for phaseId: $extractedPhaseId")
+                }
+                
+                // If not found directly, try phase breakdown (might have display names)
+                if (totalBudget == 0.0) {
+                    val specificPhaseBreakdown = phaseBreakdowns.find { it.phaseId == extractedPhaseId }
+                    if (specificPhaseBreakdown != null) {
+                        Log.d("DepartmentDetailScreen", "📋 Phase breakdown found: ${specificPhaseBreakdown.phaseTitle}, departments: ${specificPhaseBreakdown.departments.map { it.department }}")
+                        // The department name in phaseBreakdown might be in display format or full format
+                        // Try matching both the full format and the display format
+                        specificPhaseBreakdown.departments.forEach { dept ->
+                            val deptName = dept.department.trim()
+                            val displayName = displayDepartmentName.trim()
+                            Log.d("DepartmentDetailScreen", "  Checking breakdown: '$deptName' == '$departmentName' or '$displayName'")
+                            // Match by full format OR display format
+                            if (deptName.equals(departmentName.trim(), ignoreCase = true) ||
+                                deptName.equals(displayName, ignoreCase = true)) {
+                                totalBudget = dept.budgetAllocated
+                                Log.d("DepartmentDetailScreen", "✅ Found budget in phase breakdown (${specificPhaseBreakdown.phaseTitle}): ${dept.department}: ₹${dept.budgetAllocated}")
+                            }
+                        }
+                    } else {
+                        Log.d("DepartmentDetailScreen", "⚠️ Phase breakdown not found for phaseId: $extractedPhaseId")
                     }
                 }
-            }
-            
-            // If no budget found in phases, try project departmentBudgets (also case-insensitive)
-            if (totalBudget == 0.0 && currentProject?.departmentBudgets != null) {
-                currentProject.departmentBudgets.forEach { (deptName, budget) ->
-                    if (deptName.trim().equals(departmentName.trim(), ignoreCase = true)) {
-                        totalBudget += budget
-                        Log.d("DepartmentDetailScreen", "📊 Found budget in project departmentBudgets: $deptName: ₹$budget")
+                
+                if (totalBudget == 0.0) {
+                    Log.d("DepartmentDetailScreen", "❌ No budget found for phaseId: $extractedPhaseId, departmentName: $departmentName")
+                }
+            } else {
+                // No phaseId extracted - show budget from all phases (backward compatibility)
+                phaseBreakdowns.forEach { phaseBreakdown ->
+                    phaseBreakdown.departments.forEach { dept ->
+                        if (dept.department.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                            totalBudget += dept.budgetAllocated
+                            Log.d("DepartmentDetailScreen", "📊 Found budget in phase: ${phaseBreakdown.phaseTitle} - ${dept.department}: ₹${dept.budgetAllocated}")
+                        }
+                    }
+                }
+                
+                // If no budget found in phases, try project departmentBudgets (also case-insensitive)
+                if (totalBudget == 0.0 && currentProject?.departmentBudgets != null) {
+                    currentProject.departmentBudgets.forEach { (deptName, budget) ->
+                        if (deptName.trim().equals(departmentName.trim(), ignoreCase = true)) {
+                            totalBudget += budget
+                            Log.d("DepartmentDetailScreen", "📊 Found budget in project departmentBudgets: $deptName: ₹$budget")
+                        }
                     }
                 }
             }
@@ -495,7 +585,7 @@ fun DepartmentDetailScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         TruncatedTextWithPopup(
-                            text = if (isPhaseSpecificOthers) "Others" else departmentName,
+                            text = if (isPhaseSpecificOthers) "Others" else displayDepartmentName,
                             maxLength = 10,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
@@ -577,10 +667,22 @@ fun DepartmentDetailScreen(
                                 onClick = {
                                     showMenu = false
                                     coroutineScope.launch {
-                                        // Calculate total budget across all phases for this department
+                                        // If we have an extracted phaseId, only get budget from that specific phase
+                                        // Otherwise, calculate total budget across all phases for this department
                                         val phases = approverProjectViewModel.getPhasesForProject(projectId)
-                                        val totalBudget = phases.sumOf { phase ->
-                                            phase.departments[departmentName] ?: 0.0
+                                        val totalBudget = if (extractedPhaseId != null) {
+                                            // Only get budget from the specific phase
+                                            val specificPhase = phases.find { it.id == extractedPhaseId }
+                                            // The phase.departments map has keys in format "phaseId_departmentName"
+                                            // We need to find the department that matches our departmentName
+                                            specificPhase?.departments?.entries?.firstOrNull { (deptKey, _) ->
+                                                deptKey.trim().equals(departmentName.trim(), ignoreCase = true)
+                                            }?.value ?: 0.0
+                                        } else {
+                                            // Sum across all phases (backward compatibility)
+                                            phases.sumOf { phase ->
+                                                phase.departments[departmentName] ?: 0.0
+                                            }
                                         }
                                         newBudget = if (totalBudget > 0) totalBudget.toString() else departmentBudget.toString()
                                         showEditBudgetSheet = true
@@ -646,15 +748,26 @@ fun DepartmentDetailScreen(
             var currentBudget by remember { mutableStateOf(departmentBudget) }
             
             // Calculate current budget when sheet opens
-            LaunchedEffect(showEditBudgetSheet, departmentName) {
+            LaunchedEffect(showEditBudgetSheet, departmentName, extractedPhaseId) {
                 if (showEditBudgetSheet) {
                     try {
                         val phases = approverProjectViewModel.getPhasesForProject(projectId)
-                        val totalBudget = phases.sumOf { phase ->
-                            // Use case-insensitive matching
-                            phase.departments.entries.firstOrNull { 
-                                it.key.trim().equals(departmentName.trim(), ignoreCase = true) 
+                        val totalBudget = if (extractedPhaseId != null) {
+                            // Only get budget from the specific phase
+                            val specificPhase = phases.find { it.id == extractedPhaseId }
+                            // The phase.departments map has keys in format "phaseId_departmentName"
+                            // We need to find the department that matches our departmentName
+                            specificPhase?.departments?.entries?.firstOrNull { (deptKey, _) ->
+                                deptKey.trim().equals(departmentName.trim(), ignoreCase = true)
                             }?.value ?: 0.0
+                        } else {
+                            // Sum across all phases (backward compatibility)
+                            phases.sumOf { phase ->
+                                // Use case-insensitive matching
+                                phase.departments.entries.firstOrNull { 
+                                    it.key.trim().equals(departmentName.trim(), ignoreCase = true) 
+                                }?.value ?: 0.0
+                            }
                         }
                         currentBudget = if (totalBudget > 0) totalBudget else departmentBudget
                         // Initialize newBudget with current budget
@@ -716,12 +829,25 @@ fun DepartmentDetailScreen(
                                 
                                 coroutineScope.launch {
                                     try {
-                                        // Update budget - this will refresh data synchronously
-                                        val result = approverProjectViewModel.updateDepartmentBudgetInAllPhases(
-                                            projectId = projectId,
-                                            departmentName = departmentName,
-                                            newBudget = budgetValue
-                                        )
+                                        // If we have an extracted phaseId, update only that specific phase
+                                        // Otherwise, update all phases (backward compatibility)
+                                        val result = if (extractedPhaseId != null) {
+                                            // Extract the actual department name (without phaseId prefix)
+                                            val actualDepartmentName = displayDepartmentName
+                                            approverProjectViewModel.updateDepartmentBudget(
+                                                projectId = projectId,
+                                                phaseId = extractedPhaseId,
+                                                departmentName = departmentName, // Pass full format for matching
+                                                newBudget = budgetValue
+                                            )
+                                        } else {
+                                            // Update in all phases (backward compatibility)
+                                            approverProjectViewModel.updateDepartmentBudgetInAllPhases(
+                                                projectId = projectId,
+                                                departmentName = departmentName,
+                                                newBudget = budgetValue
+                                            )
+                                        }
                                         
                                         if (result.isSuccess) {
                                             // Refresh reports data (non-blocking, doesn't wait)
@@ -784,7 +910,7 @@ fun DepartmentDetailScreen(
                     ) {
                         // "Edit budget for [Department Name]" label
                         Text(
-                            text = "Edit budget for $departmentName",
+                            text = "Edit budget for $displayDepartmentName",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             color = Color.Black

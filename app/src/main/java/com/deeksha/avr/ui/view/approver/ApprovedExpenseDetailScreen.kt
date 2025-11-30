@@ -90,7 +90,7 @@ fun ApprovedExpenseDetailScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = "Department:  ${expense.department}", color = Color.Gray)
+                        Text(text = "Department:  ${FormatUtils.getDepartmentDisplayName(expense.department)}", color = Color.Gray)
                         Text(text = "Categories:  ${expense.category}", color = Color.Gray)
                     }
 

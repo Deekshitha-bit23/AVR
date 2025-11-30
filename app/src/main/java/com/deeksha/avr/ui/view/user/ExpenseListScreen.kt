@@ -1863,7 +1863,7 @@ private fun PhaseBudgetItem(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = deptName,
+                                    text = FormatUtils.getDepartmentDisplayName(deptName),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Black
@@ -2564,7 +2564,7 @@ fun ExpenseRow(
                     
                     // Department name
                     Text(
-                        text = expense.department.ifEmpty { "Department..." },
+                        text = if (expense.department.isNotEmpty()) FormatUtils.getDepartmentDisplayName(expense.department) else "Department...",
                         fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                         color = Color.Black,

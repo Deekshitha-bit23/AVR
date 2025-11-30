@@ -211,8 +211,16 @@ class ApproverProjectViewModel @Inject constructor(
         }
     }
     
-    private fun updateBudgetSummary(project: Project, phases: List<Phase>, expenses: List<Expense>) {
+    private suspend fun updateBudgetSummary(project: Project, phases: List<Phase>, expenses: List<Expense>) {
         try {
+            // Fetch department names for all department IDs
+            val allDepartmentIds = phases.flatMap { it.departments.keys }.distinct()
+            val departmentNameMap = if (allDepartmentIds.isNotEmpty()) {
+                getDepartmentNamesByIds(allDepartmentIds)
+            } else {
+                emptyMap()
+            }
+            
             // Calculate total budget from all enabled phases' departments (sum of all department budgets)
             // Exclude anonymous (deleted) departments from budget calculation
             val totalBudget = if (phases.isNotEmpty()) {
@@ -248,7 +256,7 @@ class ApproverProjectViewModel @Inject constructor(
                         val nonAnonymousDepartments = phase.departments.filter { (deptName, _) ->
                             phase.isanonymous[deptName] != true
                         }
-                        val breakdown = calculateDepartmentBreakdownFromMap(expenses, nonAnonymousDepartments, phase.isanonymous)
+                        val breakdown = calculateDepartmentBreakdownFromMap(expenses, nonAnonymousDepartments, phase.isanonymous, departmentNameMap)
                         PhaseBreakdown(
                             phaseId = phase.id,
                             phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
@@ -277,7 +285,7 @@ class ApproverProjectViewModel @Inject constructor(
                 val allPhasesAnonymousMap = phases.flatMap { phase ->
                     phase.isanonymous.map { it.key to it.value }
                 }.toMap()
-                calculateDepartmentBreakdownFromMap(expenses, merged, allPhasesAnonymousMap)
+                calculateDepartmentBreakdownFromMap(expenses, merged, allPhasesAnonymousMap, departmentNameMap)
             } else {
                 calculateDepartmentBreakdown(expenses, project)
             }
@@ -398,7 +406,8 @@ class ApproverProjectViewModel @Inject constructor(
     private fun calculateDepartmentBreakdownFromMap(
         expenses: List<Expense>, 
         departmentBudgets: Map<String, Double>,
-        anonymousDepartments: Map<String, Boolean> = emptyMap()
+        anonymousDepartments: Map<String, Boolean> = emptyMap(),
+        departmentNameMap: Map<String, String> = emptyMap()
     ): List<DepartmentBudgetBreakdown> {
         val approvedExpenses = expenses.filter { it.status.name == "APPROVED" }
         val spendByDepartment: Map<String, Double> = approvedExpenses
@@ -418,16 +427,22 @@ class ApproverProjectViewModel @Inject constructor(
             }
             .toMap()
 
-        val breakdown = normalizedDepartmentBudgets.entries.map { (department, allocatedBudget) ->
-            // Match spending by normalized name (case-insensitive)
-            val normalizedDept = department.trim().lowercase()
+        val breakdown = normalizedDepartmentBudgets.entries.map { (departmentId, allocatedBudget) ->
+            // Get department name from map, or use ID if name not found
+            val departmentName = departmentNameMap[departmentId] ?: departmentId
+            // Match spending by normalized name (case-insensitive) - try both ID and name
+            val normalizedDept = departmentId.trim().lowercase()
+            val normalizedName = departmentName.trim().lowercase()
             val spent = spendByDepartment.entries
-                .firstOrNull { it.key.trim().lowercase() == normalizedDept }
+                .firstOrNull { 
+                    val key = it.key.trim().lowercase()
+                    key == normalizedDept || key == normalizedName
+                }
                 ?.value ?: 0.0
             val remaining = maxOf(0.0, allocatedBudget - spent)
             val usedPercentage = if (allocatedBudget > 0) (spent / allocatedBudget) * 100 else 0.0
             DepartmentBudgetBreakdown(
-                department = department,
+                department = departmentName, // Use name instead of ID
                 budgetAllocated = allocatedBudget,
                 spent = spent,
                 remaining = remaining,
@@ -596,6 +611,8 @@ class ApproverProjectViewModel @Inject constructor(
     }
     
     suspend fun getPhasesForProject(projectId: String) = projectRepository.getPhasesForProject(projectId)
+    
+    suspend fun getDepartmentNamesByIds(departmentIds: List<String>) = projectRepository.getDepartmentNamesByIds(departmentIds)
     
     /**
      * Optimized refresh that updates UI immediately with new budget values

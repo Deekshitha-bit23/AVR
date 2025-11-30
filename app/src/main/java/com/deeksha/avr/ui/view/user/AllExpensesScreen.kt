@@ -560,7 +560,7 @@ private fun ExpenseRowAllExpenses(
                     
                     // Department name
                     Text(
-                        text = expense.department.ifEmpty { "Department..." },
+                        text = if (expense.department.isNotEmpty()) FormatUtils.getDepartmentDisplayName(expense.department) else "Department...",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,

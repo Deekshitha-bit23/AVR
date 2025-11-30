@@ -799,7 +799,27 @@ fun ApproverProjectDashboardScreen(
                                         PhaseBudgetsSection(
                                             title = pb.phaseTitle.ifEmpty { "Phase ${idx + 1}" },
                                             departments = pb.departments,
-                                            onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
+                                            onNavigateToDepartmentDetail = { dept -> 
+                                                // Check if dept is already in full format (phaseId_departmentName)
+                                                // The department name from breakdown might be:
+                                                // 1. Display name (if departmentNameMap had values) - e.g., "Stage 1"
+                                                // 2. Full format (if departmentNameMap was empty) - e.g., "phaseId_Stage 1"
+                                                val fullDeptName = if (dept.contains("_") && !dept.startsWith("Others_")) {
+                                                    // Check if it starts with the current phaseId
+                                                    if (dept.startsWith("${pb.phaseId}_")) {
+                                                        dept // Already in correct full format
+                                                    } else {
+                                                        // It's in full format but for a different phase, reconstruct for current phase
+                                                        // Extract the display name and reconstruct
+                                                        val displayName = dept.substringAfter("_")
+                                                        "${pb.phaseId}_$displayName"
+                                                    }
+                                                } else {
+                                                    // It's a display name, construct full format
+                                                    "${pb.phaseId}_$dept"
+                                                }
+                                                onNavigateToDepartmentDetail(projectId, fullDeptName)
+                                            },
                                             onAddDepartment = { deptName, amount ->
                                                 // Delegate to ViewModel to update Firestore
                                                 approverProjectViewModel.addDepartmentToPhase(
@@ -967,7 +987,21 @@ fun ApproverProjectDashboardScreen(
                                         
                                         // Use allPhases for "View All Phases" - show ALL phases regardless of isEnabled
                                         // Convert allPhases to PhaseBreakdown format for display with proper department breakdowns
-                                        val allPhaseBreakdowns = remember(allPhases, projectExpenses) {
+                                        val coroutineScope = rememberCoroutineScope()
+                                        var departmentNameMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+                                        
+                                        // Fetch department names for all department IDs
+                                        LaunchedEffect(allPhases) {
+                                            val allDepartmentIds = allPhases.flatMap { it.departments.keys }.distinct()
+                                            if (allDepartmentIds.isNotEmpty()) {
+                                                coroutineScope.launch {
+                                                    val names = approverProjectViewModel.getDepartmentNamesByIds(allDepartmentIds)
+                                                    departmentNameMap = names
+                                                }
+                                            }
+                                        }
+                                        
+                                        val allPhaseBreakdowns = remember(allPhases, projectExpenses, departmentNameMap) {
                                             allPhases.map { phase ->
                                                 // Calculate department breakdown for this phase
                                                 val approvedExpenses = projectExpenses.filter { it.status.name == "APPROVED" && it.phaseId == phase.id }
@@ -976,12 +1010,14 @@ fun ApproverProjectDashboardScreen(
                                                     .filter { it.key.isNotEmpty() }
                                                     .mapValues { entry -> entry.value.sumOf { it.amount } }
                                                 
-                                                val breakdown = phase.departments.entries.map { (department, allocatedBudget) ->
-                                                    val spent = spendByDepartment[department] ?: 0.0
+                                                val breakdown = phase.departments.entries.map { (departmentId, allocatedBudget) ->
+                                                    // Get department name from map, or use ID if name not found
+                                                    val departmentName = departmentNameMap[departmentId] ?: departmentId
+                                                    val spent = spendByDepartment[departmentId] ?: spendByDepartment[departmentName] ?: 0.0
                                                     val remaining = maxOf(0.0, allocatedBudget - spent)
                                                     val usedPercentage = if (allocatedBudget > 0) (spent / allocatedBudget) * 100 else 0.0
                                                     com.deeksha.avr.model.DepartmentBudgetBreakdown(
-                                                        department = department,
+                                                        department = departmentName, // Use name instead of ID
                                                         budgetAllocated = allocatedBudget,
                                                         spent = spent,
                                                         remaining = remaining,
@@ -1016,7 +1052,27 @@ fun ApproverProjectDashboardScreen(
                                             PhaseBudgetsSection(
                                                 title = pbAll.phaseTitle.ifEmpty { "Phase ${idx2 + 1}" },
                                                 departments = pbAll.departments,
-                                                onNavigateToDepartmentDetail = { dept -> onNavigateToDepartmentDetail(projectId, dept) },
+                                                onNavigateToDepartmentDetail = { dept -> 
+                                                // Check if dept is already in full format (phaseId_departmentName)
+                                                // The department name from breakdown might be:
+                                                // 1. Display name (if departmentNameMap had values) - e.g., "Stage 1"
+                                                // 2. Full format (if departmentNameMap was empty) - e.g., "phaseId_Stage 1"
+                                                val fullDeptName = if (dept.contains("_") && !dept.startsWith("Others_")) {
+                                                    // Check if it starts with the current phaseId
+                                                    if (dept.startsWith("${pbAll.phaseId}_")) {
+                                                        dept // Already in correct full format
+                                                    } else {
+                                                        // It's in full format but for a different phase, reconstruct for current phase
+                                                        // Extract the display name and reconstruct
+                                                        val displayName = dept.substringAfter("_")
+                                                        "${pbAll.phaseId}_$displayName"
+                                                    }
+                                                } else {
+                                                    // It's a display name, construct full format
+                                                    "${pbAll.phaseId}_$dept"
+                                                }
+                                                onNavigateToDepartmentDetail(projectId, fullDeptName)
+                                            },
                                                 onAddDepartment = { deptName, amount ->
                                                     approverProjectViewModel.addDepartmentToPhase(
                                                         projectId = projectId,
@@ -1384,7 +1440,7 @@ private fun DepartmentCard(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             TruncatedTextWithPopup(
-                text = department.department,
+                text = FormatUtils.getDepartmentDisplayName(department.department),
                 maxLength = 10,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -1434,7 +1490,7 @@ private fun LegendItem(
         Spacer(modifier = Modifier.width(8.dp))
         Column {
             TruncatedTextWithPopup(
-                text = department,
+                text = FormatUtils.getDepartmentDisplayName(department),
                 maxLength = 10,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -4162,7 +4218,11 @@ private fun PhaseBudgetsSection(
                 items(uniqueDepartments) { department ->
                     DepartmentBudgetCard(
                         department = department,
-                        onClick = { onNavigateToDepartmentDetail(department.department) }
+                        onClick = { 
+                            // Pass full format: phaseId_departmentName so DepartmentDetailScreen can filter by phase
+                            val fullDepartmentName = "${phaseId}_${department.department}"
+                            onNavigateToDepartmentDetail(fullDepartmentName)
+                        }
                     )
                 }
                 
@@ -4425,7 +4485,7 @@ private fun DepartmentBudgetCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TruncatedTextWithPopup(
-                    text = department.department,
+                    text = FormatUtils.getDepartmentDisplayName(department.department),
                     maxLength = 10,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
