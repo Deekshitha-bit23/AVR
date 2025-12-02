@@ -4381,7 +4381,7 @@ private fun PhaseBudgetsSection(
                                 
                                 android.util.Log.d("ApproverProjectDashboard", "💾 Saving department from UI:")
                                 android.util.Log.d("ApproverProjectDashboard", "  📝 Name: ${newDeptName.trim()}")
-                                android.util.Log.d("ApproverProjectDashboard", "  🔧 ContractorMode: $newDeptContractorMode")
+                                android.util.Log.d("ApproverProjectDashboard", "  🔧 ContractorMode enum: $newDeptContractorMode (${newDeptContractorMode.name})")
                                 android.util.Log.d("ApproverProjectDashboard", "  📋 Total LineItems before filter: ${newDeptLineItems.size}")
                                 android.util.Log.d("ApproverProjectDashboard", "  ✅ Valid LineItems after filter: ${validLineItems.size}")
                                 

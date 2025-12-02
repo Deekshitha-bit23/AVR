@@ -2220,31 +2220,49 @@ class ProjectRepository @Inject constructor(
                 "updatedAt" to now
             )
             
-            Log.d("ProjectRepository", "  💾 Final data to save - contractorMode: ${dataToSave["contractorMode"]}, lineItems count: ${(dataToSave["lineItems"] as? List<*>)?.size}")
+            Log.d("ProjectRepository", "  💾 Final data to save:")
+            Log.d("ProjectRepository", "    contractorMode: '${dataToSave["contractorMode"]}' (type: ${dataToSave["contractorMode"]?.javaClass?.simpleName})")
+            Log.d("ProjectRepository", "    lineItems count: ${(dataToSave["lineItems"] as? List<*>)?.size}")
+            Log.d("ProjectRepository", "    departmentToSave.contractorMode: '${departmentToSave.contractorMode}'")
             
             val departmentId = if (existingDept.documents.isNotEmpty()) {
                 // Update existing department - preserve createdAt
                 val existingId = existingDept.documents.first().id
-                val existingCreatedAt = existingDept.documents.first().getTimestamp("createdAt")
+                val existingDoc = existingDept.documents.first()
+                val existingContractorMode = existingDoc.getString("contractorMode")
+                Log.d("ProjectRepository", "  🔄 Updating existing department: $existingId")
+                Log.d("ProjectRepository", "    Existing contractorMode in Firestore: '$existingContractorMode'")
+                Log.d("ProjectRepository", "    New contractorMode to save: '${dataToSave["contractorMode"]}'")
+                
+                val existingCreatedAt = existingDoc.getTimestamp("createdAt")
                 if (existingCreatedAt != null) {
                     dataToSave["createdAt"] = existingCreatedAt
                 }
-                Log.d("ProjectRepository", "  🔄 Updating existing department: $existingId")
                 Log.d("ProjectRepository", "  📤 Sending to Firestore - dataToSave keys: ${dataToSave.keys}")
+                Log.d("ProjectRepository", "  📤 contractorMode value: '${dataToSave["contractorMode"]}'")
                 Log.d("ProjectRepository", "  📤 lineItems in dataToSave: ${(dataToSave["lineItems"] as? List<*>)?.size ?: 0} items")
                 departmentsCol.document(existingId).set(dataToSave).await()
                 
                 // Verify what was actually saved
                 val savedDoc = departmentsCol.document(existingId).get().await()
+                val savedContractorMode = savedDoc.getString("contractorMode")
                 val savedLineItems = savedDoc.get("lineItems")
                 Log.d("ProjectRepository", "  ✅ Verified saved document:")
                 Log.d("ProjectRepository", "    Document ID: $existingId")
+                Log.d("ProjectRepository", "    Saved contractorMode: '$savedContractorMode' (type: ${savedContractorMode?.javaClass?.simpleName})")
                 Log.d("ProjectRepository", "    Saved lineItems type: ${savedLineItems?.javaClass?.simpleName}")
                 Log.d("ProjectRepository", "    Saved lineItems count: ${(savedLineItems as? List<*>)?.size ?: 0}")
                 if (savedLineItems is List<*>) {
                     savedLineItems.forEachIndexed { idx, item ->
                         Log.d("ProjectRepository", "      [$idx] $item")
                     }
+                }
+                
+                // Verify contractorMode was saved correctly
+                if (savedContractorMode != dataToSave["contractorMode"]) {
+                    Log.e("ProjectRepository", "  ⚠️ MISMATCH! Expected contractorMode '${dataToSave["contractorMode"]}' but got '$savedContractorMode'")
+                } else {
+                    Log.d("ProjectRepository", "  ✅ ContractorMode saved correctly: '$savedContractorMode'")
                 }
                 
                 Log.d("ProjectRepository", "✅ Updated existing department: $existingId with phaseId=$phaseId, projectId=$projectId, contractorMode=${departmentToSave.contractorMode}, lineItems=${departmentToSave.lineItems.size}")
@@ -2255,20 +2273,30 @@ class ProjectRepository @Inject constructor(
                 dataToSave["createdAt"] = departmentToSave.createdAt
                 Log.d("ProjectRepository", "  🆕 Creating new department: ${newDoc.id}")
                 Log.d("ProjectRepository", "  📤 Sending to Firestore - dataToSave keys: ${dataToSave.keys}")
+                Log.d("ProjectRepository", "  📤 contractorMode value: '${dataToSave["contractorMode"]}'")
                 Log.d("ProjectRepository", "  📤 lineItems in dataToSave: ${(dataToSave["lineItems"] as? List<*>)?.size ?: 0} items")
                 departmentsCol.document(newDoc.id).set(dataToSave).await()
                 
                 // Verify what was actually saved
                 val savedDoc = departmentsCol.document(newDoc.id).get().await()
+                val savedContractorMode = savedDoc.getString("contractorMode")
                 val savedLineItems = savedDoc.get("lineItems")
                 Log.d("ProjectRepository", "  ✅ Verified saved document:")
                 Log.d("ProjectRepository", "    Document ID: ${newDoc.id}")
+                Log.d("ProjectRepository", "    Saved contractorMode: '$savedContractorMode' (type: ${savedContractorMode?.javaClass?.simpleName})")
                 Log.d("ProjectRepository", "    Saved lineItems type: ${savedLineItems?.javaClass?.simpleName}")
                 Log.d("ProjectRepository", "    Saved lineItems count: ${(savedLineItems as? List<*>)?.size ?: 0}")
                 if (savedLineItems is List<*>) {
                     savedLineItems.forEachIndexed { idx, item ->
                         Log.d("ProjectRepository", "      [$idx] $item")
                     }
+                }
+                
+                // Verify contractorMode was saved correctly
+                if (savedContractorMode != dataToSave["contractorMode"]) {
+                    Log.e("ProjectRepository", "  ⚠️ MISMATCH! Expected contractorMode '${dataToSave["contractorMode"]}' but got '$savedContractorMode'")
+                } else {
+                    Log.d("ProjectRepository", "  ✅ ContractorMode saved correctly: '$savedContractorMode'")
                 }
                 
                 Log.d("ProjectRepository", "✅ Created new department: ${newDoc.id} with phaseId=$phaseId, projectId=$projectId, contractorMode=${departmentToSave.contractorMode}, lineItems=${departmentToSave.lineItems.size}")
