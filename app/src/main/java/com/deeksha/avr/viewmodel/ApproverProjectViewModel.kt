@@ -3,6 +3,7 @@ package com.deeksha.avr.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deeksha.avr.model.Expense
+import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.model.Phase
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.repository.ExpenseRepository
@@ -21,6 +22,9 @@ import com.deeksha.avr.model.CategoryBudget
 import com.deeksha.avr.model.DepartmentBudgetBreakdown
 import com.deeksha.avr.model.ProjectBudgetSummary
 import com.deeksha.avr.model.PhaseBreakdown
+import com.deeksha.avr.model.Department
+import com.deeksha.avr.model.DepartmentDraft
+import com.deeksha.avr.model.PhaseWithDepartments
 
 @HiltViewModel
 class ApproverProjectViewModel @Inject constructor(
@@ -42,6 +46,10 @@ class ApproverProjectViewModel @Inject constructor(
     // Store all phases (unfiltered) for "View All Phases" functionality
     private val _allPhases = MutableStateFlow<List<Phase>>(emptyList())
     val allPhases: StateFlow<List<Phase>> = _allPhases.asStateFlow()
+    
+    // Store phases with departments from subcollection
+    private val _phasesWithDepartments = MutableStateFlow<List<PhaseWithDepartments>>(emptyList())
+    val phasesWithDepartments: StateFlow<List<PhaseWithDepartments>> = _phasesWithDepartments.asStateFlow()
     
     private val _projectExpenses = MutableStateFlow<List<Expense>>(emptyList())
     val projectExpenses: StateFlow<List<Expense>> = _projectExpenses.asStateFlow()
@@ -121,6 +129,118 @@ class ApproverProjectViewModel @Inject constructor(
         }
     }
     
+    /**
+     * Add department with full details (contractor mode, line items) as separate document
+     */
+    fun addDepartmentWithDetailsToPhase(
+        projectId: String,
+        phaseId: String,
+        departmentDraft: DepartmentDraft
+    ) {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("ApproverProjectViewModel", "🚀 addDepartmentWithDetailsToPhase called")
+                android.util.Log.d("ApproverProjectViewModel", "  📝 DepartmentDraft received:")
+                android.util.Log.d("ApproverProjectViewModel", "    Name: '${departmentDraft.departmentName}'")
+                android.util.Log.d("ApproverProjectViewModel", "    ContractorMode: ${departmentDraft.contractorMode}")
+                android.util.Log.d("ApproverProjectViewModel", "    LineItems count: ${departmentDraft.lineItems.size}")
+                departmentDraft.lineItems.forEachIndexed { index, item ->
+                    android.util.Log.d("ApproverProjectViewModel", "      [$index] itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
+                }
+                
+                // Validate inputs
+                if (projectId.isBlank() || phaseId.isBlank()) {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ Invalid projectId or phaseId")
+                    return@launch
+                }
+                
+                if (departmentDraft.departmentName.isBlank()) {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ Department name is blank")
+                    return@launch
+                }
+                
+                // Get customerId for this project
+                val customerId = projectRepository.findCustomerIdForProject(projectId)
+                if (customerId == null) {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ CustomerId not found for project: $projectId")
+                    return@launch
+                }
+                android.util.Log.d("ApproverProjectViewModel", "✅ Found customerId: $customerId")
+                
+                // Get phase to check if department name matches phase name
+                val phases = try {
+                    projectRepository.getPhasesForProject(projectId)
+                } catch (e: Exception) {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ Error getting phases: ${e.message}", e)
+                    emptyList()
+                }
+                
+                val phase = phases.firstOrNull { it.id == phaseId }
+                
+                // Prevent department name from being the same as phase name
+                if (phase != null && departmentDraft.departmentName.trim().equals(phase.phaseName.trim(), ignoreCase = true)) {
+                    android.util.Log.w("ApproverProjectViewModel", "⚠️ Department name matches phase name, skipping")
+                    return@launch
+                }
+                
+                // Convert DepartmentDraft to Department with error handling
+                android.util.Log.d("ApproverProjectViewModel", "🔄 Converting DepartmentDraft to Department...")
+                val department = try {
+                    val dept = Department.fromDepartmentDraft(departmentDraft, phaseId, projectId)
+                    android.util.Log.d("ApproverProjectViewModel", "✅ Conversion successful:")
+                    android.util.Log.d("ApproverProjectViewModel", "    Name: '${dept.name}'")
+                    android.util.Log.d("ApproverProjectViewModel", "    ContractorMode: ${dept.contractorMode}")
+                    android.util.Log.d("ApproverProjectViewModel", "    LineItems count: ${dept.lineItems.size}")
+                    dept.lineItems.forEachIndexed { index, item ->
+                        android.util.Log.d("ApproverProjectViewModel", "      [$index] itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
+                    }
+                    dept
+                } catch (e: Exception) {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ Error converting DepartmentDraft: ${e.message}", e)
+                    android.util.Log.w("ApproverProjectViewModel", "⚠️ Falling back to fromNameAndBudget (will lose lineItems!)")
+                    // Fallback to simple department creation
+                    Department.fromNameAndBudget(
+                        departmentDraft.departmentName,
+                        if (departmentDraft.lineItems.isNotEmpty()) {
+                            try {
+                                departmentDraft.lineItems.sumOf { it.total }
+                            } catch (e2: Exception) {
+                                0.0
+                            }
+                        } else {
+                            0.0
+                        },
+                        phaseId,
+                        projectId
+                    )
+                }
+                
+                // Save department as separate document
+                android.util.Log.d("ApproverProjectViewModel", "💾 Calling saveDepartmentToPhase...")
+                val result = try {
+                    projectRepository.saveDepartmentToPhase(
+                        customerId = customerId,
+                        projectId = projectId,
+                        phaseId = phaseId,
+                        department = department
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ Error saving department: ${e.message}", e)
+                    Result.failure(e)
+                }
+                
+                if (result.isSuccess) {
+                    android.util.Log.d("ApproverProjectViewModel", "✅ Department saved successfully, reloading budget summary")
+                    loadProjectBudgetSummary(projectId)
+                } else {
+                    android.util.Log.e("ApproverProjectViewModel", "❌ Failed to save department: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ApproverProjectViewModel", "❌ Error adding department: ${e.message}", e)
+            }
+        }
+    }
+    
     fun selectProject(project: Project) {
         _selectedProject.value = project
         project.id?.let { loadProjectBudgetSummary(it) }
@@ -137,6 +257,13 @@ class ApproverProjectViewModel @Inject constructor(
     }
     
     fun loadProjectBudgetSummary(projectId: String) {
+        // Validate projectId to prevent crashes
+        if (projectId.isBlank()) {
+            android.util.Log.e("ApproverProjectViewModel", "Cannot load project budget summary: projectId is empty")
+            _error.value = "Invalid project ID"
+            return
+        }
+        
         // If project is already loaded and matches, skip reloading
         if (_selectedProject.value?.id == projectId && _allPhases.value.isNotEmpty() && _projectExpenses.value.isNotEmpty()) {
             return
@@ -162,14 +289,21 @@ class ApproverProjectViewModel @Inject constructor(
                         async { project }
                     }
                     
-                    val phasesDeferred = async { projectRepository.getPhasesForProject(projectId) }
+                    // Use getPhasesWithDepartmentsForProject to fetch departments from subcollection
+                    val phasesWithDeptsDeferred = async { projectRepository.getPhasesWithDepartmentsForProject(projectId) }
                     val expensesDeferred = async { 
                         expenseRepository.getProjectExpenses(projectId).first() 
                     }
                     
                     project = projectDeferred.await()
-                    phases = phasesDeferred.await()
+                    val phasesWithDepts = phasesWithDeptsDeferred.await()
                     initialExpenses = expensesDeferred.await()
+                    
+                    // Extract phases from PhaseWithDepartments for backward compatibility
+                    phases = phasesWithDepts.map { it.phase }
+                    
+                    // Store phases with departments
+                    _phasesWithDepartments.value = phasesWithDepts
                 }
                 
                 if (project == null) {
@@ -213,25 +347,15 @@ class ApproverProjectViewModel @Inject constructor(
     
     private suspend fun updateBudgetSummary(project: Project, phases: List<Phase>, expenses: List<Expense>) {
         try {
-            // Fetch department names for all department IDs
-            val allDepartmentIds = phases.flatMap { it.departments.keys }.distinct()
-            val departmentNameMap = if (allDepartmentIds.isNotEmpty()) {
-                getDepartmentNamesByIds(allDepartmentIds)
-            } else {
-                emptyMap()
-            }
+            // Use departments from subcollection instead of phase.departments dictionary
+            val phasesWithDeptsList = _phasesWithDepartments.value
             
-            // Calculate total budget from all enabled phases' departments (sum of all department budgets)
-            // Exclude anonymous (deleted) departments from budget calculation
-            val totalBudget = if (phases.isNotEmpty()) {
-                // Sum all department budgets across all enabled phases only
-                // Exclude anonymous departments
-                phases
-                    .filter { it.isEnabled } // Only count enabled phases
-                    .sumOf { phase ->
-                        phase.departments.filter { (deptName, _) ->
-                            phase.isanonymous[deptName] != true // Exclude anonymous departments
-                        }.values.sum()
+            // Calculate total budget from all enabled phases' departments from subcollection
+            val totalBudget = if (phasesWithDeptsList.isNotEmpty()) {
+                phasesWithDeptsList
+                    .filter { it.phase.isEnabled } // Only count enabled phases
+                    .sumOf { phaseWithDepts ->
+                        phaseWithDepts.departments.sumOf { it.totalBudget }
                     }
             } else {
                 // Fallback to project.budget if no phases
@@ -247,16 +371,36 @@ class ApproverProjectViewModel @Inject constructor(
             val categoryBreakdown = calculateCategoryBreakdown(expenses, totalBudget)
             
             // Build phase-wise breakdowns - FILTER: only show enabled phases in overview
-            // This will be filtered for overview display, but all phases will be available for "View All Phases"
-            val phaseBreakdowns = if (phases.isNotEmpty()) {
-                phases
-                    .filter { it.isEnabled } // Only show enabled phases in overview
-                    .map { phase ->
-                        // Exclude anonymous departments from phase breakdown
-                        val nonAnonymousDepartments = phase.departments.filter { (deptName, _) ->
-                            phase.isanonymous[deptName] != true
+            // Use departments from subcollection instead of phase.departments dictionary
+            // phasesWithDeptsList is already declared above, reuse it
+            val phaseBreakdowns = if (phasesWithDeptsList.isNotEmpty()) {
+                phasesWithDeptsList
+                    .filter { it.phase.isEnabled } // Only show enabled phases in overview
+                    .map { phaseWithDepts ->
+                        val phase = phaseWithDepts.phase
+                        // Use departments from subcollection
+                        val departmentsFromSubcollection = phaseWithDepts.departments
+                        
+                        // Build breakdown from actual department data
+                        val breakdown = departmentsFromSubcollection.map { dept ->
+                            val deptExpenses = expenses.filter { 
+                                it.department == dept.name && 
+                                it.phaseId == phase.id &&
+                                it.status.name == "APPROVED"
+                            }
+                            val spent = deptExpenses.sumOf { it.amount }
+                            val remaining = dept.totalBudget - spent
+                            val percentage = if (dept.totalBudget > 0) (spent / dept.totalBudget * 100) else 0.0
+                            
+                            DepartmentBudgetBreakdown(
+                                department = dept.name,
+                                budgetAllocated = dept.totalBudget,
+                                spent = spent,
+                                remaining = remaining,
+                                percentage = percentage
+                            )
                         }
-                        val breakdown = calculateDepartmentBreakdownFromMap(expenses, nonAnonymousDepartments, phase.isanonymous, departmentNameMap)
+                        
                         PhaseBreakdown(
                             phaseId = phase.id,
                             phaseTitle = if (phase.phaseName.isNotEmpty()) phase.phaseName else "Phase ${phase.phaseNumber}",
@@ -269,9 +413,9 @@ class ApproverProjectViewModel @Inject constructor(
             } else emptyList()
 
             // Collect all anonymous departments from all phases
-            val allAnonymousDepartments = phases.flatMap { phase ->
-                phase.isanonymous.filter { it.value == true }.keys
-            }.toSet()
+            // Note: Anonymous departments are no longer tracked in phase.isanonymous
+            // They are handled by checking if department exists in subcollection
+            val allAnonymousDepartments = emptySet<String>()
             
             val departmentBreakdown = if (phaseBreakdowns.isNotEmpty()) {
                 // aggregate across phases
@@ -281,11 +425,8 @@ class ApproverProjectViewModel @Inject constructor(
                         merged[d.department] = (merged[d.department] ?: 0.0) + d.budgetAllocated
                     }
                 }
-                // Pass anonymous departments map from all phases
-                val allPhasesAnonymousMap = phases.flatMap { phase ->
-                    phase.isanonymous.map { it.key to it.value }
-                }.toMap()
-                calculateDepartmentBreakdownFromMap(expenses, merged, allPhasesAnonymousMap, departmentNameMap)
+                // Pass empty anonymous departments map since we're using subcollection
+                calculateDepartmentBreakdownFromMap(expenses, merged, emptyMap(), emptyMap())
             } else {
                 calculateDepartmentBreakdown(expenses, project)
             }
@@ -563,41 +704,27 @@ class ApproverProjectViewModel @Inject constructor(
     
     suspend fun updateDepartmentBudgetInAllPhases(projectId: String, departmentName: String, newBudget: Double): Result<Unit> {
         return try {
-            // Use cached phases if available, otherwise fetch
-            val phases = _allPhases.value.ifEmpty { 
-                projectRepository.getPhasesForProject(projectId) 
+            // Use departments from subcollection instead of phase.departments dictionary
+            val phasesWithDeptsList = _phasesWithDepartments.value.ifEmpty {
+                projectRepository.getPhasesWithDepartmentsForProject(projectId)
             }
-            // Use case-insensitive matching to find departments
-            val results = phases.mapNotNull { phase ->
-                // Find department with case-insensitive matching
-                val matchingDeptName = phase.departments.keys.firstOrNull { 
-                    it.trim().equals(departmentName.trim(), ignoreCase = true) 
+            
+            // Find departments with matching name across all phases
+            val results = phasesWithDeptsList.mapNotNull { phaseWithDepts ->
+                val matchingDept = phaseWithDepts.departments.firstOrNull { 
+                    it.name.trim().equals(departmentName.trim(), ignoreCase = true) 
                 }
                 
-                if (matchingDeptName != null) {
-                    projectRepository.updateDepartmentBudgetInPhase(projectId, phase.id, matchingDeptName, newBudget)
+                if (matchingDept != null) {
+                    projectRepository.updateDepartmentBudgetInPhase(projectId, phaseWithDepts.phase.id, matchingDept.name, newBudget)
                 } else {
                     null
                 }
             }
             
             if (results.isNotEmpty() && results.all { it.isSuccess }) {
-                // Optimistically update phases with new budget values before refreshing UI
-                val updatedPhases = phases.map { phase ->
-                    val matchingDeptName = phase.departments.keys.firstOrNull { 
-                        it.trim().equals(departmentName.trim(), ignoreCase = true) 
-                    }
-                    if (matchingDeptName != null) {
-                        // Create updated phase with new budget
-                        val updatedDepartments = phase.departments.toMutableMap()
-                        updatedDepartments[matchingDeptName] = newBudget
-                        phase.copy(departments = updatedDepartments)
-                    } else {
-                        phase
-                    }
-                }
-                // Optimistically update UI immediately with new budget values
-                refreshPhasesAndSummaryOptimized(projectId, departmentName, newBudget, updatedPhases)
+                // Refresh project data to get updated budgets
+                loadProjectBudgetSummary(projectId)
                 Result.success(Unit)
             } else {
                 val firstFailure = results.firstOrNull { it.isFailure }
@@ -803,6 +930,13 @@ class ApproverProjectViewModel @Inject constructor(
      * Load phase request count only (faster, for badge display)
      */
     fun loadPhaseRequestCount(projectId: String) {
+        // Validate projectId to prevent crashes
+        if (projectId.isBlank()) {
+            android.util.Log.e("ApproverProjectViewModel", "Cannot load phase request count: projectId is empty")
+            _phaseRequestCount.value = 0
+            return
+        }
+        
         viewModelScope.launch {
             try {
                 val requests = projectRepository.getAllPendingPhaseRequests(projectId)

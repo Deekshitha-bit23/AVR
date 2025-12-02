@@ -5,6 +5,10 @@ import android.content.SharedPreferences
 import com.deeksha.avr.model.PhaseDraft
 import com.deeksha.avr.model.PhaseDraftSerializable
 import com.deeksha.avr.model.ProjectDraft
+import com.deeksha.avr.model.DepartmentBudget
+import com.deeksha.avr.model.DepartmentDraft
+import com.deeksha.avr.model.ContractorMode
+import com.deeksha.avr.model.LineItem
 import com.google.gson.Gson
 import java.util.Date
 
@@ -219,7 +223,12 @@ class ProjectDraftManager(private val context: Context) {
             phaseName = phase.phaseName,
             startDate = phase.start?.time,
             endDate = phase.end?.time,
-            departments = phase.departments.toList(),
+            departments = phase.departments.map { deptDraft ->
+                DepartmentBudget(
+                    departmentName = deptDraft.departmentName,
+                    allocatedBudget = deptDraft.totalBudget
+                )
+            },
             categories = phase.categories.toList()
         )
     }
@@ -232,7 +241,25 @@ class ProjectDraftManager(private val context: Context) {
             phaseName = serializable.phaseName,
             start = serializable.startDate?.let { Date(it) },
             end = serializable.endDate?.let { Date(it) },
-            departments = serializable.departments.toMutableList(),
+            departments = serializable.departments.map { deptBudget ->
+                // Convert DepartmentBudget to DepartmentDraft
+                // Create a DepartmentDraft with a line item to match the budget
+                DepartmentDraft(
+                    departmentName = deptBudget.departmentName,
+                    contractorMode = ContractorMode.LABOUR_ONLY,
+                    lineItems = if (deptBudget.allocatedBudget > 0) {
+                        mutableListOf(LineItem(
+                            itemType = "Budget",
+                            item = "Total Budget",
+                            spec = "",
+                            quantity = 1.0,
+                            unitPrice = deptBudget.allocatedBudget
+                        ))
+                    } else {
+                        mutableListOf()
+                    }
+                )
+            }.toMutableList(),
             categories = serializable.categories.toMutableList()
         )
     }

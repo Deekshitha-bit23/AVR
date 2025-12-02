@@ -196,6 +196,16 @@ fun AddExpenseScreen(
     var showCategoryDropdown by remember { mutableStateOf(false) }
     var isOtherCategorySelected by remember { mutableStateOf(false) }
     var showBudgetExceededDialog by remember { mutableStateOf(false) }
+    var showItemTypeDropdown by remember { mutableStateOf(false) }
+    var showItemDropdown by remember { mutableStateOf(false) }
+    var showSpecDropdown by remember { mutableStateOf(false) }
+    
+    // Initialize thickness with default value
+    LaunchedEffect(Unit) {
+        if (formData.thickness.isEmpty()) {
+            expenseViewModel.updateFormField("thickness", "16 mm")
+        }
+    }
     
     // LazyListState for auto-scrolling to error fields
     val listState = rememberLazyListState()
@@ -329,6 +339,27 @@ fun AddExpenseScreen(
     // Set the selected project in the view model so departments can be loaded
     LaunchedEffect(project) {
         expenseViewModel.setSelectedProject(project)
+    }
+    
+    // Load departments from subcollection when phase is selected
+    LaunchedEffect(formData.phaseId) {
+        if (formData.phaseId.isNotEmpty() && project.id != null) {
+            expenseViewModel.loadDepartmentsForPhase(project.id!!, formData.phaseId)
+        } else {
+            // Clear itemTypes when phase is cleared
+            expenseViewModel.updateFormField("department", "")
+        }
+    }
+    
+    // Observe departments from subcollection and update itemTypes when department is selected
+    val departmentsFromSubcollection by expenseViewModel.departmentsFromSubcollection.collectAsState()
+    LaunchedEffect(formData.department, departmentsFromSubcollection.size) {
+        // When departments are loaded and a department is selected, ensure itemTypes are updated
+        if (formData.department.isNotEmpty() && departmentsFromSubcollection.isNotEmpty()) {
+            android.util.Log.d("AddExpenseScreen", "🔄 Department '${formData.department}' selected, departments loaded: ${departmentsFromSubcollection.size}, triggering itemTypes update")
+            // The updateItemTypes is called in updateFormField, but we can also trigger it here if needed
+            // Actually, it's already handled in updateFormField("department"), so this is just for logging
+        }
     }
     
     // Load expense data if editing
@@ -699,105 +730,7 @@ fun AddExpenseScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Date Field - Pill-shaped button
-                        Column(
-                            modifier = Modifier.onGloballyPositioned { coordinates ->
-                                fieldPositions["date"] = coordinates.positionInParent().y
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Date",
-                                    fontSize = 16.sp,
-                                    color = Color.Black,
-                                    fontWeight = FontWeight.Normal
-                                )
-                                // Format date display
-                                val displayDate = if (formData.date.isNotEmpty()) {
-                                    try {
-                                        val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                                        val outputFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                                        val date = inputFormat.parse(formData.date)
-                                        date?.let { outputFormat.format(it) } ?: formData.date
-                                    } catch (e: Exception) {
-                                        formData.date
-                                    }
-                                } else {
-                                    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
-                                }
-                                
-                                TextButton(
-                                    onClick = { showDatePicker = true },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = Color.Black
-                                    ),
-                                    shape = RoundedCornerShape(20.dp),
-                                    modifier = Modifier
-                                        .background(
-                                            Color(0xFFF5F5F5),
-                                            shape = RoundedCornerShape(20.dp)
-                                        )
-                                ) {
-                                    Text(
-                                        text = displayDate,
-                                        fontSize = 14.sp,
-                                        color = Color.Black
-                                    )
-                                }
-                            }
-                            // Inline error for Date field
-                            getFieldError("date")?.let { errorMsg ->
-                                Text(
-                                    text = errorMsg,
-                                    color = Color(0xFFD32F2F),
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-                                )
-                            }
-                        }
-                        
-                        // Amount Field
-                        Column(
-                            modifier = Modifier.onGloballyPositioned { coordinates ->
-                                fieldPositions["amount"] = coordinates.positionInParent().y
-                            }
-                        ) {
-                            Text(
-                                text = "Amount",
-                                fontSize = 16.sp,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                            OutlinedTextField(
-                                value = formatNumberWithCommas(formData.amount),
-                                onValueChange = { newValue ->
-                                    // Remove commas and update the raw value
-                                    val cleanedValue = removeCommas(newValue)
-                                    expenseViewModel.updateFormField("amount", cleanedValue)
-                                },
-                                placeholder = { Text("0", color = Color(0xFF999999)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.fillMaxWidth(),
-                                isError = getFieldError("amount") != null,
-                                supportingText = getFieldError("amount")?.let { 
-                                    { Text(it, color = Color(0xFFD32F2F)) }
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = if (getFieldError("amount") != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
-                                    unfocusedBorderColor = if (getFieldError("amount") != null) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                    focusedTextColor = Color.Black,
-                                    unfocusedTextColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                singleLine = true
-                            )
-                        }
-                        
-                        // Phase Field
+                        // Phase Field - First field as per screenshot
                         Column(
                             modifier = Modifier.onGloballyPositioned { coordinates ->
                                 fieldPositions["phase"] = coordinates.positionInParent().y
@@ -1200,202 +1133,440 @@ fun AddExpenseScreen(
                             }
                         }
                         
-                        // Category Field
+                        // Date Field - Third field as per screenshot
                         Column(
                             modifier = Modifier.onGloballyPositioned { coordinates ->
-                                fieldPositions["category"] = coordinates.positionInParent().y
+                                fieldPositions["date"] = coordinates.positionInParent().y
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                    text = "Date",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                    fontWeight = FontWeight.Normal
+                                )
+                                // Format date display
+                                val displayDate = if (formData.date.isNotEmpty()) {
+                                    try {
+                                        val inputFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                        val outputFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                        val date = inputFormat.parse(formData.date)
+                                        date?.let { outputFormat.format(it) } ?: formData.date
+                                    } catch (e: Exception) {
+                                        formData.date
+                                    }
+                                } else {
+                                    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
+                                }
+                                
+                                TextButton(
+                                    onClick = { showDatePicker = true },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier
+                                        .background(
+                                            Color(0xFFF5F5F5),
+                                            shape = RoundedCornerShape(20.dp)
+                                        )
+                                ) {
+                                    Text(
+                                        text = displayDate,
+                                        fontSize = 14.sp,
+                                        color = Color.Black
+                                    )
+                                }
+                            }
+                            // Inline error for Date field
+                            getFieldError("date")?.let { errorMsg ->
+                                Text(
+                                    text = errorMsg,
+                                    color = Color(0xFFD32F2F),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                )
+                            }
+                        }
+                        
+                        // Sub-category (ItemType) Field
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["itemType"] = coordinates.positionInParent().y
                             }
                         ) {
                             Text(
-                                text = "Category",
+                                text = "Sub-category (Global)",
                                 fontSize = 16.sp,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
-                            val categoryPhase = phases.find { it.id == formData.phaseId }
-                            val isCategoryEnabled = !isProjectDisabled && 
-                                categoryPhase != null && 
-                                !isPhaseDisabled(categoryPhase) &&
-                                formData.department.isNotEmpty()
+                            val isDepartmentSelected = formData.department.isNotEmpty()
+                            val itemTypes by expenseViewModel.itemTypes.collectAsState()
                             
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            // Debug log
+                            LaunchedEffect(itemTypes, formData.department) {
+                                android.util.Log.d("AddExpenseScreen", "🔍 ItemTypes updated: ${itemTypes.size} items for department: ${formData.department}")
+                                itemTypes.forEach { android.util.Log.d("AddExpenseScreen", "  - $it") }
+                            }
+                            
                                 ExposedDropdownMenuBox(
-                                    expanded = showCategoryDropdown && isCategoryEnabled,
+                                expanded = showItemTypeDropdown,
                                     onExpandedChange = { 
-                                        if (isCategoryEnabled) {
-                                            showCategoryDropdown = !showCategoryDropdown
+                                    if (isDepartmentSelected) {
+                                        showItemTypeDropdown = !showItemTypeDropdown
                                         }
-                                    },
-                                    modifier = Modifier.weight(1f)
+                                }
                                 ) {
-                                    val categoryError = getFieldError("category")
-                                    var showCategoryPopup by remember { mutableStateOf(false) }
-                                    val categoryInteractionSource = remember { MutableInteractionSource() }
-                                    val isCategoryFocused by categoryInteractionSource.collectIsFocusedAsState()
-                                    val shouldTruncateCategory = formData.category.length > 10 && !isCategoryFocused
-                                    val displayCategory = if (shouldTruncateCategory) formData.category.take(10) + "..." else formData.category
-                                    
                                     OutlinedTextField(
-                                        value = if (isCategoryFocused) formData.category else displayCategory,
-                                        onValueChange = {
-                                            if (isCategoryEnabled) {
-                                                isOtherCategorySelected = false
-                                                // Always update with the full value the user types
-                                                expenseViewModel.updateFormField("category", it)
-                                            }
-                                        },
-                                        interactionSource = categoryInteractionSource,
-                                        enabled = isCategoryEnabled,
-                                        readOnly = !isCategoryEnabled,
+                                    value = formData.itemType,
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    enabled = isDepartmentSelected,
                                         placeholder = { 
                                             Text(
-                                                if (isProjectDisabled) "Project is disabled" 
-                                                else if (categoryPhase != null && isPhaseDisabled(categoryPhase)) "Phase is disabled"
-                                                else if (formData.department.isEmpty()) "Select Department first"
-                                                else "Enter category name",
-                                                color = Color(0xFF999999)
+                                            if (!isDepartmentSelected) "Select Department first" else if (itemTypes.isEmpty()) "No item types available" else "Select Sub-category", 
+                                            color = if (isDepartmentSelected) Color.Black else Color(0xFF999999)
                                             ) 
                                         },
                                         trailingIcon = {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                if (shouldTruncateCategory && formData.category.isNotEmpty() && isCategoryEnabled) {
-                                                    Text(
-                                                        text = "...",
-                                                        fontSize = 14.sp,
-                                                        color = Color(0xFF4285F4),
-                                                        modifier = Modifier
-                                                            .clickable { showCategoryPopup = true }
-                                                            .padding(4.dp)
-                                                    )
-                                                }
-                                                if (isCategoryEnabled) {
-                                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF999999))
-                                                } else {
-                                                    Icon(Icons.Default.Info, contentDescription = "Locked", tint = Color(0xFF999999), modifier = Modifier.size(18.dp))
-                                                }
-                                            }
+                                        Icon(
+                                            Icons.Default.ArrowDropDown, 
+                                            contentDescription = null, 
+                                            tint = if (isDepartmentSelected) Color(0xFF999999) else Color(0xFFCCCCCC)
+                                        )
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .menuAnchor(),
-                                        isError = categoryError != null,
-                                        supportingText = categoryError?.let { 
-                                            { Text(it, color = Color(0xFFD32F2F)) }
-                                        },
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = if (categoryError != null) Color(0xFFD32F2F) else Color(0xFF4285F4),
-                                            unfocusedBorderColor = if (categoryError != null) Color(0xFFD32F2F) else if (isCategoryEnabled) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                        focusedBorderColor = Color(0xFF4285F4),
+                                        unfocusedBorderColor = if (isDepartmentSelected) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
                                             focusedTextColor = Color.Black,
-                                            unfocusedTextColor = if (isCategoryEnabled) Color.Black else Color(0xFF999999),
+                                        unfocusedTextColor = if (isDepartmentSelected) Color.Black else Color(0xFF999999),
                                             disabledBorderColor = Color(0xFFCCCCCC),
                                             disabledTextColor = Color(0xFF999999)
                                         ),
-                                        shape = RoundedCornerShape(8.dp),
-                                        singleLine = true
-                                    )
-                                    
-                                    // Popup for full category name
-                                    if (showCategoryPopup && formData.category.isNotEmpty()) {
-                                        Dialog(
-                                            onDismissRequest = { showCategoryPopup = false },
-                                            properties = DialogProperties(
-                                                dismissOnBackPress = true,
-                                                dismissOnClickOutside = true
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                
+                                ExposedDropdownMenu(
+                                    expanded = showItemTypeDropdown && isDepartmentSelected,
+                                    onDismissRequest = { showItemTypeDropdown = false }
+                                ) {
+                                    if (itemTypes.isEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { 
+                                                Column {
+                                                    Text("No item types available", color = Color(0xFFFF9800))
+                                                    if (isDepartmentSelected) {
+                                                        Text(
+                                                            "Please ensure the department has line items with itemType",
+                                                            fontSize = 12.sp,
+                                                            color = Color(0xFF999999),
+                                                            modifier = Modifier.padding(top = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = { }
+                                        )
+                                    } else {
+                                        itemTypes.forEach { itemType ->
+                                            DropdownMenuItem(
+                                                text = { Text(itemType) },
+                                                onClick = {
+                                                    expenseViewModel.updateFormField("itemType", itemType)
+                                                    showItemTypeDropdown = false
+                                                }
                                             )
-                                        ) {
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            // Show error message if no item types available
+                            if (isDepartmentSelected && itemTypes.isEmpty()) {
+                                Spacer(modifier = Modifier.height(4.dp))
                                             Card(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(16.dp),
-                                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                                shape = RoundedCornerShape(16.dp),
-                                                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                                            ) {
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = Color(0xFFFFF3E0)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "No item types available",
+                                        color = Color(0xFFFF9800),
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                        
+                        // Material (Item) Field
                                                 Column(
-                                                    modifier = Modifier.padding(20.dp)
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["item"] = coordinates.positionInParent().y
+                            }
                                                 ) {
                                                     Text(
-                                                        text = formData.category,
+                                text = "Material",
                                                         fontSize = 16.sp,
                                                         color = Color.Black,
-                                                        modifier = Modifier.padding(bottom = 16.dp)
+                                modifier = Modifier.padding(bottom = 8.dp)
                                                     )
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.End
-                                                    ) {
-                                                        TextButton(onClick = { showCategoryPopup = false }) {
+                            val isItemTypeSelected = formData.itemType.isNotEmpty()
+                            val items = if (isItemTypeSelected) {
+                                expenseViewModel.getItemsForItemType(formData.itemType)
+                            } else {
+                                emptyList()
+                            }
+                            
+                            ExposedDropdownMenuBox(
+                                expanded = showItemDropdown,
+                                onExpandedChange = { 
+                                    if (isItemTypeSelected) {
+                                        showItemDropdown = !showItemDropdown
+                                    }
+                                }
+                            ) {
+                                OutlinedTextField(
+                                    value = formData.item,
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    enabled = isItemTypeSelected,
+                                    placeholder = { 
                                                             Text(
-                                                                text = "Close",
-                                                                color = Color(0xFF007AFF),
-                                                                fontSize = 16.sp
-                                                            )
-                                                        }
+                                            if (!isItemTypeSelected) "Select Sub-category first" else "Select Material", 
+                                            color = if (isItemTypeSelected) Color.Black else Color(0xFF999999)
+                                        ) 
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Default.ArrowDropDown, 
+                                            contentDescription = null, 
+                                            tint = if (isItemTypeSelected) Color(0xFF999999) else Color(0xFFCCCCCC)
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF4285F4),
+                                        unfocusedBorderColor = if (isItemTypeSelected) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                        focusedTextColor = Color.Black,
+                                        unfocusedTextColor = if (isItemTypeSelected) Color.Black else Color(0xFF999999),
+                                        disabledBorderColor = Color(0xFFCCCCCC),
+                                        disabledTextColor = Color(0xFF999999)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                
+                                ExposedDropdownMenu(
+                                    expanded = showItemDropdown && isItemTypeSelected,
+                                    onDismissRequest = { showItemDropdown = false }
+                                ) {
+                                    if (items.isEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("No materials available") },
+                                            onClick = { }
+                                        )
+                                    } else {
+                                        items.forEach { item ->
+                                            DropdownMenuItem(
+                                                text = { Text(item) },
+                                                onClick = {
+                                                    expenseViewModel.updateFormField("item", item)
+                                                    showItemDropdown = false
+                                                }
+                                            )
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                     
-                                    ExposedDropdownMenu(
-                                        expanded = showCategoryDropdown && isCategoryEnabled,
-                                        onDismissRequest = { showCategoryDropdown = false }
+                        // Brand Field (Optional manual entry)
+                        Column {
+                            Text(
+                                text = "Brand",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            OutlinedTextField(
+                                value = formData.brand,
+                                onValueChange = { expenseViewModel.updateFormField("brand", it) },
+                                placeholder = { Text("Enter brand (optional)", color = Color(0xFF999999)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedTextColor = Color.Black,
+                                    unfocusedTextColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true
+                            )
+                        }
+                        
+                        // Grade (Spec) Field
+                        Column(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                fieldPositions["spec"] = coordinates.positionInParent().y
+                            }
                                     ) {
-                                        val availableCategories = predefinedCategories.filter {
-                                            it.contains(formData.category, ignoreCase = true) || formData.category.isEmpty()
-                                        }
-
-                                        if (availableCategories.isEmpty()) {
+                            Text(
+                                text = "Grade",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            val isItemSelected = formData.item.isNotEmpty() && formData.itemType.isNotEmpty()
+                            val specs = if (isItemSelected) {
+                                expenseViewModel.getSpecsForItemType(formData.itemType)
+                            } else {
+                                emptyList()
+                            }
+                            
+                            ExposedDropdownMenuBox(
+                                expanded = showSpecDropdown,
+                                onExpandedChange = { 
+                                    if (isItemSelected) {
+                                        showSpecDropdown = !showSpecDropdown
+                                    }
+                                }
+                            ) {
+                                OutlinedTextField(
+                                    value = formData.spec,
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    enabled = isItemSelected,
+                                    placeholder = { 
+                                        Text(
+                                            if (!isItemSelected) "Select Material first" else "Select Grade", 
+                                            color = if (isItemSelected) Color.Black else Color(0xFF999999)
+                                        ) 
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Default.ArrowDropDown, 
+                                            contentDescription = null, 
+                                            tint = if (isItemSelected) Color(0xFF999999) else Color(0xFFCCCCCC)
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF4285F4),
+                                        unfocusedBorderColor = if (isItemSelected) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                        focusedTextColor = Color.Black,
+                                        unfocusedTextColor = if (isItemSelected) Color.Black else Color(0xFF999999),
+                                        disabledBorderColor = Color(0xFFCCCCCC),
+                                        disabledTextColor = Color(0xFF999999)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                
+                                ExposedDropdownMenu(
+                                    expanded = showSpecDropdown && isItemSelected,
+                                    onDismissRequest = { showSpecDropdown = false }
+                                ) {
+                                    if (specs.isEmpty()) {
                                             DropdownMenuItem(
-                                                text = { Text("No matching categories") },
+                                            text = { Text("No grades available") },
                                                 onClick = { }
                                             )
                                         } else {
-                                            availableCategories.forEach { category ->
+                                        specs.forEach { spec ->
                                                 DropdownMenuItem(
-                                                    text = { 
-                                                        TruncatedTextWithPopup(
-                                                            text = category,
-                                                            maxLength = 10,
-                                                            fontSize = 16.sp,
-                                                            fontWeight = FontWeight.Normal,
-                                                            color = Color.Black
-                                                        )
-                                                    },
+                                                text = { Text(spec) },
                                                     onClick = {
-                                                        if (category == "Other") {
-                                                            isOtherCategorySelected = true
-                                                            expenseViewModel.updateFormField("category", "")
-                                                        } else {
-                                                            isOtherCategorySelected = false
-                                                            expenseViewModel.updateFormField("category", category)
-                                                        }
-                                                        showCategoryDropdown = false
-                                                    }
-                                                )
-                                            }
+                                                    expenseViewModel.updateFormField("spec", spec)
+                                                    showSpecDropdown = false
+                                                }
+                                            )
                                         }
                                     }
                                 }
-                                
-                                // Plus button no longer needed when using predefined list; keeping space
-                                Spacer(modifier = Modifier.width(0.dp))
                             }
-                            if (isOtherCategorySelected && isCategoryEnabled) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                        }
+                        
+                        // Thickness Field (Default value)
+                        Column {
+                            Text(
+                                text = "Thickness",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            OutlinedTextField(
+                                value = formData.thickness,
+                                onValueChange = { expenseViewModel.updateFormField("thickness", it) },
+                                placeholder = { Text("16 mm", color = Color(0xFF999999)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedTextColor = Color.Black,
+                                    unfocusedTextColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true
+                            )
+                            }
+                        
+                        // Quantity Field (Number only)
+                        Column {
+                            Text(
+                                text = "Quantity",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
                                 OutlinedTextField(
-                                    value = formData.category,
-                                    onValueChange = { expenseViewModel.updateFormField("category", it) },
-                                    placeholder = { Text("Specify category", color = Color(0xFF999999)) },
+                                value = formData.quantity,
+                                onValueChange = { newValue ->
+                                    // Only allow numbers and decimal point
+                                    val filtered = newValue.filter { it.isDigit() || it == '.' }
+                                    expenseViewModel.updateFormField("quantity", filtered)
+                                },
+                                placeholder = { Text("0", color = Color(0xFF999999)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = isCategoryEnabled,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedTextColor = Color.Black,
+                                    unfocusedTextColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true
+                            )
+                        }
+                        
+                        // UoM (Unit of Measure) Field
+                        Column {
+                            Text(
+                                text = "UoM",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            OutlinedTextField(
+                                value = formData.uom,
+                                onValueChange = { expenseViewModel.updateFormField("uom", it) },
+                                placeholder = { Text("ton", color = Color(0xFF999999)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = false, // Auto-filled based on itemType and item
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = Color(0xFF4285F4),
                                         unfocusedBorderColor = Color(0xFFE0E0E0),
@@ -1408,16 +1579,70 @@ fun AddExpenseScreen(
                                     singleLine = true
                                 )
                             }
+                        
+                        // Unit Price Field
+                        Column {
+                            Text(
+                                text = "Unit Price",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            OutlinedTextField(
+                                value = formatNumberWithCommas(formData.unitPrice),
+                                onValueChange = { newValue ->
+                                    val cleanedValue = removeCommas(newValue)
+                                    expenseViewModel.updateFormField("unitPrice", cleanedValue)
+                                },
+                                placeholder = { Text("0", color = Color(0xFF999999)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedTextColor = Color.Black,
+                                    unfocusedTextColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true
+                            )
                         }
                         
-                        // Description Field
+                        // Line Amount Field (Calculated, read-only)
+                        Column {
+                            Text(
+                                text = "Line Amount",
+                                fontSize = 16.sp,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            OutlinedTextField(
+                                value = formatNumberWithCommas(formData.lineAmount),
+                                onValueChange = { },
+                                readOnly = true,
+                                placeholder = { Text("0", color = Color(0xFF999999)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4285F4),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0),
+                                    focusedTextColor = Color.Black,
+                                    unfocusedTextColor = Color.Black,
+                                    disabledBorderColor = Color(0xFFCCCCCC),
+                                    disabledTextColor = Color(0xFF999999)
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true
+                            )
+                        }
+                        
+                        // Notes Field (Description)
                         Column(
                             modifier = Modifier.onGloballyPositioned { coordinates ->
                                 fieldPositions["description"] = coordinates.positionInParent().y
                             }
                         ) {
                             Text(
-                                text = "Description",
+                                text = "Notes",
                                 fontSize = 16.sp,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
@@ -1426,7 +1651,7 @@ fun AddExpenseScreen(
                             OutlinedTextField(
                                 value = formData.description,
                                 onValueChange = { expenseViewModel.updateFormField("description", it) },
-                                placeholder = { Text("Enter description", color = Color(0xFF999999)) },
+                                placeholder = { Text("Enter notes", color = Color(0xFF999999)) },
                                 minLines = 3,
                                 modifier = Modifier.fillMaxWidth(),
                                 isError = descriptionError != null,

@@ -1008,7 +1008,17 @@ fun AppNavHost(
             route = Screen.ApproverProjectDashboard.route,
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
-            val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
+            val projectId = backStackEntry.arguments?.getString("projectId")?.takeIf { it.isNotBlank() } ?: ""
+            
+            // Validate projectId - if empty, navigate back to prevent crashes
+            if (projectId.isEmpty()) {
+                LaunchedEffect(Unit) {
+                    android.util.Log.e("AppNavHost", "❌ ApproverProjectDashboard: Empty projectId, navigating back")
+                    navController.popBackStack()
+                }
+                return@composable
+            }
+            
             ApproverProjectDashboardScreen(
                 projectId = projectId,
                 onNavigateBack = { navController.popBackStack() },
@@ -1519,7 +1529,7 @@ fun AppNavHost(
                     // Debug logging before storing
                     android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases (Draft)")
                     phases.forEachIndexed { idx, phase ->
-                        val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                        val phaseBudget = phase.departments.sumOf { it.totalBudget }
                         android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
                     }
                     
@@ -1557,7 +1567,7 @@ fun AppNavHost(
                     // Debug logging before storing
                     android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases (Resubmission)")
                     phases.forEachIndexed { idx, phase ->
-                        val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                        val phaseBudget = phase.departments.sumOf { it.totalBudget }
                         android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
                     }
                     
@@ -1612,7 +1622,7 @@ fun AppNavHost(
                     // Debug logging before storing
                     android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases")
                     phases.forEachIndexed { idx, phase ->
-                        val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                        val phaseBudget = phase.departments.sumOf { it.totalBudget }
                         android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
                     }
                     
@@ -1665,7 +1675,7 @@ fun AppNavHost(
             LaunchedEffect(Unit) {
                 android.util.Log.d("AppNavHost", "📋 ReviewProject composable - Phases: ${reviewData.phases.size}")
                 reviewData.phases.forEachIndexed { idx, phase ->
-                    val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+                    val phaseBudget = phase.departments.sumOf { it.totalBudget }
                     android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget")
                 }
             }

@@ -112,11 +112,39 @@ data class DepartmentBudget(
     val allocatedBudget: Double = 0.0
 ) 
 
+// Contractor Mode enum
+enum class ContractorMode {
+    LABOUR_ONLY,
+    TURNKEY
+}
+
+// Line Item data model
+data class LineItem(
+    @PropertyName("itemType") val itemType: String = "",
+    @PropertyName("item") val item: String = "",
+    @PropertyName("spec") val spec: String = "",
+    @PropertyName("quantity") val quantity: Double = 0.0,
+    @PropertyName("unitPrice") val unitPrice: Double = 0.0
+) {
+    val total: Double
+        get() = quantity * unitPrice
+}
+
+// Department with contractor mode and line items (UI only, not saved to backend)
+data class DepartmentDraft(
+    val departmentName: String = "",
+    val contractorMode: ContractorMode = ContractorMode.LABOUR_ONLY,
+    val lineItems: MutableList<LineItem> = mutableListOf()
+) {
+    val totalBudget: Double
+        get() = lineItems.sumOf { it.total }
+}
+
 // Draft model for building phases in the UI before saving
 data class PhaseDraft(
     var phaseName: String = "",
     var start: java.util.Date? = null,
     var end: java.util.Date? = null,
-    var departments: MutableList<DepartmentBudget> = mutableListOf(),
+    var departments: MutableList<DepartmentDraft> = mutableListOf(), // Changed from DepartmentBudget to DepartmentDraft
     var categories: MutableList<String> = mutableListOf()
 ) 

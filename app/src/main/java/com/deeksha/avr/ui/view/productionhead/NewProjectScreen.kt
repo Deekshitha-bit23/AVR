@@ -43,12 +43,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.DepartmentBudget
+import com.deeksha.avr.model.DepartmentDraft
+import com.deeksha.avr.model.ContractorMode
+import com.deeksha.avr.model.LineItem
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.PhaseDraft
 import com.deeksha.avr.viewmodel.ProductionHeadViewModel
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.utils.ProjectDraftManager
 import com.deeksha.avr.model.ProjectDraft
+import com.deeksha.avr.ui.common.DepartmentLineItemsSection
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -314,7 +318,16 @@ fun NewProjectScreen(
                                 val endDate = phase.endDate?.let { dateFormat.parse(it) }
                                 
                                 val departments = phase.departments.map { (deptName, budget) ->
-                                    DepartmentBudget(deptName, budget)
+                                    val draft = DepartmentDraft(
+                                        departmentName = deptName,
+                                        contractorMode = ContractorMode.LABOUR_ONLY,
+                                        lineItems = mutableListOf()
+                                    )
+                                    // Create a line item with the budget amount to maintain totalBudget
+                                    if (budget > 0) {
+                                        draft.lineItems.add(LineItem(quantity = 1.0, unitPrice = budget))
+                                    }
+                                    draft
                                 }.toMutableList()
                                 
                                 phases.add(
@@ -1432,7 +1445,7 @@ fun NewProjectScreen(
                         phaseDraft.end != null &&
                         phaseDraft.departments.isNotEmpty() &&
                         phaseDraft.departments.any { it.departmentName.isNotEmpty() }
-                val totalBudget = phaseDraft.departments.sumOf { it.allocatedBudget }
+                val totalBudget = phaseDraft.departments.sumOf { it.totalBudget }
                 
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -1712,12 +1725,14 @@ fun NewProjectScreen(
                         // Inline error if end date is before start date (handled by field error above)
 
                         // Departments for this phase
-                        var deptName by remember(index) { mutableStateOf("") }
-                        var deptAmt by remember(index) { mutableStateOf("") }
+                        var showAddDeptDialog by remember(index) { mutableStateOf(false) }
+                        var newDeptName by remember(index) { mutableStateOf("") }
+                        var newDeptContractorMode by remember(index) { mutableStateOf(ContractorMode.LABOUR_ONLY) }
+                        var newDeptLineItems by remember(index) { mutableStateOf(mutableListOf<LineItem>()) }
                         
                         // Check for duplicate department names within the same phase (case-insensitive)
-                        val isDuplicateDepartmentName = remember(deptName, phaseDraft.departments) {
-                            val currentDeptName = deptName.trim()
+                        val isDuplicateDepartmentName = remember(newDeptName, phaseDraft.departments) {
+                            val currentDeptName = newDeptName.trim()
                             if (currentDeptName.isEmpty()) {
                                 false
                             } else {
@@ -1727,87 +1742,125 @@ fun NewProjectScreen(
                             }
                         }
                         
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = deptName,
-                                onValueChange = { deptName = it },
-                                label = { Text("DEPARTMENT") },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                isError = isDuplicateDepartmentName,
-                                supportingText = if (isDuplicateDepartmentName) {
-                                    { Text("Department name must be unique in this phase", color = Color(0xFFD32F2F), fontSize = 11.sp) }
-                                } else null,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                    unfocusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                    errorBorderColor = Color(0xFFD32F2F)
-                                ),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = deptAmt,
-                                onValueChange = { deptAmt = it },
-                                label = { Text("BUDGET") },
-                                placeholder = { Text("0") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                prefix = { Text("₹") },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF007AFF),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0)
-                                )
-                            )
-                        }
                         Button(
-                            onClick = {
-                                // Check for duplicate department name before adding
-                                val currentDeptName = deptName.trim()
-                                val isDuplicate = phaseDraft.departments.any { existingDept ->
-                                    existingDept.departmentName.trim().lowercase() == currentDeptName.lowercase()
-                                }
-                                
-                                if (isDuplicate) {
-                                    Toast.makeText(
-                                        context,
-                                        "Department name must be unique in this phase",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    return@Button
-                                }
-                                
-                                // Default to 0 if nothing is provided or if empty
-                                val amt = if (deptAmt.isBlank()) {
-                                    0.0
-                                } else {
-                                    deptAmt.toDoubleOrNull() ?: 0.0
-                                }
-                                if (deptName.isNotEmpty() && amt >= 0) {
-                                    val newList = phases[index].departments.toMutableList()
-                                    newList.add(DepartmentBudget(deptName, amt))
-                                    phases[index] = phases[index].copy(departments = newList)
-                                    deptName = ""
-                                    deptAmt = ""
-                                }
-                            },
-                            enabled = !isDuplicateDepartmentName && deptName.isNotBlank(),
+                            onClick = { showAddDeptDialog = true },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDuplicateDepartmentName || deptName.isBlank()) Color(0xFFC7C7CC) else Color(0xFF007AFF),
-                                contentColor = Color.White,
-                                disabledContainerColor = Color(0xFFC7C7CC),
-                                disabledContentColor = Color.White
+                                containerColor = Color(0xFF007AFF),
+                                contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Add Department")
+                        }
+                        
+                        // Department Creation Bottom Sheet
+                        if (showAddDeptDialog) {
+                            ModalBottomSheet(
+                                onDismissRequest = { 
+                                    showAddDeptDialog = false
+                                    newDeptName = ""
+                                    newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                    newDeptLineItems = mutableListOf()
+                                },
+                                containerColor = Color.White
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(0.dp),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                                ) {
+                                    // Header with Cancel, Title, and Create
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(onClick = { 
+                                            showAddDeptDialog = false
+                                            newDeptName = ""
+                                            newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                            newDeptLineItems = mutableListOf()
+                                        }) {
+                                            Text("Cancel", color = Color(0xFF007AFF))
+                                        }
+                                        Text(
+                                            text = "Create Department",
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
+                                                    val newList = phases[index].departments.toMutableList()
+                                                    val newDept = DepartmentDraft(
+                                                        departmentName = newDeptName.trim(),
+                                                        contractorMode = newDeptContractorMode,
+                                                        lineItems = newDeptLineItems.toMutableList()
+                                                    )
+                                                    newList.add(newDept)
+                                                    phases[index] = phases[index].copy(departments = newList)
+                                                    newDeptName = ""
+                                                    newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                                    newDeptLineItems = mutableListOf()
+                                                    showAddDeptDialog = false
+                                                }
+                                            },
+                                            enabled = !isDuplicateDepartmentName && newDeptName.isNotBlank()
+                                        ) {
+                                            Text(
+                                                "Create",
+                                                color = if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) Color(0xFF007AFF) else Color(0xFFC7C7CC)
+                                            )
+                                        }
+                                    }
+                                    
+                                    Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
+                                    
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        // Department Name
+                                        OutlinedTextField(
+                                            value = newDeptName,
+                                            onValueChange = { newDeptName = it },
+                                            label = { Text("Department Name") },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true,
+                                            isError = isDuplicateDepartmentName,
+                                            supportingText = if (isDuplicateDepartmentName) {
+                                                { Text("Department name must be unique in this phase", color = Color(0xFFD32F2F), fontSize = 11.sp) }
+                                            } else null,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                                unfocusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                                errorBorderColor = Color(0xFFD32F2F)
+                                            ),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        
+                                        // Contractor Mode and Line Items Section
+                                        DepartmentLineItemsSection(
+                                            contractorMode = newDeptContractorMode,
+                                            onContractorModeChange = { newDeptContractorMode = it },
+                                            lineItems = newDeptLineItems,
+                                            onLineItemsChange = { newDeptLineItems = it.toMutableList() },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                }
+                            }
                         }
 
                         // Department list
@@ -1833,7 +1886,7 @@ fun NewProjectScreen(
                             }
                             
                             // Total Budget Display
-                            val totalBudget = phaseDraft.departments.sumOf { it.allocatedBudget }
+                            val totalBudget = phaseDraft.departments.sumOf { it.totalBudget }
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
@@ -2908,7 +2961,7 @@ fun MultiSelectDropdown(
 
 @Composable
 fun DepartmentBudgetItem(
-    department: DepartmentBudget,
+    department: DepartmentDraft,
     onRemove: () -> Unit
 ) {
     Card(
@@ -2929,7 +2982,7 @@ fun DepartmentBudgetItem(
                 )
                 val formatter = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
                 Text(
-                    text = formatter.format(department.allocatedBudget),
+                    text = formatter.format(department.totalBudget),
                     color = Color.Gray,
                     fontSize = 14.sp
                 )

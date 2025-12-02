@@ -63,10 +63,10 @@ fun ReviewProjectScreen(
     LaunchedEffect(phases) {
         Log.d("ReviewProjectScreen", "📊 Phases received: ${phases.size}")
         phases.forEachIndexed { idx, phase ->
-            val phaseBudget = phase.departments.sumOf { it.allocatedBudget }
+            val phaseBudget = phase.departments.sumOf { it.totalBudget }
             Log.d("ReviewProjectScreen", "  Phase ${idx + 1}: ${phase.phaseName}, Departments: ${phase.departments.size}, Budget: $phaseBudget")
             phase.departments.forEach { dept ->
-                Log.d("ReviewProjectScreen", "    - ${dept.departmentName}: ${dept.allocatedBudget}")
+                Log.d("ReviewProjectScreen", "    - ${dept.departmentName}: ${dept.totalBudget}")
             }
         }
     }
@@ -74,7 +74,7 @@ fun ReviewProjectScreen(
     // Calculate total budget - ensure we're using the actual phases passed
     val totalBudget = remember(phases) {
         val calculated = phases.sumOf { draft -> 
-            val phaseBudget = draft.departments.sumOf { it.allocatedBudget }
+            val phaseBudget = draft.departments.sumOf { it.totalBudget }
             Log.d("ReviewProjectScreen", "Phase '${draft.phaseName}' budget: $phaseBudget (${draft.departments.size} departments)")
             phaseBudget
         }
@@ -119,28 +119,18 @@ fun ReviewProjectScreen(
                         try {
                             // Build phases list and total budget
                             val df = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                            val phasesToSave = phases.mapIndexed { idx, p ->
-                                com.deeksha.avr.model.Phase(
-                                    phaseName = p.phaseName.ifEmpty { "Phase ${idx + 1}" },
-                                    phaseNumber = idx + 1,
-                                    startDate = p.start?.let { df.format(it) },
-                                    endDate = p.end?.let { df.format(it) },
-                                    departments = p.departments.associate { it.departmentName to it.allocatedBudget },
-                                    categories = p.categories.toList()
-                                )
+                            
+                            // Recalculate total budget from department drafts to ensure accuracy
+                            val calculatedBudget = phases.sumOf { phase ->
+                                phase.departments.sumOf { it.totalBudget }
                             }
                             
-                            // Recalculate total budget from phases to ensure accuracy
-                            val calculatedBudget = phasesToSave.sumOf { phase ->
-                                phase.departments.values.sum()
-                            }
-                            
-                            Log.d("ReviewProjectScreen", "💰 Total budget calculated: $calculatedBudget from ${phasesToSave.size} phases")
-                            phasesToSave.forEachIndexed { idx, phase ->
-                                val phaseBudget = phase.departments.values.sum()
+                            Log.d("ReviewProjectScreen", "💰 Total budget calculated: $calculatedBudget from ${phases.size} phases")
+                            phases.forEachIndexed { idx, phase ->
+                                val phaseBudget = phase.departments.sumOf { it.totalBudget }
                                 Log.d("ReviewProjectScreen", "  Phase ${idx + 1}: ${phase.phaseName} = $phaseBudget")
-                                phase.departments.forEach { (dept, budget) ->
-                                    Log.d("ReviewProjectScreen", "    - $dept: $budget")
+                                phase.departments.forEach { dept ->
+                                    Log.d("ReviewProjectScreen", "    - ${dept.departmentName}: ${dept.totalBudget}")
                                 }
                             }
                             
@@ -150,18 +140,28 @@ fun ReviewProjectScreen(
                             val maintenanceDateString = maintenanceDate?.let { dateFormatter.format(it) }
                             
                             // Calculate project endDate from the last phase's end date
-                            val projectEndDate = phasesToSave.lastOrNull()?.endDate?.let { endDateStr ->
-                                try {
-                                    val parsedDate = dateFormatter.parse(endDateStr)
-                                    parsedDate?.let { com.google.firebase.Timestamp(it) }
-                                } catch (e: Exception) {
-                                    Log.e("ReviewProjectScreen", "Error parsing last phase end date: ${e.message}")
-                                    null
-                                }
+                            val projectEndDate = phases.lastOrNull()?.end?.let { endDate ->
+                                com.google.firebase.Timestamp(endDate)
                             }
                             
                             if (projectIdForResubmission != null) {
                                 // Update existing project for resubmission
+                                // Convert PhaseDraft to Phase for updateProject
+                                val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                val phasesForUpdate = phases.mapIndexed { index, phaseDraft ->
+                                    com.deeksha.avr.model.Phase(
+                                        phaseName = phaseDraft.phaseName,
+                                        phaseNumber = index + 1,
+                                        startDate = phaseDraft.start?.let { dateFormatter.format(it) },
+                                        endDate = phaseDraft.end?.let { dateFormatter.format(it) },
+                                        departments = phaseDraft.departments.associate { deptDraft ->
+                                            deptDraft.departmentName to deptDraft.totalBudget
+                                        },
+                                        categories = phaseDraft.categories,
+                                        isEnabled = true
+                                    )
+                                }
+                                
                                 viewModel.updateProject(
                                     projectId = projectIdForResubmission,
                                     projectName = projectName,
@@ -178,12 +178,12 @@ fun ReviewProjectScreen(
                                     teamMemberIds = selectedTeamMembers.map { it.phone },
                                     departmentBudgets = emptyList(),
                                     categories = emptyList(),
-                                    phases = phasesToSave,
+                                    phases = phasesForUpdate,
                                     status = "IN REVIEW" // Set status to IN REVIEW when resubmitting
                                 )
                             } else {
-                                // Create new project
-                                viewModel.createProject(
+                                // Create new project with PhaseDrafts (includes full department details)
+                                viewModel.createProjectWithPhaseDrafts(
                                     projectName = projectName,
                                     description = description,
                                     client = client,
@@ -196,9 +196,8 @@ fun ReviewProjectScreen(
                                     totalBudget = calculatedBudget, // Use calculated budget from phases
                                     managerId = selectedApprover!!.phone,
                                     teamMemberIds = selectedTeamMembers.map { it.phone },
-                                    departmentBudgets = emptyList(),
                                     categories = emptyList(),
-                                    phases = phasesToSave
+                                    phaseDrafts = phases // Pass PhaseDraft directly
                                 )
                             }
                         } catch (e: Exception) {
@@ -514,7 +513,7 @@ fun ReviewProjectScreen(
                                         }
                                     }
                                     Text(
-                                        text = "$currencySymbol ${String.format("%.0f", phase.departments.sumOf { it.allocatedBudget })}",
+                                        text = "$currencySymbol ${String.format("%.0f", phase.departments.sumOf { it.totalBudget })}",
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF007AFF)
@@ -548,7 +547,7 @@ fun ReviewProjectScreen(
                                                     color = Color.Black
                                                 )
                                                 Text(
-                                                    text = "$currencySymbol ${String.format("%.0f", dept.allocatedBudget)}",
+                                                    text = "$currencySymbol ${String.format("%.0f", dept.totalBudget)}",
                                                     fontSize = 14.sp,
                                                     fontWeight = FontWeight.Normal,
                                                     color = Color.Black

@@ -39,7 +39,17 @@ data class ExpenseFormData(
     val paymentProofUri: String = "",
     val tds: String = "",
     val gst: String = "",
-    val receiptNumber: String = ""
+    val receiptNumber: String = "",
+    // New fields for material-based expense entry
+    val itemType: String = "", // Sub-category (from department's lineItems)
+    val item: String = "", // Material
+    val brand: String = "", // Optional manual entry
+    val spec: String = "", // Grade (from lineItems based on itemType)
+    val thickness: String = "16 mm", // Default value
+    val quantity: String = "", // Manual entry, number only
+    val uom: String = "", // Unit of Measure
+    val unitPrice: String = "", // Manual entry
+    val lineAmount: String = "" // Calculated: quantity * unitPrice
 )
 
 // Project budget and category breakdown

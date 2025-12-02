@@ -53,6 +53,13 @@ class TemporaryApproverViewModel @Inject constructor(
      * Load temporary approvers for a project
      */
     fun loadTemporaryApprovers(projectId: String) {
+        // Validate projectId to prevent crashes
+        if (projectId.isBlank()) {
+            Log.e(TAG, "Cannot load temporary approvers: projectId is empty")
+            _error.value = "Invalid project ID"
+            return
+        }
+        
         viewModelScope.launch {
             try {
                 _isLoading.value = true

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.deeksha.avr.model.Expense
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.model.Project
+import com.deeksha.avr.model.Department
 import com.deeksha.avr.repository.ExpenseRepository
 import com.deeksha.avr.repository.ProjectRepository
 import com.deeksha.avr.repository.NotificationRepository
@@ -52,6 +53,14 @@ class ExpenseViewModel @Inject constructor(
 
     private val _phases = MutableStateFlow<List<com.deeksha.avr.model.Phase>>(emptyList())
     val phases: StateFlow<List<com.deeksha.avr.model.Phase>> = _phases.asStateFlow()
+    
+    // Store departments from subcollection for selected phase
+    private val _departmentsFromSubcollection = MutableStateFlow<List<com.deeksha.avr.model.Department>>(emptyList())
+    val departmentsFromSubcollection: StateFlow<List<com.deeksha.avr.model.Department>> = _departmentsFromSubcollection.asStateFlow()
+    
+    // Store itemTypes as StateFlow for reactive updates
+    private val _itemTypes = MutableStateFlow<List<String>>(emptyList())
+    val itemTypes: StateFlow<List<String>> = _itemTypes.asStateFlow()
 
     private val _requestSubmissionSuccess = MutableStateFlow(false)
     val requestSubmissionSuccess: StateFlow<Boolean> = _requestSubmissionSuccess.asStateFlow()
@@ -101,10 +110,17 @@ class ExpenseViewModel @Inject constructor(
     // Get departments dynamically from selected project and phase
     val departments: List<String>
         get() {
+            // Use departments from subcollection if available
+            val deptsFromSubcollection = _departmentsFromSubcollection.value.map { it.name }
+            if (deptsFromSubcollection.isNotEmpty()) {
+                Log.d("ExpenseViewModel", "🔍 Getting departments from subcollection: $deptsFromSubcollection")
+                return deptsFromSubcollection
+            }
+            
             val formData = _formData.value
             val selectedPhaseId = formData.phaseId
             
-            // If phase is selected, get departments from that phase
+            // If phase is selected, get departments from that phase (fallback)
             if (selectedPhaseId.isNotEmpty()) {
                 val phase = _phases.value.find { it.id == selectedPhaseId }
                 val depts = phase?.departments?.keys?.toList() ?: emptyList()
@@ -117,6 +133,99 @@ class ExpenseViewModel @Inject constructor(
             Log.d("ExpenseViewModel", "🔍 Getting departments from project: ${_selectedProject.value?.name}: $depts")
             return depts
         }
+    
+    // Update itemTypes when department or departments change
+    private fun updateItemTypes() {
+        val formData = _formData.value
+        val selectedDepartmentName = formData.department
+        
+        Log.d("ExpenseViewModel", "🔄 updateItemTypes called - department: '$selectedDepartmentName', total departments: ${_departmentsFromSubcollection.value.size}")
+        
+        if (selectedDepartmentName.isEmpty()) {
+            _itemTypes.value = emptyList()
+            Log.d("ExpenseViewModel", "  ⚠️ Department is empty, clearing itemTypes")
+            return
+        }
+        
+        val selectedDepartment = _departmentsFromSubcollection.value.find { it.name == selectedDepartmentName }
+        
+        if (selectedDepartment == null) {
+            Log.w("ExpenseViewModel", "  ⚠️ Department '$selectedDepartmentName' not found in ${_departmentsFromSubcollection.value.size} departments")
+            Log.d("ExpenseViewModel", "  Available departments: ${_departmentsFromSubcollection.value.map { it.name }}")
+            _itemTypes.value = emptyList()
+            return
+        }
+        
+        Log.d("ExpenseViewModel", "  ✅ Found department: ${selectedDepartment.name}, lineItems count: ${selectedDepartment.lineItems.size}")
+        
+        // Log all lineItems details
+        selectedDepartment.lineItems.forEachIndexed { index, lineItem ->
+            Log.d("ExpenseViewModel", "    LineItem[$index]: itemType='${lineItem.itemType}', item='${lineItem.item}', spec='${lineItem.spec}'")
+        }
+        
+        val itemTypesList = selectedDepartment.lineItems
+            .mapNotNull { it.itemType }
+            .distinct()
+            .filter { it.isNotEmpty() }
+            .sorted()
+        
+        _itemTypes.value = itemTypesList
+        Log.d("ExpenseViewModel", "  ✅ Updated itemTypes: $itemTypesList (from ${selectedDepartment.lineItems.size} lineItems)")
+    }
+    
+    // Get specs (grades) from selected department's lineItems based on itemType
+    fun getSpecsForItemType(itemType: String): List<String> {
+        val formData = _formData.value
+        val selectedDepartmentName = formData.department
+        
+        if (selectedDepartmentName.isEmpty() || itemType.isEmpty()) return emptyList()
+        
+        val selectedDepartment = _departmentsFromSubcollection.value.find { it.name == selectedDepartmentName }
+        val specs = selectedDepartment?.lineItems
+            ?.filter { it.itemType == itemType }
+            ?.mapNotNull { it.spec }
+            ?.distinct() ?: emptyList()
+        Log.d("ExpenseViewModel", "🔍 Getting specs for itemType $itemType in department $selectedDepartmentName: $specs")
+        return specs
+    }
+    
+    // Get items from selected department's lineItems based on itemType
+    fun getItemsForItemType(itemType: String): List<String> {
+        val formData = _formData.value
+        val selectedDepartmentName = formData.department
+        
+        if (selectedDepartmentName.isEmpty() || itemType.isEmpty()) return emptyList()
+        
+        val selectedDepartment = _departmentsFromSubcollection.value.find { it.name == selectedDepartmentName }
+        val items = selectedDepartment?.lineItems
+            ?.filter { it.itemType == itemType }
+            ?.mapNotNull { it.item }
+            ?.distinct() ?: emptyList()
+        Log.d("ExpenseViewModel", "🔍 Getting items for itemType $itemType in department $selectedDepartmentName: $items")
+        return items
+    }
+    
+    // Get UoM from selected department's lineItems (or default)
+    fun getUomForItem(itemType: String, item: String): String {
+        val formData = _formData.value
+        val selectedDepartmentName = formData.department
+        
+        if (selectedDepartmentName.isEmpty() || itemType.isEmpty() || item.isEmpty()) return ""
+        
+        val selectedDepartment = _departmentsFromSubcollection.value.find { it.name == selectedDepartmentName }
+        // Try to find UoM from lineItems, or use default based on itemType
+        val lineItem = selectedDepartment?.lineItems?.firstOrNull { 
+            it.itemType == itemType && it.item == item 
+        }
+        
+        // Default UoM based on itemType
+        return when (itemType) {
+            "Raw material" -> "ton"
+            "Labour" -> "day"
+            "Machines & eq" -> "day"
+            else -> ""
+        }
+    }
 
     val paymentModes = listOf(
         "cash" to "By Cash",
@@ -179,6 +288,47 @@ class ExpenseViewModel @Inject constructor(
             }
         }
     }
+    
+    // Load departments from subcollection for selected phase
+    fun loadDepartmentsForPhase(projectId: String, phaseId: String) {
+        viewModelScope.launch {
+            try {
+                Log.d("ExpenseViewModel", "🔄 Loading departments for phase: $phaseId in project: $projectId")
+                val customerId = projectRepository.findCustomerIdForProject(projectId)
+                if (customerId != null && phaseId.isNotEmpty()) {
+                    val departments = projectRepository.getDepartmentsForPhase(customerId, projectId, phaseId)
+                    _departmentsFromSubcollection.value = departments
+                    Log.d("ExpenseViewModel", "✅ Loaded ${departments.size} departments from subcollection for phase: $phaseId")
+                    
+                    // Log department details for debugging
+                    departments.forEach { dept ->
+                        val itemTypesInDept = dept.lineItems.mapNotNull { it.itemType }.distinct().filter { it.isNotEmpty() }
+                        Log.d("ExpenseViewModel", "  📋 Department: '${dept.name}', LineItems: ${dept.lineItems.size}, ItemTypes: $itemTypesInDept")
+                        dept.lineItems.forEachIndexed { index, item ->
+                            Log.d("ExpenseViewModel", "    [$index] itemType='${item.itemType}', item='${item.item}', spec='${item.spec}'")
+                        }
+                    }
+                    
+                    // Update itemTypes after loading departments (only if a department is already selected)
+                    val currentDepartment = _formData.value.department
+                    if (currentDepartment.isNotEmpty()) {
+                        Log.d("ExpenseViewModel", "  🔄 Department '$currentDepartment' is already selected, updating itemTypes...")
+                        updateItemTypes()
+                    } else {
+                        Log.d("ExpenseViewModel", "  ℹ️ No department selected yet, itemTypes will update when department is selected")
+                    }
+                } else {
+                    Log.w("ExpenseViewModel", "  ⚠️ Cannot load departments: customerId=$customerId, phaseId=$phaseId")
+                    _departmentsFromSubcollection.value = emptyList()
+                    _itemTypes.value = emptyList()
+                }
+            } catch (e: Exception) {
+                Log.e("ExpenseViewModel", "❌ Error loading departments from subcollection: ${e.message}", e)
+                _departmentsFromSubcollection.value = emptyList()
+                _itemTypes.value = emptyList()
+            }
+        }
+    }
 
     fun loadProjectExpenses(projectId: String) {
         viewModelScope.launch {
@@ -229,19 +379,96 @@ class ExpenseViewModel @Inject constructor(
             "phaseId" -> {
                 // When phase changes, clear department selection and update phase name
                 val phase = _phases.value.find { it.id == value }
-                currentData.copy(
+                // Load departments from subcollection for this phase
+                _selectedProject.value?.id?.let { projectId ->
+                    if (value.isNotEmpty()) {
+                        loadDepartmentsForPhase(projectId, value)
+                    } else {
+                        // Clear itemTypes when phase is cleared
+                        _itemTypes.value = emptyList()
+                    }
+                }
+                val newData = currentData.copy(
                     phaseId = value,
                     phaseName = phase?.phaseName ?: "",
-                    department = "" // Clear department when phase changes
+                    department = "", // Clear department when phase changes
+                    itemType = "", // Clear itemType when phase changes
+                    item = "", // Clear item when phase changes
+                    spec = "" // Clear spec when phase changes
                 )
+                // Clear itemTypes when phase changes (before departments are loaded)
+                if (value.isEmpty()) {
+                    _itemTypes.value = emptyList()
+                }
+                newData
             }
             "phaseName" -> currentData.copy(phaseName = value)
-            "department" -> currentData.copy(department = value)
+            "department" -> {
+                // When department changes, clear itemType and related fields
+                val newData = currentData.copy(
+                    department = value,
+                    itemType = "",
+                    item = "",
+                    spec = "",
+                    brand = ""
+                )
+                // Update itemTypes after department changes
+                updateItemTypes()
+                newData
+            }
             "category" -> currentData.copy(category = value)
             "description" -> currentData.copy(description = value)
             "modeOfPayment" -> currentData.copy(modeOfPayment = value)
             "attachmentUri" -> currentData.copy(attachmentUri = value)
             "paymentProofUri" -> currentData.copy(paymentProofUri = value)
+            "itemType" -> {
+                // When itemType changes, clear item and spec
+                currentData.copy(
+                    itemType = value,
+                    item = "",
+                    spec = ""
+                )
+            }
+            "item" -> {
+                // When item changes, update UoM and clear spec
+                val uom = if (value.isNotEmpty() && currentData.itemType.isNotEmpty()) {
+                    getUomForItem(currentData.itemType, value)
+                } else {
+                    currentData.uom
+                }
+                currentData.copy(
+                    item = value,
+                    uom = uom,
+                    spec = ""
+                )
+            }
+            "brand" -> currentData.copy(brand = value)
+            "spec" -> currentData.copy(spec = value)
+            "thickness" -> currentData.copy(thickness = value)
+            "quantity" -> {
+                // Calculate lineAmount when quantity changes
+                val qty = value.toDoubleOrNull() ?: 0.0
+                val unitPrice = currentData.unitPrice.toDoubleOrNull() ?: 0.0
+                val lineAmount = (qty * unitPrice).toString()
+                currentData.copy(
+                    quantity = value,
+                    lineAmount = lineAmount,
+                    amount = lineAmount // Also update amount field
+                )
+            }
+            "uom" -> currentData.copy(uom = value)
+            "unitPrice" -> {
+                // Calculate lineAmount when unitPrice changes
+                val qty = currentData.quantity.toDoubleOrNull() ?: 0.0
+                val price = value.toDoubleOrNull() ?: 0.0
+                val lineAmount = (qty * price).toString()
+                currentData.copy(
+                    unitPrice = value,
+                    lineAmount = lineAmount,
+                    amount = lineAmount // Also update amount field
+                )
+            }
+            "lineAmount" -> currentData.copy(lineAmount = value)
             else -> currentData
         }
         
@@ -383,11 +610,12 @@ class ExpenseViewModel @Inject constructor(
                     return@launch
                 }
                 
-                if (formData.category.isEmpty()) {
+                // Category is optional if itemType is provided (material-based expense)
+                if (formData.category.isEmpty() && formData.itemType.isEmpty()) {
                     if (categories.isEmpty()) {
                         _error.value = "No categories configured for this project. Please contact the project manager to add categories."
                     } else {
-                        _error.value = "Please select a category"
+                        _error.value = "Please select a category or sub-category"
                     }
                     _fieldError.value = "category"
                     _isSubmitting.value = false

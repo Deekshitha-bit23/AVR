@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.deeksha.avr.model.DepartmentBudget
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.model.Phase
+import com.deeksha.avr.model.PhaseWithDepartments
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.model.PhaseDraft
@@ -337,6 +338,157 @@ class ProductionHeadViewModel @Inject constructor(
         }
     }
     
+    /**
+     * Create project with PhaseDraft (includes full department details with line items)
+     */
+    fun createProjectWithPhaseDrafts(
+        projectName: String,
+        description: String,
+        client: String,
+        location: String,
+        currency: String,
+        startDate: Timestamp,
+        endDate: Timestamp?,
+        handoverDate: String? = null,
+        maintenanceDate: String? = null,
+        totalBudget: Double,
+        managerId: String,
+        teamMemberIds: List<String>,
+        categories: List<String> = emptyList(),
+        phaseDrafts: List<PhaseDraft> = emptyList()
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _error.value = null
+            
+            try {
+                android.util.Log.d("ProductionHeadViewModel", "🚀 Creating project with PhaseDrafts: $projectName")
+                
+                // Validate inputs
+                if (projectName.isBlank()) {
+                    throw Exception("Project name cannot be empty")
+                }
+                
+                if (managerId.isBlank()) {
+                    throw Exception("Manager ID cannot be empty")
+                }
+                
+                if (teamMemberIds.isEmpty()) {
+                    throw Exception("At least one team member must be selected")
+                }
+                
+                // Get current user to get UID for customer lookup
+                val currentUser = authRepository.getCurrentUserFromFirebase()
+                if (currentUser == null) {
+                    throw Exception("User not authenticated. Please sign in again.")
+                }
+                
+                val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                if (firebaseUser == null || firebaseUser.uid.isBlank()) {
+                    throw Exception("Firebase user not found. Please sign in again.")
+                }
+                
+                val customerId = firebaseUser.uid
+                
+                // Ensure customer document exists
+                val userEmail = if (currentUser.email.isNotBlank()) {
+                    currentUser.email
+                } else if (currentUser.phone.isNotBlank()) {
+                    "${currentUser.phone}@avr.local"
+                } else {
+                    "user@avr.local"
+                }
+                
+                val customerResult = projectRepository.getOrCreateCustomerWithUid(
+                    uid = customerId,
+                    email = userEmail,
+                    name = currentUser.name.ifBlank { "User ${currentUser.phone}" },
+                    phoneNumber = currentUser.phone
+                )
+                
+                if (customerResult.isFailure) {
+                    android.util.Log.w("ProductionHeadViewModel", "⚠️ Customer creation failed: ${customerResult.exceptionOrNull()?.message}, but continuing with UID")
+                } else {
+                    android.util.Log.d("ProductionHeadViewModel", "✅ Customer document ensured with UID: $customerId")
+                }
+                
+                // Format dates as "dd/MM/yyyy" strings
+                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val startDateString = startDate?.toDate()?.let { dateFormatter.format(it) }
+                val endDateString = endDate?.toDate()?.let { dateFormatter.format(it) }
+                
+                // Create project
+                val project = Project(
+                    id = null,
+                    name = projectName,
+                    description = description,
+                    client = client,
+                    location = location,
+                    currency = currency,
+                    budget = totalBudget,
+                    status = "IN REVIEW",
+                    startDate = startDateString,
+                    endDate = endDateString,
+                    handoverDate = handoverDate,
+                    maintenanceDate = maintenanceDate,
+                    teamMembers = teamMemberIds,
+                    managerIds = listOf(managerId),
+                    tempApproverID = null,
+                    Allow_Template_Overrides = null,
+                    createdAt = Timestamp.now(),
+                    updatedAt = Timestamp.now()
+                )
+                
+                android.util.Log.d("ProductionHeadViewModel", "📦 Project object created, sending to repository")
+                
+                val result = projectRepository.createProject(project, customerId)
+                if (result.isSuccess) {
+                    val createdProjectId = result.getOrNull()
+                    android.util.Log.d("ProductionHeadViewModel", "✅ Project created successfully with ID: $createdProjectId")
+                    
+                    val projectWithId = project.copy(id = createdProjectId)
+                    
+                    // Save phases with departments as separate documents
+                    if (!phaseDrafts.isNullOrEmpty() && !createdProjectId.isNullOrEmpty()) {
+                        android.util.Log.d("ProductionHeadViewModel", "📋 Saving ${phaseDrafts.size} phases with departments to project: $createdProjectId")
+                        
+                        val phaseResult = projectRepository.addPhasesWithDepartmentsToProject(
+                            customerId, 
+                            createdProjectId, 
+                            phaseDrafts
+                        )
+                        if (phaseResult.isSuccess) {
+                            android.util.Log.d("ProductionHeadViewModel", "✅ Successfully saved ${phaseDrafts.size} phases with departments")
+                        } else {
+                            android.util.Log.e("ProductionHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
+                            _error.value = "Project created but failed to save phases: ${phaseResult.exceptionOrNull()?.message}"
+                        }
+                    } else {
+                        android.util.Log.w("ProductionHeadViewModel", "⚠️ No phases to save or project ID is null")
+                    }
+                    
+                    // Send notifications
+                    if (createdProjectId != null) {
+                        sendNewProjectNotifications(projectWithId, managerId, teamMemberIds)
+                    }
+                    
+                    loadAllExistingPhases()
+                    _successMessage.value = "Project created successfully!"
+                    clearProjectForm()
+                } else {
+                    val errorMsg = result.exceptionOrNull()?.message ?: "Failed to create project"
+                    android.util.Log.e("ProductionHeadViewModel", "❌ Project creation failed: $errorMsg")
+                    _error.value = errorMsg
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ProductionHeadViewModel", "❌ Error creating project: ${e.message}", e)
+                _error.value = "Error creating project: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+    
     fun createProject(
         projectName: String,
         description: String,
@@ -454,7 +606,8 @@ class ProductionHeadViewModel @Inject constructor(
                     // Create project object with the generated ID for notifications
                     val projectWithId = project.copy(id = createdProjectId)
                     
-                    // Save phases if provided
+                    // Save phases if provided - Note: phases parameter is List<Phase> for backward compatibility
+                    // But we'll need to handle PhaseDraft separately if needed
                     if (!phases.isNullOrEmpty() && !createdProjectId.isNullOrEmpty()) {
                         android.util.Log.d("ProductionHeadViewModel", "📋 Saving ${phases.size} phases to project: $createdProjectId")
                         phases.forEachIndexed { idx, phase ->
@@ -621,6 +774,16 @@ class ProductionHeadViewModel @Inject constructor(
             projectRepository.getPhasesForProject(projectId)
         } catch (e: Exception) {
             android.util.Log.e("ProductionHeadViewModel", "❌ Error getting phases: ${e.message}")
+            emptyList()
+        }
+    }
+    
+    // Get phases with departments from subcollection (preferred method)
+    suspend fun getPhasesWithDepartmentsForProject(projectId: String): List<PhaseWithDepartments> {
+        return try {
+            projectRepository.getPhasesWithDepartmentsForProject(projectId)
+        } catch (e: Exception) {
+            android.util.Log.e("ProductionHeadViewModel", "❌ Error getting phases with departments: ${e.message}")
             emptyList()
         }
     }

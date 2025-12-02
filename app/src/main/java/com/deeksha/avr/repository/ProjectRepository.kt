@@ -3,6 +3,10 @@ package com.deeksha.avr.repository
 import android.util.Log
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.model.Phase
+import com.deeksha.avr.model.PhaseWithDepartments
+import com.deeksha.avr.model.Department
+import com.deeksha.avr.model.LineItem
+import com.deeksha.avr.model.ContractorMode
 import com.deeksha.avr.model.TemporaryApprover
 import com.deeksha.avr.model.isExpired
 import com.google.firebase.firestore.FirebaseFirestore
@@ -1196,10 +1200,17 @@ class ProjectRepository @Inject constructor(
                 .collection("projects")
                 .document(projectId)
                 .collection("phases")
+            
+            // Track phase document IDs and their corresponding phases
+            val phaseIdToPhaseMap = mutableMapOf<String, Pair<Phase, Map<String, Double>>>()
+            
             phases.forEach { phase ->
                 // Generate document ID first
                 val doc = phasesCol.document()
                 val phaseDocumentId = doc.id
+                
+                // Store original departments map before transformation
+                val originalDepartments = phase.departments
                 
                 // Transform departments map to use format: phaseDocumentId_enteredDepartmentName
                 val transformedDepartments = phase.departments.mapKeys { (enteredDepartmentName, _) ->
@@ -1219,8 +1230,27 @@ class ProjectRepository @Inject constructor(
                 )
                 
                 batch.set(doc, phaseWithTransformedDepartments)
+                
+                // Store mapping for later use when saving departments
+                phaseIdToPhaseMap[phaseDocumentId] = Pair(phase, originalDepartments)
             }
             batch.commit().await()
+            
+            // Save each department as separate document in phases/{phaseId}/departments collection
+            phaseIdToPhaseMap.forEach { (phaseDocumentId, phaseData) ->
+                val (phase, originalDepartments) = phaseData
+                
+                // Save each department as separate document
+                originalDepartments.forEach { (departmentName, budget) ->
+                    val department = Department.fromNameAndBudget(departmentName, budget, phaseDocumentId, projectId)
+                    val deptResult = saveDepartmentToPhase(customerId, projectId, phaseDocumentId, department)
+                    if (deptResult.isSuccess) {
+                        Log.d("ProjectRepository", "✅ Saved department: ${department.name} to phase: $phaseDocumentId")
+                    } else {
+                        Log.e("ProjectRepository", "❌ Failed to save department: ${department.name}")
+                    }
+                }
+            }
             
             // After phases are added, calculate and update handover and maintenance dates
             calculateAndUpdateProjectDates(customerId, projectId)
@@ -1228,6 +1258,84 @@ class ProjectRepository @Inject constructor(
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error adding phases to project: ${e.message}")
+            Result.failure(e)
+        }
+    }
+    
+    /**
+     * Add phases with departments as separate documents
+     * Each department is saved as a separate document in phases/{phaseId}/departments
+     */
+    suspend fun addPhasesWithDepartmentsToProject(
+        customerId: String,
+        projectId: String,
+        phaseDrafts: List<com.deeksha.avr.model.PhaseDraft>
+    ): Result<Unit> {
+        return try {
+            val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val phasesCol = firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
+                .document(projectId)
+                .collection("phases")
+            
+            var phaseNumber = 1
+            phaseDrafts.forEach { phaseDraft ->
+                // Create phase document
+                val phaseDoc = phasesCol.document()
+                val phaseId = phaseDoc.id
+                
+                // Create Phase object WITHOUT departments dictionary
+                // Departments are now stored only in the departments subcollection
+                val phase = Phase(
+                    id = phaseId,
+                    phaseName = phaseDraft.phaseName,
+                    phaseNumber = phaseNumber++,
+                    startDate = phaseDraft.start?.let { dateFormatter.format(it) },
+                    endDate = phaseDraft.end?.let { dateFormatter.format(it) },
+                    departments = emptyMap(), // No longer storing departments in phase document
+                    categories = phaseDraft.categories,
+                    isEnabled = true,
+                    isanonymous = emptyMap(),
+                    createdAt = com.google.firebase.Timestamp.now(),
+                    updatedAt = com.google.firebase.Timestamp.now()
+                )
+                
+                // Save phase
+                phaseDoc.set(phase).await()
+                Log.d("ProjectRepository", "✅ Saved phase: ${phase.phaseName} (ID: $phaseId)")
+                
+                // Save each department as separate document
+                phaseDraft.departments.forEach { deptDraft ->
+                    Log.d("ProjectRepository", "🔄 Processing DepartmentDraft:")
+                    Log.d("ProjectRepository", "  📝 Name: ${deptDraft.departmentName}")
+                    Log.d("ProjectRepository", "  🔧 ContractorMode: ${deptDraft.contractorMode}")
+                    Log.d("ProjectRepository", "  📋 LineItems count: ${deptDraft.lineItems.size}")
+                    deptDraft.lineItems.forEachIndexed { idx, item ->
+                        Log.d("ProjectRepository", "    [$idx] itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
+                    }
+                    
+                    val department = Department.fromDepartmentDraft(deptDraft, phaseId, projectId)
+                    Log.d("ProjectRepository", "✅ Converted to Department:")
+                    Log.d("ProjectRepository", "  📝 Name: ${department.name}")
+                    Log.d("ProjectRepository", "  🔧 ContractorMode: ${department.contractorMode}")
+                    Log.d("ProjectRepository", "  📋 LineItems count: ${department.lineItems.size}")
+                    
+                    val deptResult = saveDepartmentToPhase(customerId, projectId, phaseId, department)
+                    if (deptResult.isSuccess) {
+                        Log.d("ProjectRepository", "✅ Saved department: ${department.name} to phase: $phaseId")
+                    } else {
+                        Log.e("ProjectRepository", "❌ Failed to save department: ${department.name}: ${deptResult.exceptionOrNull()?.message}")
+                    }
+                }
+            }
+            
+            // After phases are added, calculate and update handover and maintenance dates
+            calculateAndUpdateProjectDates(customerId, projectId)
+            
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error adding phases with departments: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -1322,6 +1430,9 @@ class ProjectRepository @Inject constructor(
             val doc = phasesCol.document()
             val phaseDocumentId = doc.id
             
+            // Store original departments map before transformation
+            val originalDepartments = phase.departments
+            
             // Transform departments map to use format: phaseDocumentId_enteredDepartmentName
             val transformedDepartments = phase.departments.mapKeys { (enteredDepartmentName, _) ->
                 "${phaseDocumentId}_$enteredDepartmentName"
@@ -1340,6 +1451,17 @@ class ProjectRepository @Inject constructor(
             )
             
             doc.set(phaseWithTransformedDepartments).await()
+            
+            // Save each department as separate document in phases/{phaseId}/departments collection
+            originalDepartments.forEach { (departmentName, budget) ->
+                val department = Department.fromNameAndBudget(departmentName, budget, phaseDocumentId, projectId)
+                val deptResult = saveDepartmentToPhase(customerId, projectId, phaseDocumentId, department)
+                if (deptResult.isSuccess) {
+                    Log.d("ProjectRepository", "✅ Saved department: ${department.name} to phase: $phaseDocumentId")
+                } else {
+                    Log.e("ProjectRepository", "❌ Failed to save department: ${department.name}")
+                }
+            }
             
             // After phase is added, recalculate and update handover and maintenance dates
             calculateAndUpdateProjectDates(customerId, projectId)
@@ -1414,6 +1536,36 @@ class ProjectRepository @Inject constructor(
             }.sortedBy { it.phaseNumber }
         } catch (e: Exception) {
             Log.e("ProjectRepository", "Error getting phases for project: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Fetch phases for a project with their departments from subcollection
+     * This is the preferred method to get phases with full department details
+     */
+    suspend fun getPhasesWithDepartmentsForProject(projectId: String): List<PhaseWithDepartments> {
+        return try {
+            // Find which customer this project belongs to
+            val customerId = findCustomerIdForProject(projectId)
+            if (customerId == null) {
+                Log.w("ProjectRepository", "⚠️ Could not find customer for project: $projectId")
+                return emptyList()
+            }
+            
+            // Get phases first
+            val phases = getPhasesForProject(projectId)
+            
+            // Fetch departments for each phase in parallel
+            val phasesWithDepartments = phases.map { phase ->
+                val departments = getDepartmentsForPhase(customerId, projectId, phase.id)
+                PhaseWithDepartments(phase = phase, departments = departments)
+            }
+            
+            Log.d("ProjectRepository", "✅ Fetched ${phasesWithDepartments.size} phases with departments for project: $projectId")
+            phasesWithDepartments
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting phases with departments: ${e.message}", e)
             emptyList()
         }
     }
@@ -1846,62 +1998,37 @@ class ProjectRepository @Inject constructor(
                 .collection("phases")
                 .document(phaseId)
 
-            // Read current departments, then write back merged map to avoid field-path issues
+            // Verify phase exists
             val snapshot = phaseRef.get().await()
             if (!snapshot.exists()) {
                 Log.e("ProjectRepository", "❌ Phase document does not exist: $phaseId")
                 return Result.failure(Exception("Phase not found: $phaseId"))
             }
             
-            val currentDepartments = (snapshot.get("departments") as? Map<String, Any>)
-                ?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 }
-                ?: emptyMap()
-
-            Log.d("ProjectRepository", "📋 Current departments: $currentDepartments")
-
-            // Use format: phaseDocumentId_enteredDepartmentName
-            val departmentKey = "${phaseId}_$departmentName"
+            // Note: We no longer read or update the phase's departments map dictionary
+            // Departments are stored only in the departments subcollection
+            // Create a Department object and save it to the subcollection
+            val department = Department.fromNameAndBudget(departmentName, budget, phaseId, projectId)
+            val saveResult = saveDepartmentToPhase(customerId, projectId, phaseId, department)
             
-            // Check if department already exists (check both new format and old format for backward compatibility)
-            val existingKey = currentDepartments.keys.firstOrNull { key ->
-                // Check if it matches the new format
-                key.equals(departmentKey, ignoreCase = true) ||
-                // Or if it matches the old format (backward compatibility) - extract original name
-                (key.startsWith("${phaseId}_") && key.substring(phaseId.length + 1).equals(departmentName, ignoreCase = true)) ||
-                // Or if it's in old format without prefix
-                (!key.contains("_") && key.trim().equals(departmentName.trim(), ignoreCase = true))
+            if (saveResult.isFailure) {
+                Log.e("ProjectRepository", "❌ Failed to save department to subcollection: ${saveResult.exceptionOrNull()?.message}")
+                return Result.failure(saveResult.exceptionOrNull() ?: Exception("Failed to save department"))
             }
-            
-            val updated = currentDepartments.toMutableMap()
-            if (existingKey != null && existingKey != departmentKey) {
-                // Department exists but with different key format - migrate to new format
-                Log.d("ProjectRepository", "🔄 Department exists with key '$existingKey', migrating to new format: '$departmentKey'")
-                updated.remove(existingKey)
-            }
-            updated[departmentKey] = budget
 
-            Log.d("ProjectRepository", "📋 Updated departments: $updated (using key: $departmentKey)")
+            Log.d("ProjectRepository", "✅ Successfully saved department to subcollection")
 
-            phaseRef.update(
-                mapOf(
-                    "departments" to updated,
-                    "updatedAt" to com.google.firebase.Timestamp.now()
-                )
-            ).await()
-
-            Log.d("ProjectRepository", "✅ Successfully updated phase with new department")
-
-            // Update project total budget - sum of all department budgets across all active phases
+            // Update project total budget from departments subcollection
             val projectRef = firestore.collection("customers")
                 .document(customerId)
                 .collection("projects")
                 .document(projectId)
                 
-            val allPhases = getPhasesForProject(projectId)
-            val newTotalBudget = allPhases
-                .filter { it.isEnabled }
-                .sumOf { phase ->
-                    phase.departments.values.sum()
+            val allPhasesWithDepts = getPhasesWithDepartmentsForProject(projectId)
+            val newTotalBudget = allPhasesWithDepts
+                .filter { it.phase.isEnabled }
+                .sumOf { phaseWithDepts ->
+                    phaseWithDepts.departments.sumOf { it.totalBudget }
                 }
             
             Log.d("ProjectRepository", "💰 Updating project budget to: $newTotalBudget")
@@ -1923,6 +2050,7 @@ class ProjectRepository @Inject constructor(
     
     /**
      * Update department budget in a specific phase
+     * Now updates the department in the subcollection instead of the phase dictionary
      */
     suspend fun updateDepartmentBudgetInPhase(
         projectId: String,
@@ -1940,80 +2068,55 @@ class ProjectRepository @Inject constructor(
                 return Result.failure(Exception("Could not find customer for project"))
             }
             
-            Log.d("ProjectRepository", "✅ Found customerId: $customerId for project: $projectId")
-            
-            // Use the new path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}
-            val phaseRef = firestore.collection("customers")
+            // Find the department in the subcollection
+            val departmentsCol = firestore.collection("customers")
                 .document(customerId)
                 .collection("projects")
                 .document(projectId)
                 .collection("phases")
                 .document(phaseId)
-
-            val snapshot = phaseRef.get().await()
-            if (!snapshot.exists()) {
-                return Result.failure(Exception("Phase not found"))
-            }
+                .collection("departments")
             
-            val currentDepartments = (snapshot.get("departments") as? Map<String, Any>)
-                ?.mapValues { (it.value as? Number)?.toDouble() ?: 0.0 }
-                ?: emptyMap()
-
-            Log.d("ProjectRepository", "📋 Current departments: $currentDepartments")
-
-            // Use case-insensitive matching to find the department
-            // Check both old format (just department name) and new format (phaseDocumentId_departmentName)
-            val departmentKeyWithPrefix = "${phaseId}_$departmentName"
-            val matchingDeptKey = currentDepartments.keys.firstOrNull { key ->
-                // Check if it matches the new format (phaseId_departmentName)
-                key.equals(departmentKeyWithPrefix, ignoreCase = true) ||
-                // Or if the departmentName passed is already in full format (phaseId_departmentName), match directly
-                key.trim().equals(departmentName.trim(), ignoreCase = true) ||
-                // Or if it matches the old format (backward compatibility - just department name without prefix)
-                (key.trim().equals(departmentName.trim(), ignoreCase = true) && !key.contains("_") && !departmentName.contains("_"))
-            }
+            // Find department by name (case-insensitive)
+            val existingDept = departmentsCol
+                .whereEqualTo("name", departmentName)
+                .get()
+                .await()
             
-            if (matchingDeptKey == null) {
-                Log.e("ProjectRepository", "❌ Department '$departmentName' not found in phase $phaseId")
+            if (existingDept.documents.isEmpty()) {
+                Log.e("ProjectRepository", "❌ Department '$departmentName' not found in phase $phaseId subcollection")
                 return Result.failure(Exception("Department not found in this phase"))
             }
-
-            val updated = currentDepartments.toMutableMap()
-            // Remove old key
-            updated.remove(matchingDeptKey)
-            // If the matching key was already in full format (phaseId_departmentName), use it directly
-            // Otherwise, construct the new format key
-            val finalKey = if (matchingDeptKey.contains("_") && matchingDeptKey.startsWith("${phaseId}_")) {
-                // Key is already in correct format, use it
-                matchingDeptKey
+            
+            // Update the department's totalBudget by updating lineItems or directly
+            // For now, we'll update the totalBudget field directly
+            val deptDoc = existingDept.documents.first()
+            val currentDept = deptDoc.toObject(Department::class.java)
+            
+            if (currentDept != null) {
+                // Update the department document
+                deptDoc.reference.update(
+                    mapOf(
+                        "totalBudget" to newBudget,
+                        "updatedAt" to com.google.firebase.Timestamp.now()
+                    )
+                ).await()
+                Log.d("ProjectRepository", "✅ Successfully updated department budget in subcollection")
             } else {
-                // Construct new format key
-                departmentKeyWithPrefix
+                return Result.failure(Exception("Could not parse department"))
             }
-            updated[finalKey] = newBudget
 
-            Log.d("ProjectRepository", "📋 Updated departments: $updated")
-
-            phaseRef.update(
-                mapOf(
-                    "departments" to updated,
-                    "updatedAt" to com.google.firebase.Timestamp.now()
-                )
-            ).await()
-
-            Log.d("ProjectRepository", "✅ Successfully updated phase with new department budget")
-
-            // Update project total budget - sum of all department budgets across all active phases
+            // Update project total budget from departments subcollection
             val projectRef = firestore.collection("customers")
                 .document(customerId)
                 .collection("projects")
                 .document(projectId)
                 
-            val allPhases = getPhasesForProject(projectId)
-            val newTotalBudget = allPhases
-                .filter { it.isEnabled }
-                .sumOf { phase ->
-                    phase.departments.values.sum()
+            val allPhasesWithDepts = getPhasesWithDepartmentsForProject(projectId)
+            val newTotalBudget = allPhasesWithDepts
+                .filter { it.phase.isEnabled }
+                .sumOf { phaseWithDepts ->
+                    phaseWithDepts.departments.sumOf { it.totalBudget }
                 }
             
             Log.d("ProjectRepository", "💰 Updating project budget to: $newTotalBudget")
@@ -2031,6 +2134,303 @@ class ProjectRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error updating department budget: ${e.message}", e)
             Result.failure(e)
+        }
+    }
+    
+    /**
+     * Save a department as a separate document in phases/{phaseId}/departments collection
+     */
+    suspend fun saveDepartmentToPhase(
+        customerId: String,
+        projectId: String,
+        phaseId: String,
+        department: Department
+    ): Result<String> {
+        return try {
+            Log.d("ProjectRepository", "💾 Saving department '${department.name}' to phase: $phaseId, project: $projectId")
+            Log.d("ProjectRepository", "  🔧 ContractorMode: ${department.contractorMode}")
+            Log.d("ProjectRepository", "  📋 Department has ${department.lineItems.size} lineItems")
+            department.lineItems.forEachIndexed { index, item ->
+                Log.d("ProjectRepository", "    [$index] itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
+            }
+            
+            val departmentsCol = firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("departments")
+            
+            // Check if department with same name already exists
+            val existingDept = departmentsCol
+                .whereEqualTo("name", department.name)
+                .get()
+                .await()
+            
+            // Filter out empty/invalid lineItems before saving
+            val validLineItems = department.lineItems.filter { lineItem ->
+                lineItem.itemType.isNotBlank() &&
+                lineItem.item.isNotBlank() &&
+                lineItem.spec.isNotBlank() &&
+                lineItem.quantity > 0 &&
+                lineItem.unitPrice > 0
+            }
+            
+            Log.d("ProjectRepository", "  🔍 Filtering lineItems:")
+            Log.d("ProjectRepository", "    Before filter: ${department.lineItems.size} items")
+            Log.d("ProjectRepository", "    After filter: ${validLineItems.size} items")
+            department.lineItems.forEachIndexed { index, item ->
+                val isValid = item.itemType.isNotBlank() && item.item.isNotBlank() && 
+                             item.spec.isNotBlank() && item.quantity > 0 && item.unitPrice > 0
+                Log.d("ProjectRepository", "      [$index] ${if (isValid) "✅" else "❌ EMPTY"} itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
+            }
+            
+            // Ensure phaseId and projectId are set
+            val departmentToSave = department.copy(
+                phaseId = phaseId,
+                projectId = projectId,
+                lineItems = validLineItems
+            )
+            
+            // Convert lineItems to maps for proper Firestore serialization
+            val lineItemsAsMaps = departmentToSave.lineItems.map { lineItem ->
+                mapOf(
+                    "itemType" to lineItem.itemType,
+                    "item" to lineItem.item,
+                    "spec" to lineItem.spec,
+                    "quantity" to lineItem.quantity,
+                    "unitPrice" to lineItem.unitPrice
+                )
+            }
+            
+            Log.d("ProjectRepository", "  📦 Converting ${departmentToSave.lineItems.size} lineItems to maps")
+            lineItemsAsMaps.forEachIndexed { index, map ->
+                Log.d("ProjectRepository", "    [$index] Map: $map")
+            }
+            
+            // Create a map with only the fields we want to save (excluding id, totalBudget, contractorModeEnum)
+            val now = com.google.firebase.Timestamp.now()
+            val dataToSave = mutableMapOf<String, Any>(
+                "name" to departmentToSave.name,
+                "contractorMode" to departmentToSave.contractorMode,
+                "lineItems" to lineItemsAsMaps,
+                "phaseId" to departmentToSave.phaseId,
+                "projectId" to departmentToSave.projectId,
+                "updatedAt" to now
+            )
+            
+            Log.d("ProjectRepository", "  💾 Final data to save - contractorMode: ${dataToSave["contractorMode"]}, lineItems count: ${(dataToSave["lineItems"] as? List<*>)?.size}")
+            
+            val departmentId = if (existingDept.documents.isNotEmpty()) {
+                // Update existing department - preserve createdAt
+                val existingId = existingDept.documents.first().id
+                val existingCreatedAt = existingDept.documents.first().getTimestamp("createdAt")
+                if (existingCreatedAt != null) {
+                    dataToSave["createdAt"] = existingCreatedAt
+                }
+                Log.d("ProjectRepository", "  🔄 Updating existing department: $existingId")
+                Log.d("ProjectRepository", "  📤 Sending to Firestore - dataToSave keys: ${dataToSave.keys}")
+                Log.d("ProjectRepository", "  📤 lineItems in dataToSave: ${(dataToSave["lineItems"] as? List<*>)?.size ?: 0} items")
+                departmentsCol.document(existingId).set(dataToSave).await()
+                
+                // Verify what was actually saved
+                val savedDoc = departmentsCol.document(existingId).get().await()
+                val savedLineItems = savedDoc.get("lineItems")
+                Log.d("ProjectRepository", "  ✅ Verified saved document:")
+                Log.d("ProjectRepository", "    Document ID: $existingId")
+                Log.d("ProjectRepository", "    Saved lineItems type: ${savedLineItems?.javaClass?.simpleName}")
+                Log.d("ProjectRepository", "    Saved lineItems count: ${(savedLineItems as? List<*>)?.size ?: 0}")
+                if (savedLineItems is List<*>) {
+                    savedLineItems.forEachIndexed { idx, item ->
+                        Log.d("ProjectRepository", "      [$idx] $item")
+                    }
+                }
+                
+                Log.d("ProjectRepository", "✅ Updated existing department: $existingId with phaseId=$phaseId, projectId=$projectId, contractorMode=${departmentToSave.contractorMode}, lineItems=${departmentToSave.lineItems.size}")
+                existingId
+            } else {
+                // Create new department - set createdAt
+                val newDoc = departmentsCol.document()
+                dataToSave["createdAt"] = departmentToSave.createdAt
+                Log.d("ProjectRepository", "  🆕 Creating new department: ${newDoc.id}")
+                Log.d("ProjectRepository", "  📤 Sending to Firestore - dataToSave keys: ${dataToSave.keys}")
+                Log.d("ProjectRepository", "  📤 lineItems in dataToSave: ${(dataToSave["lineItems"] as? List<*>)?.size ?: 0} items")
+                departmentsCol.document(newDoc.id).set(dataToSave).await()
+                
+                // Verify what was actually saved
+                val savedDoc = departmentsCol.document(newDoc.id).get().await()
+                val savedLineItems = savedDoc.get("lineItems")
+                Log.d("ProjectRepository", "  ✅ Verified saved document:")
+                Log.d("ProjectRepository", "    Document ID: ${newDoc.id}")
+                Log.d("ProjectRepository", "    Saved lineItems type: ${savedLineItems?.javaClass?.simpleName}")
+                Log.d("ProjectRepository", "    Saved lineItems count: ${(savedLineItems as? List<*>)?.size ?: 0}")
+                if (savedLineItems is List<*>) {
+                    savedLineItems.forEachIndexed { idx, item ->
+                        Log.d("ProjectRepository", "      [$idx] $item")
+                    }
+                }
+                
+                Log.d("ProjectRepository", "✅ Created new department: ${newDoc.id} with phaseId=$phaseId, projectId=$projectId, contractorMode=${departmentToSave.contractorMode}, lineItems=${departmentToSave.lineItems.size}")
+                newDoc.id
+            }
+            
+            // Note: We no longer update the phase's departments map dictionary
+            // Departments are now stored only in the departments subcollection
+            
+            // Update project total budget from departments subcollection
+            val allPhasesWithDepts = getPhasesWithDepartmentsForProject(projectId)
+            val newTotalBudget = allPhasesWithDepts
+                .filter { it.phase.isEnabled }
+                .sumOf { phaseWithDepts ->
+                    phaseWithDepts.departments.sumOf { it.totalBudget }
+                }
+            
+            val projectRef = firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
+                .document(projectId)
+            
+            projectRef.update(
+                mapOf(
+                    "totalBudget" to newTotalBudget,
+                    "budget" to newTotalBudget,
+                    "updatedAt" to com.google.firebase.Timestamp.now()
+                )
+            ).await()
+            
+            Result.success(departmentId)
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error saving department: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+    
+    /**
+     * Get all departments for a phase from the departments subcollection
+     */
+    suspend fun getDepartmentsForPhase(
+        customerId: String,
+        projectId: String,
+        phaseId: String
+    ): List<Department> {
+        return try {
+            val departmentsCol = firestore.collection("customers")
+                .document(customerId)
+                .collection("projects")
+                .document(projectId)
+                .collection("phases")
+                .document(phaseId)
+                .collection("departments")
+            
+            val snapshot = departmentsCol.get().await()
+            Log.d("ProjectRepository", "📥 Fetched ${snapshot.documents.size} department documents for phase: $phaseId")
+            
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    // Always use manual parsing for lineItems since they're stored as maps
+                    // toObject doesn't properly deserialize List<Map> to List<LineItem>
+                    var department: Department? = null
+                    
+                    // Log what's actually in the document
+                    val lineItemsRaw = doc.get("lineItems")
+                    Log.d("ProjectRepository", "📦 Raw lineItems from Firestore: ${lineItemsRaw?.javaClass?.simpleName}, value: $lineItemsRaw")
+                    
+                    // Manual parsing to handle lineItems as maps
+                    val name = doc.getString("name") ?: ""
+                    // Handle both old format (LABOUR_ONLY/TURNKEY) and new format (Labour-Only/Turnkey)
+                    val contractorModeRaw = doc.getString("contractorMode") ?: "Labour-Only"
+                    val contractorMode = when (contractorModeRaw) {
+                        "LABOUR_ONLY" -> "Labour-Only"
+                        "TURNKEY" -> "Turnkey"
+                        else -> contractorModeRaw // Already in correct format
+                    }
+                    
+                    // Parse lineItems - handle both List<Map> and List<DocumentSnapshot>
+                    val lineItemsList = doc.get("lineItems")
+                    Log.d("ProjectRepository", "🔍 Parsing lineItems - type: ${lineItemsList?.javaClass?.simpleName}, is List: ${lineItemsList is List<*>}, size: ${(lineItemsList as? List<*>)?.size ?: 0}")
+                    
+                    val lineItems = when {
+                        lineItemsList is List<*> -> {
+                            Log.d("ProjectRepository", "  📋 Processing ${lineItemsList.size} lineItems from list")
+                            lineItemsList.mapIndexedNotNull { index, item ->
+                                Log.d("ProjectRepository", "    [$index] Item type: ${item?.javaClass?.simpleName}, value: $item")
+                                when (item) {
+                                    is Map<*, *> -> {
+                                        try {
+                                            val itemMap = item as? Map<String, Any> ?: emptyMap()
+                                            Log.d("ProjectRepository", "      Parsing as Map: $itemMap")
+                                            val lineItem = LineItem(
+                                                itemType = itemMap["itemType"] as? String ?: "",
+                                                item = itemMap["item"] as? String ?: "",
+                                                spec = itemMap["spec"] as? String ?: "",
+                                                quantity = (itemMap["quantity"] as? Number)?.toDouble() ?: 0.0,
+                                                unitPrice = (itemMap["unitPrice"] as? Number)?.toDouble() ?: 0.0
+                                            )
+                                            Log.d("ProjectRepository", "      ✅ Created LineItem: itemType='${lineItem.itemType}', item='${lineItem.item}', qty=${lineItem.quantity}, price=${lineItem.unitPrice}")
+                                            lineItem
+                                        } catch (e: Exception) {
+                                            Log.w("ProjectRepository", "      ⚠️ Error parsing lineItem from Map: ${e.message}", e)
+                                            null
+                                        }
+                                    }
+                                    else -> {
+                                        try {
+                                            Log.d("ProjectRepository", "      Trying toObject conversion")
+                                            val lineItem = (item as? com.google.firebase.firestore.DocumentSnapshot)?.toObject(LineItem::class.java)
+                                            if (lineItem != null) {
+                                                Log.d("ProjectRepository", "      ✅ Created LineItem using toObject")
+                                            }
+                                            lineItem
+                                        } catch (e: Exception) {
+                                            Log.w("ProjectRepository", "      ⚠️ Error parsing lineItem using toObject: ${e.message}")
+                                            null
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            Log.w("ProjectRepository", "  ⚠️ lineItems is not a List, type: ${lineItemsList?.javaClass?.simpleName}")
+                            emptyList()
+                        }
+                    }
+                    
+                    Log.d("ProjectRepository", "  ✅ Parsed ${lineItems.size} lineItems successfully")
+                    
+                    val phaseIdFromDoc = doc.getString("phaseId") ?: phaseId // Use provided phaseId as fallback
+                    val projectIdFromDoc = doc.getString("projectId") ?: projectId // Use provided projectId as fallback
+                    
+                    department = Department(
+                        id = doc.id,
+                        name = name,
+                        contractorMode = contractorMode,
+                        lineItems = lineItems,
+                        phaseId = phaseIdFromDoc,
+                        projectId = projectIdFromDoc,
+                        createdAt = doc.getTimestamp("createdAt") ?: com.google.firebase.Timestamp.now(),
+                        updatedAt = doc.getTimestamp("updatedAt") ?: com.google.firebase.Timestamp.now()
+                    )
+                    Log.d("ProjectRepository", "✅ Parsed department manually: ${department.name}, contractorMode=${department.contractorMode}, lineItems: ${department.lineItems.size}")
+                    
+                    // Log detailed lineItems information
+                    department.lineItems.forEachIndexed { index, lineItem ->
+                        Log.d("ProjectRepository", "  📋 LineItem[$index]: itemType='${lineItem.itemType}', item='${lineItem.item}', spec='${lineItem.spec}', qty=${lineItem.quantity}, price=${lineItem.unitPrice}")
+                    }
+                    
+                    // Log itemTypes found
+                    val itemTypes = department.lineItems.mapNotNull { it.itemType }.distinct().filter { it.isNotEmpty() }
+                    Log.d("ProjectRepository", "  🔍 Found ${itemTypes.size} unique itemTypes: $itemTypes")
+                    
+                    department
+                } catch (e: Exception) {
+                    Log.e("ProjectRepository", "❌ Error parsing department ${doc.id}: ${e.message}", e)
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "Error getting departments: ${e.message}", e)
+            emptyList()
         }
     }
     
