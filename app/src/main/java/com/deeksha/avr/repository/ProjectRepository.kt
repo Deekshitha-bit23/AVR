@@ -2200,7 +2200,8 @@ class ProjectRepository @Inject constructor(
                     "item" to lineItem.item,
                     "spec" to lineItem.spec,
                     "quantity" to lineItem.quantity,
-                    "unitPrice" to lineItem.unitPrice
+                    "unitPrice" to lineItem.unitPrice,
+                    "uom" to lineItem.uom
                 )
             }
             
@@ -2393,7 +2394,8 @@ class ProjectRepository @Inject constructor(
                                                 item = itemMap["item"] as? String ?: "",
                                                 spec = itemMap["spec"] as? String ?: "",
                                                 quantity = (itemMap["quantity"] as? Number)?.toDouble() ?: 0.0,
-                                                unitPrice = (itemMap["unitPrice"] as? Number)?.toDouble() ?: 0.0
+                                                unitPrice = (itemMap["unitPrice"] as? Number)?.toDouble() ?: 0.0,
+                                                uom = itemMap["uom"] as? String ?: ""
                                             )
                                             Log.d("ProjectRepository", "      ✅ Created LineItem: itemType='${lineItem.itemType}', item='${lineItem.item}', qty=${lineItem.quantity}, price=${lineItem.unitPrice}")
                                             lineItem

@@ -1314,14 +1314,14 @@ fun AddExpenseScreen(
                             }
                         }
                         
-                        // Material (Item) Field
+                        // Material (Item) Field - Shows "Gender name" for Labour
                                                 Column(
                             modifier = Modifier.onGloballyPositioned { coordinates ->
                                 fieldPositions["item"] = coordinates.positionInParent().y
                             }
                                                 ) {
                                                     Text(
-                                text = "Material",
+                                text = if (formData.itemType == "Labour") "Gender name" else "Material",
                                                         fontSize = 16.sp,
                                                         color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
@@ -1397,141 +1397,147 @@ fun AddExpenseScreen(
                                         }
                                     }
                                     
-                        // Brand Field (Optional manual entry)
-                        Column {
-                            Text(
-                                text = "Brand",
-                                fontSize = 16.sp,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                            OutlinedTextField(
-                                value = formData.brand,
-                                onValueChange = { expenseViewModel.updateFormField("brand", it) },
-                                placeholder = { Text("Enter brand (optional)", color = Color(0xFF999999)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF4285F4),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0),
-                                    focusedTextColor = Color.Black,
-                                    unfocusedTextColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                singleLine = true
-                            )
-                        }
-                        
-                        // Grade (Spec) Field
-                        Column(
-                            modifier = Modifier.onGloballyPositioned { coordinates ->
-                                fieldPositions["spec"] = coordinates.positionInParent().y
-                            }
-                                    ) {
-                            Text(
-                                text = "Grade",
-                                fontSize = 16.sp,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                            val isItemSelected = formData.item.isNotEmpty() && formData.itemType.isNotEmpty()
-                            val specs = if (isItemSelected) {
-                                expenseViewModel.getSpecsForItemType(formData.itemType)
-                            } else {
-                                emptyList()
-                            }
-                            
-                            ExposedDropdownMenuBox(
-                                expanded = showSpecDropdown,
-                                onExpandedChange = { 
-                                    if (isItemSelected) {
-                                        showSpecDropdown = !showSpecDropdown
-                                    }
-                                }
-                            ) {
+                        // Brand Field (Optional manual entry) - Hide for Labour
+                        if (formData.itemType != "Labour") {
+                            Column {
+                                Text(
+                                    text = "Brand",
+                                    fontSize = 16.sp,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
                                 OutlinedTextField(
-                                    value = formData.spec,
-                                    onValueChange = { },
-                                    readOnly = true,
-                                    enabled = isItemSelected,
-                                    placeholder = { 
-                                        Text(
-                                            if (!isItemSelected) "Select Material first" else "Select Grade", 
-                                            color = if (isItemSelected) Color.Black else Color(0xFF999999)
-                                        ) 
-                                    },
-                                    trailingIcon = {
-                                        Icon(
-                                            Icons.Default.ArrowDropDown, 
-                                            contentDescription = null, 
-                                            tint = if (isItemSelected) Color(0xFF999999) else Color(0xFFCCCCCC)
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .menuAnchor(),
+                                    value = formData.brand,
+                                    onValueChange = { expenseViewModel.updateFormField("brand", it) },
+                                    placeholder = { Text("Enter brand (optional)", color = Color(0xFF999999)) },
+                                    modifier = Modifier.fillMaxWidth(),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = Color(0xFF4285F4),
-                                        unfocusedBorderColor = if (isItemSelected) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                        unfocusedBorderColor = Color(0xFFE0E0E0),
                                         focusedTextColor = Color.Black,
-                                        unfocusedTextColor = if (isItemSelected) Color.Black else Color(0xFF999999),
-                                        disabledBorderColor = Color(0xFFCCCCCC),
-                                        disabledTextColor = Color(0xFF999999)
+                                        unfocusedTextColor = Color.Black
                                     ),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(8.dp),
+                                    singleLine = true
                                 )
+                            }
+                        }
+                        
+                        // Grade (Spec) Field - Hide for Labour
+                        if (formData.itemType != "Labour") {
+                            Column(
+                                modifier = Modifier.onGloballyPositioned { coordinates ->
+                                    fieldPositions["spec"] = coordinates.positionInParent().y
+                                }
+                                        ) {
+                                Text(
+                                    text = "Grade",
+                                    fontSize = 16.sp,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                                val isItemSelected = formData.item.isNotEmpty() && formData.itemType.isNotEmpty()
+                                val specs = if (isItemSelected) {
+                                    expenseViewModel.getSpecsForItemType(formData.itemType)
+                                } else {
+                                    emptyList()
+                                }
                                 
-                                ExposedDropdownMenu(
-                                    expanded = showSpecDropdown && isItemSelected,
-                                    onDismissRequest = { showSpecDropdown = false }
+                                ExposedDropdownMenuBox(
+                                    expanded = showSpecDropdown,
+                                    onExpandedChange = { 
+                                        if (isItemSelected) {
+                                            showSpecDropdown = !showSpecDropdown
+                                        }
+                                    }
                                 ) {
-                                    if (specs.isEmpty()) {
-                                            DropdownMenuItem(
-                                            text = { Text("No grades available") },
-                                                onClick = { }
+                                    OutlinedTextField(
+                                        value = formData.spec,
+                                        onValueChange = { },
+                                        readOnly = true,
+                                        enabled = isItemSelected,
+                                        placeholder = { 
+                                            Text(
+                                                if (!isItemSelected) "Select Material first" else "Select Grade", 
+                                                color = if (isItemSelected) Color.Black else Color(0xFF999999)
+                                            ) 
+                                        },
+                                        trailingIcon = {
+                                            Icon(
+                                                Icons.Default.ArrowDropDown, 
+                                                contentDescription = null, 
+                                                tint = if (isItemSelected) Color(0xFF999999) else Color(0xFFCCCCCC)
                                             )
-                                        } else {
-                                        specs.forEach { spec ->
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .menuAnchor(),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color(0xFF4285F4),
+                                            unfocusedBorderColor = if (isItemSelected) Color(0xFFE0E0E0) else Color(0xFFCCCCCC),
+                                            focusedTextColor = Color.Black,
+                                            unfocusedTextColor = if (isItemSelected) Color.Black else Color(0xFF999999),
+                                            disabledBorderColor = Color(0xFFCCCCCC),
+                                            disabledTextColor = Color(0xFF999999)
+                                        ),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    
+                                    ExposedDropdownMenu(
+                                        expanded = showSpecDropdown && isItemSelected,
+                                        onDismissRequest = { showSpecDropdown = false }
+                                    ) {
+                                        if (specs.isEmpty()) {
                                                 DropdownMenuItem(
-                                                text = { Text(spec) },
-                                                    onClick = {
-                                                    expenseViewModel.updateFormField("spec", spec)
-                                                    showSpecDropdown = false
-                                                }
-                                            )
+                                                text = { Text("No grades available") },
+                                                    onClick = { }
+                                                )
+                                            } else {
+                                            specs.forEach { spec ->
+                                                    DropdownMenuItem(
+                                                    text = { Text(spec) },
+                                                        onClick = {
+                                                        expenseViewModel.updateFormField("spec", spec)
+                                                        showSpecDropdown = false
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                         
-                        // Thickness Field (Default value)
-                        Column {
-                            Text(
-                                text = "Thickness",
-                                fontSize = 16.sp,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                            OutlinedTextField(
-                                value = formData.thickness,
-                                onValueChange = { expenseViewModel.updateFormField("thickness", it) },
-                                placeholder = { Text("16 mm", color = Color(0xFF999999)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF4285F4),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0),
-                                    focusedTextColor = Color.Black,
-                                    unfocusedTextColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                singleLine = true
-                            )
+                        // Thickness Field (Default value) - Hide for Labour
+                        if (formData.itemType != "Labour") {
+                            Column {
+                                Text(
+                                    text = "Thickness",
+                                    fontSize = 16.sp,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                                OutlinedTextField(
+                                    value = formData.thickness,
+                                    onValueChange = { expenseViewModel.updateFormField("thickness", it) },
+                                    placeholder = { Text("16 mm", color = Color(0xFF999999)) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFF4285F4),
+                                        unfocusedBorderColor = Color(0xFFE0E0E0),
+                                        focusedTextColor = Color.Black,
+                                        unfocusedTextColor = Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    singleLine = true
+                                )
                             }
+                        }
                         
-                        // Quantity Field (Number only)
+                        // Quantity Field (Number only) - Shows "Members" for Labour
                         Column {
                             Text(
-                                text = "Quantity",
+                                text = if (formData.itemType == "Labour") "Members" else "Quantity",
                                 fontSize = 16.sp,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
@@ -1584,10 +1590,18 @@ fun AddExpenseScreen(
                                 )
                             }
                         
-                        // Unit Price Field
+                        // Unit Price Field - Shows "{UOM} Unit Price" for Labour
                         Column {
                             Text(
-                                text = "Unit Price",
+                                text = if (formData.itemType == "Labour") {
+                                    if (formData.uom.isNotEmpty()) {
+                                        "${formData.uom} Unit Price"
+                                    } else {
+                                        "UOM Unit Price"
+                                    }
+                                } else {
+                                    "Unit Price"
+                                },
                                 fontSize = 16.sp,
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)

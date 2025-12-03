@@ -124,7 +124,8 @@ data class LineItem(
     @PropertyName("item") val item: String = "",
     @PropertyName("spec") val spec: String = "",
     @PropertyName("quantity") val quantity: Double = 0.0,
-    @PropertyName("unitPrice") val unitPrice: Double = 0.0
+    @PropertyName("unitPrice") val unitPrice: Double = 0.0,
+    @PropertyName("uom") val uom: String = ""
 ) {
     val total: Double
         get() = quantity * unitPrice

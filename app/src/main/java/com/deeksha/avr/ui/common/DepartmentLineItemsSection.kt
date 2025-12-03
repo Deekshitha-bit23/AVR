@@ -50,7 +50,14 @@ object ItemData {
     )
     
     val labourItems = mapOf(
-        "Men & Women" to listOf(
+        "Men" to listOf(
+            "Unskilled",
+            "Semi-skilled",
+            "Skilled",
+            "Mason",
+            "Helper"
+        ),
+        "Women" to listOf(
             "Unskilled",
             "Semi-skilled",
             "Skilled",
@@ -77,6 +84,26 @@ object ItemData {
     )
     
     val itemTypes = listOf("Raw material", "Labour", "Machines & eq")
+    
+    // Common construction Unit of Measure (UOM) options
+    val uomOptions = listOf(
+        "KG",
+        "Ton",
+        "Litre",
+        "m³",
+        "m²",
+        "m",
+        "Day",
+        "Hour",
+        "Piece",
+        "Bag",
+        "ft³",
+        "ft²",
+        "ft",
+        "Trip",
+        "Per-day hire",
+        "Per-hour hire"
+    )
     
     fun getItemsForType(itemType: String): List<String> {
         return when (itemType) {
@@ -139,16 +166,23 @@ fun DepartmentLineItemsSection(
                     // Labour-Only Option
                     ContractorModeCard(
                         title = "Labour-Only",
-                        subtitle = "materials + labour",
                         isSelected = contractorMode == ContractorMode.LABOUR_ONLY,
-                        onClick = { onContractorModeChange(ContractorMode.LABOUR_ONLY) },
+                        onClick = { 
+                            // When switching to LABOUR_ONLY, filter out non-Labour items
+                            val filteredItems = if (contractorMode != ContractorMode.LABOUR_ONLY) {
+                                lineItems.filter { it.itemType == "Labour" }
+                            } else {
+                                lineItems
+                            }
+                            onLineItemsChange(filteredItems)
+                            onContractorModeChange(ContractorMode.LABOUR_ONLY) 
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     
                     // Turnkey Option
                     ContractorModeCard(
                         title = "Turnkey",
-                        subtitle = "materials included",
                         isSelected = contractorMode == ContractorMode.TURNKEY,
                         onClick = { onContractorModeChange(ContractorMode.TURNKEY) },
                         modifier = Modifier.weight(1f)
@@ -172,6 +206,7 @@ fun DepartmentLineItemsSection(
             lineItems.forEachIndexed { index, lineItem ->
                 LineItemRow(
                     lineItem = lineItem,
+                    contractorMode = contractorMode,
                     onLineItemChange = { updatedItem ->
                         val updatedList = lineItems.toMutableList()
                         updatedList[index] = updatedItem
@@ -239,7 +274,6 @@ fun DepartmentLineItemsSection(
 @Composable
 private fun ContractorModeCard(
     title: String,
-    subtitle: String,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -268,11 +302,6 @@ private fun ContractorModeCard(
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 color = if (isSelected) Color(0xFF007AFF) else Color(0xFF8E8E93)
             )
-            Text(
-                text = "($subtitle)",
-                fontSize = 12.sp,
-                color = if (isSelected) Color(0xFF007AFF) else Color(0xFF8E8E93)
-            )
         }
     }
 }
@@ -281,12 +310,14 @@ private fun ContractorModeCard(
 @Composable
 private fun LineItemRow(
     lineItem: LineItem,
+    contractorMode: ContractorMode,
     onLineItemChange: (LineItem) -> Unit,
     onDelete: () -> Unit
 ) {
     var expandedItemType by remember { mutableStateOf(false) }
     var expandedItem by remember { mutableStateOf(false) }
     var expandedSpec by remember { mutableStateOf(false) }
+    var expandedUom by remember { mutableStateOf(false) }
     
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -330,15 +361,22 @@ private fun LineItemRow(
                         expanded = expandedItemType,
                         onDismissRequest = { expandedItemType = false }
                     ) {
-                        ItemData.itemTypes.forEach { type ->
+                        // Filter item types based on contractor mode
+                        val availableItemTypes = when (contractorMode) {
+                            ContractorMode.LABOUR_ONLY -> listOf("Labour")
+                            ContractorMode.TURNKEY -> ItemData.itemTypes
+                        }
+                        
+                        availableItemTypes.forEach { type ->
                             DropdownMenuItem(
                                 text = { Text(type) },
                                 onClick = {
+                                    // Clear spec when switching item types, especially when selecting Labour
                                     onLineItemChange(
                                         lineItem.copy(
                                             itemType = type,
                                             item = "",
-                                            spec = ""
+                                            spec = if (type == "Labour") "" else lineItem.spec
                                         )
                                     )
                                     expandedItemType = false
@@ -398,47 +436,83 @@ private fun LineItemRow(
                 }
             }
             
-            // Spec Dropdown
-            val availableSpecs = if (lineItem.itemType.isNotEmpty() && lineItem.item.isNotEmpty()) {
-                ItemData.getSpecsForItem(lineItem.itemType, lineItem.item)
-            } else {
-                emptyList()
+            // Spec Dropdown - Only show if NOT Labour
+            if (lineItem.itemType != "Labour") {
+                val availableSpecs = if (lineItem.itemType.isNotEmpty() && lineItem.item.isNotEmpty()) {
+                    ItemData.getSpecsForItem(lineItem.itemType, lineItem.item)
+                } else {
+                    emptyList()
+                }
+                
+                ExposedDropdownMenuBox(
+                    expanded = expandedSpec,
+                    onExpandedChange = { expandedSpec = !expandedSpec },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = lineItem.spec.ifEmpty { "Spec" },
+                        onValueChange = { },
+                        readOnly = true,
+                        label = { Text("Spec") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedSpec) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(),
+                        shape = RoundedCornerShape(8.dp),
+                        enabled = lineItem.item.isNotEmpty(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF007AFF),
+                            unfocusedBorderColor = Color(0xFFC7C7CC)
+                        )
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expandedSpec,
+                        onDismissRequest = { expandedSpec = false }
+                    ) {
+                        availableSpecs.forEach { spec ->
+                            DropdownMenuItem(
+                                text = { Text(spec) },
+                                onClick = {
+                                    onLineItemChange(lineItem.copy(spec = spec))
+                                    expandedSpec = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
             
+            // UOM Dropdown
             ExposedDropdownMenuBox(
-                expanded = expandedSpec,
-                onExpandedChange = { expandedSpec = !expandedSpec },
+                expanded = expandedUom,
+                onExpandedChange = { expandedUom = !expandedUom },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedTextField(
-                    value = lineItem.spec.ifEmpty { "Spec" },
+                    value = lineItem.uom.ifEmpty { "UOM" },
                     onValueChange = { },
                     readOnly = true,
-                    label = { Text("Spec") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedSpec) },
+                    label = { Text("Unit of Measure") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedUom) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .menuAnchor(),
                     shape = RoundedCornerShape(8.dp),
-                    enabled = lineItem.item.isNotEmpty(),
-                    supportingText = if (lineItem.itemType == "Labour") {
-                        { Text("For Labour, Spec is rate band.", fontSize = 11.sp, color = Color(0xFF8E8E93)) }
-                    } else null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF007AFF),
                         unfocusedBorderColor = Color(0xFFC7C7CC)
                     )
                 )
                 ExposedDropdownMenu(
-                    expanded = expandedSpec,
-                    onDismissRequest = { expandedSpec = false }
+                    expanded = expandedUom,
+                    onDismissRequest = { expandedUom = false }
                 ) {
-                    availableSpecs.forEach { spec ->
+                    ItemData.uomOptions.forEach { uom ->
                         DropdownMenuItem(
-                            text = { Text(spec) },
+                            text = { Text(uom) },
                             onClick = {
-                                onLineItemChange(lineItem.copy(spec = spec))
-                                expandedSpec = false
+                                onLineItemChange(lineItem.copy(uom = uom))
+                                expandedUom = false
                             }
                         )
                     }
@@ -451,14 +525,14 @@ private fun LineItemRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Quantity
+                // Quantity (or Members for Labour)
                 OutlinedTextField(
                     value = if (lineItem.quantity > 0) lineItem.quantity.toString() else "",
                     onValueChange = { value ->
                         val qty = value.toDoubleOrNull() ?: 0.0
                         onLineItemChange(lineItem.copy(quantity = qty))
                     },
-                    label = { Text("Quantity") },
+                    label = { Text(if (lineItem.itemType == "Labour") "Members" else "Quantity") },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number
@@ -470,14 +544,26 @@ private fun LineItemRow(
                     )
                 )
                 
-                // Unit Price
+                // Unit Price (or UOM + Price for Labour)
                 OutlinedTextField(
                     value = if (lineItem.unitPrice > 0) lineItem.unitPrice.toString() else "",
                     onValueChange = { value ->
                         val price = value.toDoubleOrNull() ?: 0.0
                         onLineItemChange(lineItem.copy(unitPrice = price))
                     },
-                    label = { Text("Unit Price") },
+                    label = { 
+                        Text(
+                            if (lineItem.itemType == "Labour") {
+                                if (lineItem.uom.isNotEmpty()) {
+                                    "${lineItem.uom} Price"
+                                } else {
+                                    "UOM Price"
+                                }
+                            } else {
+                                "Unit Price"
+                            }
+                        )
+                    },
                     prefix = { Text("₹") },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(

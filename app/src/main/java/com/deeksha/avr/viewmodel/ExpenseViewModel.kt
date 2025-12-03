@@ -225,13 +225,13 @@ class ExpenseViewModel @Inject constructor(
         if (selectedDepartmentName.isEmpty() || itemType.isEmpty() || item.isEmpty()) return ""
         
         val selectedDepartment = _departmentsFromSubcollection.value.find { it.name == selectedDepartmentName }
-        // Try to find UoM from lineItems, or use default based on itemType
+        // Try to find UoM from lineItems
         val lineItem = selectedDepartment?.lineItems?.firstOrNull { 
             it.itemType == itemType && it.item == item 
         }
         
-        // Default UoM based on itemType
-        return when (itemType) {
+        // Return UOM from lineItem if found, otherwise use default based on itemType
+        return lineItem?.uom?.takeIf { it.isNotEmpty() } ?: when (itemType) {
             "Raw material" -> "ton"
             "Labour" -> "day"
             "Machines & eq" -> "day"
@@ -434,11 +434,13 @@ class ExpenseViewModel @Inject constructor(
             "attachmentUri" -> currentData.copy(attachmentUri = value)
             "paymentProofUri" -> currentData.copy(paymentProofUri = value)
             "itemType" -> {
-                // When itemType changes, clear item and spec
+                // When itemType changes, clear item, spec, brand, and thickness (especially for Labour)
                 currentData.copy(
                     itemType = value,
                     item = "",
-                    spec = ""
+                    spec = "",
+                    brand = if (value == "Labour") "" else currentData.brand,
+                    thickness = if (value == "Labour") "" else currentData.thickness
                 )
             }
             "item" -> {
