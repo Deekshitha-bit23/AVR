@@ -357,8 +357,12 @@ fun AddExpenseScreen(
         // When departments are loaded and a department is selected, ensure itemTypes are updated
         if (formData.department.isNotEmpty() && departmentsFromSubcollection.isNotEmpty()) {
             android.util.Log.d("AddExpenseScreen", "🔄 Department '${formData.department}' selected, departments loaded: ${departmentsFromSubcollection.size}, triggering itemTypes update")
-            // The updateItemTypes is called in updateFormField, but we can also trigger it here if needed
-            // Actually, it's already handled in updateFormField("department"), so this is just for logging
+            // Trigger updateItemTypes to ensure itemTypes are refreshed after departments load
+            // This handles the case where department was selected before departments finished loading
+            expenseViewModel.updateItemTypesForSelectedDepartment()
+        } else if (formData.department.isEmpty()) {
+            // Clear itemTypes when department is cleared
+            android.util.Log.d("AddExpenseScreen", "🔄 Department cleared, clearing itemTypes")
         }
     }
     

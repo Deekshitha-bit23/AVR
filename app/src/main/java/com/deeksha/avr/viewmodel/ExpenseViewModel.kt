@@ -147,14 +147,21 @@ class ExpenseViewModel @Inject constructor(
             return
         }
         
-        val selectedDepartment = _departmentsFromSubcollection.value.find { it.name == selectedDepartmentName }
+        // Try exact match first, then case-insensitive match with trimmed names
+        val selectedDepartment = _departmentsFromSubcollection.value.find { dept ->
+            dept.name == selectedDepartmentName || 
+            dept.name.trim().equals(selectedDepartmentName.trim(), ignoreCase = true)
+        }
         
         if (selectedDepartment == null) {
             Log.w("ExpenseViewModel", "  ⚠️ Department '$selectedDepartmentName' not found in ${_departmentsFromSubcollection.value.size} departments")
             Log.d("ExpenseViewModel", "  Available departments: ${_departmentsFromSubcollection.value.map { it.name }}")
+            Log.d("ExpenseViewModel", "  Searching for: '${selectedDepartmentName.trim()}' (case-insensitive)")
             _itemTypes.value = emptyList()
             return
         }
+        
+        Log.d("ExpenseViewModel", "  ✅ Matched department: '${selectedDepartment.name}' (searched for: '$selectedDepartmentName')")
         
         Log.d("ExpenseViewModel", "  ✅ Found department: ${selectedDepartment.name}, lineItems count: ${selectedDepartment.lineItems.size}")
         
@@ -171,6 +178,11 @@ class ExpenseViewModel @Inject constructor(
         
         _itemTypes.value = itemTypesList
         Log.d("ExpenseViewModel", "  ✅ Updated itemTypes: $itemTypesList (from ${selectedDepartment.lineItems.size} lineItems)")
+    }
+    
+    // Public method to update itemTypes - can be called from UI when departments finish loading
+    fun updateItemTypesForSelectedDepartment() {
+        updateItemTypes()
     }
     
     // Get specs (grades) from selected department's lineItems based on itemType
