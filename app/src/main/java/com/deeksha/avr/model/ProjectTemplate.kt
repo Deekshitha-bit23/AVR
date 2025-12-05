@@ -1,0 +1,529 @@
+package com.deeksha.avr.model
+
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import java.util.Calendar
+import java.util.Date
+
+/**
+ * Project template with predefined phases and departments
+ */
+data class ProjectTemplate(
+    val id: String,
+    val name: String,
+    val description: String,
+    val icon: ImageVector,
+    val phases: List<PhaseDraft>,
+    val phaseCount: Int = phases.size,
+    val departmentCount: Int = phases.sumOf { it.departments.size }
+)
+
+/**
+ * Predefined project templates
+ */
+object ProjectTemplates {
+    val templates = listOf(
+        ProjectTemplate(
+            id = "residential_building",
+            name = "Residential Building",
+            description = "Standard template for residential building construction with common phases and departments",
+            icon = Icons.Default.Home,
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Foundation & Structure",
+                    start = run {
+                        val cal = Calendar.getInstance()
+                        cal.set(2025, Calendar.DECEMBER, 5)
+                        cal.time
+                    },
+                    end = run {
+                        val cal = Calendar.getInstance()
+                        cal.set(2026, Calendar.MARCH, 5)
+                        cal.time
+                    },
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Civil",
+                            contractorMode = ContractorMode.LABOUR_ONLY,
+                            lineItems = mutableListOf(
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Cement OPC 53",
+                                    spec = "",
+                                    quantity = 500.0,
+                                    unitPrice = 380.0,
+                                    uom = "Bag"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Cement OPC 43",
+                                    spec = "",
+                                    quantity = 200.0,
+                                    unitPrice = 360.0,
+                                    uom = "Bag"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Cement PPC",
+                                    spec = "",
+                                    quantity = 100.0,
+                                    unitPrice = 350.0,
+                                    uom = "Bag"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "6 mm",
+                                    quantity = 10.0,
+                                    unitPrice = 58000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "8 mm",
+                                    quantity = 15.0,
+                                    unitPrice = 59000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "10 mm",
+                                    quantity = 20.0,
+                                    unitPrice = 60000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "12 mm",
+                                    quantity = 25.0,
+                                    unitPrice = 62000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "16 mm",
+                                    quantity = 30.0,
+                                    unitPrice = 64000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "20 mm",
+                                    quantity = 35.0,
+                                    unitPrice = 66000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Steel Fe500",
+                                    spec = "25 mm",
+                                    quantity = 40.0,
+                                    unitPrice = 68000.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Coarse Aggregate",
+                                    spec = "20 mm",
+                                    quantity = 500.0,
+                                    unitPrice = 1200.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Fine Aggregate",
+                                    spec = "River Sand",
+                                    quantity = 400.0,
+                                    unitPrice = 1500.0,
+                                    uom = "MT"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Bricks",
+                                    spec = "Red Clay",
+                                    quantity = 50000.0,
+                                    unitPrice = 8.0,
+                                    uom = "Nos"
+                                )
+                            )
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Electrical",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf(
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Electrical Wire",
+                                    spec = "2.5 sqmm",
+                                    quantity = 2000.0,
+                                    unitPrice = 120.0,
+                                    uom = "Meter"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Electrical Wire",
+                                    spec = "4 sqmm",
+                                    quantity = 1500.0,
+                                    unitPrice = 180.0,
+                                    uom = "Meter"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "MCB",
+                                    spec = "16A",
+                                    quantity = 50.0,
+                                    unitPrice = 800.0,
+                                    uom = "Nos"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Switch & Socket",
+                                    spec = "Modular",
+                                    quantity = 100.0,
+                                    unitPrice = 150.0,
+                                    uom = "Nos"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Conduit Pipe",
+                                    spec = "20mm",
+                                    quantity = 500.0,
+                                    unitPrice = 45.0,
+                                    uom = "Meter"
+                                )
+                            )
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Finishing & Interior",
+                    start = run {
+                        val cal = Calendar.getInstance()
+                        cal.set(2026, Calendar.MARCH, 6)
+                        cal.time
+                    },
+                    end = run {
+                        val cal = Calendar.getInstance()
+                        cal.set(2026, Calendar.JUNE, 3)
+                        cal.time
+                    },
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Civil",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf(
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Tiles",
+                                    spec = "Ceramic 600x600",
+                                    quantity = 500.0,
+                                    unitPrice = 45.0,
+                                    uom = "Sqft"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Tiles",
+                                    spec = "Vitrified 600x600",
+                                    quantity = 300.0,
+                                    unitPrice = 65.0,
+                                    uom = "Sqft"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Paint",
+                                    spec = "Emulsion",
+                                    quantity = 200.0,
+                                    unitPrice = 350.0,
+                                    uom = "Liter"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Paint",
+                                    spec = "Primer",
+                                    quantity = 100.0,
+                                    unitPrice = 280.0,
+                                    uom = "Liter"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Putty",
+                                    spec = "Wall Putty",
+                                    quantity = 150.0,
+                                    unitPrice = 180.0,
+                                    uom = "Kg"
+                                )
+                            )
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Plumbing",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf(
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "CPVC Pipe",
+                                    spec = "1/2 inch",
+                                    quantity = 200.0,
+                                    unitPrice = 120.0,
+                                    uom = "Meter"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "CPVC Pipe",
+                                    spec = "3/4 inch",
+                                    quantity = 150.0,
+                                    unitPrice = 180.0,
+                                    uom = "Meter"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Fitting",
+                                    spec = "Elbow",
+                                    quantity = 100.0,
+                                    unitPrice = 25.0,
+                                    uom = "Nos"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Fitting",
+                                    spec = "Tee",
+                                    quantity = 50.0,
+                                    unitPrice = 35.0,
+                                    uom = "Nos"
+                                )
+                            )
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Electrical",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf(
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "LED Light",
+                                    spec = "9W",
+                                    quantity = 50.0,
+                                    unitPrice = 450.0,
+                                    uom = "Nos"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "LED Light",
+                                    spec = "12W",
+                                    quantity = 30.0,
+                                    unitPrice = 650.0,
+                                    uom = "Nos"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Fan",
+                                    spec = "Ceiling Fan",
+                                    quantity = 20.0,
+                                    unitPrice = 2500.0,
+                                    uom = "Nos"
+                                ),
+                                LineItem(
+                                    itemType = "Raw material",
+                                    item = "Switch & Socket",
+                                    spec = "Modular",
+                                    quantity = 80.0,
+                                    unitPrice = 150.0,
+                                    uom = "Nos"
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
+            id = "commercial_office",
+            name = "Commercial Office",
+            description = "Template for commercial office space construction and fit-out",
+            icon = Icons.Default.Business,
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Core & Shell",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Structure",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "MEP Services",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Elevator",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Fire Safety",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "HVAC",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Security Systems",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Interior Fit-out",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Partitioning",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "False Ceiling",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Flooring",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Lighting",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Furniture",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "IT Infrastructure",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
+            id = "road_infrastructure",
+            name = "Road Infrastructure",
+            description = "Template for road construction and infrastructure projects",
+            icon = Icons.Default.Build,
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Earthwork & Preparation",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Excavation",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Grading",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Drainage",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Pavement & Finishing",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Base Course",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Asphalt/Concrete",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Markings & Signage",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Landscaping",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
+            id = "renovation",
+            name = "Renovation",
+            description = "Template for building renovation and remodeling projects",
+            icon = Icons.Default.Build,
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Demolition & Prep",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Demolition",
+                            contractorMode = ContractorMode.LABOUR_ONLY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Waste Removal",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Site Preparation",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Renovation Work",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Structural Repair",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Electrical Upgrade",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Plumbing Upgrade",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Interior Finishing",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+

@@ -61,6 +61,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import com.deeksha.avr.ui.common.ProjectNotificationPopup
 import com.deeksha.avr.ui.common.DepartmentLineItemsSection
+import com.deeksha.avr.ui.common.AddDepartmentModalSheet
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Group
@@ -4320,170 +4321,73 @@ private fun PhaseBudgetsSection(
         }
     }
 
-    if (showAddDeptSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showAddDeptSheet = false },
-            containerColor = Color.White,
-        ) {
-            // Check for duplicate department names within the same phase (case-insensitive)
-            val isDuplicateDepartmentName = remember(newDeptName, departments) {
-                val currentDeptName = newDeptName.trim()
-                if (currentDeptName.isEmpty()) {
-                    false
-                } else {
-                    departments.any { existingDept ->
-                        existingDept.department.trim().lowercase() == currentDeptName.lowercase()
-                    }
-                }
-            }
-            
-            val isSaveEnabled = newDeptName.isNotBlank() && !isDuplicateDepartmentName
-            
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(0.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
-            ) {
-                // Header with Cancel, Title, and Save
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = { 
-                        showAddDeptSheet = false
-                        newDeptName = ""
-                        newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                        newDeptLineItems = mutableListOf()
-                    }) {
-                        Text("Cancel", color = Color(0xFF007AFF))
-                    }
-                    Text(
-                        text = "Add Department",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
-                    TextButton(
-                        onClick = {
-                            if (isSaveEnabled) {
-                                // Filter out empty/invalid lineItems before saving
-                                val validLineItems = newDeptLineItems.filter { lineItem ->
-                                    lineItem.itemType.isNotBlank() &&
-                                    lineItem.item.isNotBlank() &&
-                                    lineItem.spec.isNotBlank() &&
-                                    lineItem.quantity > 0 &&
-                                    lineItem.unitPrice > 0
-                                }
-                                
-                                android.util.Log.d("ApproverProjectDashboard", "💾 Saving department from UI:")
-                                android.util.Log.d("ApproverProjectDashboard", "  📝 Name: ${newDeptName.trim()}")
-                                android.util.Log.d("ApproverProjectDashboard", "  🔧 ContractorMode enum: $newDeptContractorMode (${newDeptContractorMode.name})")
-                                android.util.Log.d("ApproverProjectDashboard", "  📋 Total LineItems before filter: ${newDeptLineItems.size}")
-                                android.util.Log.d("ApproverProjectDashboard", "  ✅ Valid LineItems after filter: ${validLineItems.size}")
-                                
-                                // Log all lineItems before filtering
-                                newDeptLineItems.forEachIndexed { index, item ->
-                                    val isValid = item.itemType.isNotBlank() && item.item.isNotBlank() && 
-                                                 item.spec.isNotBlank() && item.quantity > 0 && item.unitPrice > 0
-                                    android.util.Log.d("ApproverProjectDashboard", "    [$index] ${if (isValid) "✅" else "❌ EMPTY"} itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
-                                }
-                                
-                                // Create DepartmentDraft with filtered lineItems
-                                val departmentDraft = DepartmentDraft(
-                                    departmentName = newDeptName.trim(),
-                                    contractorMode = newDeptContractorMode,
-                                    lineItems = validLineItems.toMutableList()
-                                )
-                                
-                                android.util.Log.d("ApproverProjectDashboard", "  📋 Final LineItems count in DepartmentDraft: ${departmentDraft.lineItems.size}")
-                                
-                                onAddDepartment(departmentDraft)
-                                newDeptName = ""
-                                newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                newDeptLineItems = mutableListOf()
-                                showAddDeptSheet = false
-                            }
-                        },
-                        enabled = isSaveEnabled
-                    ) {
-                        Text(
-                            "Save",
-                            color = if (isSaveEnabled) Color(0xFF007AFF) else Color(0xFFC7C7CC)
-                        )
-                    }
-                }
-                
-                Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
-                
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // Light grey field with project name
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF2F2F7)),
-                        shape = RoundedCornerShape(8.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
-                        Text(
-                            text = "Add a department to $title",
-                            modifier = Modifier.padding(16.dp),
-                            fontSize = 16.sp,
-                            color = Color(0xFF000000)
-                        )
-                    }
-                    
-                    // DEPARTMENT DETAILS label
-                    Text(
-                        text = "DEPARTMENT DETAILS",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Color(0xFF8E8E93),
-                        letterSpacing = 0.5.sp
-                    )
-                    
-                    // Department name field
-                    OutlinedTextField(
-                        value = newDeptName,
-                        onValueChange = { newDeptName = it },
-                        label = { Text("Department name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        isError = isDuplicateDepartmentName,
-                        supportingText = if (isDuplicateDepartmentName) {
-                            { 
-                                val duplicateName = newDeptName.trim().ifEmpty { "This department name" }
-                                Text("$duplicateName already exists in this phase. Enter a unique department name.", color = Color(0xFFD32F2F), fontSize = 11.sp) 
-                            }
-                        } else null,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
-                            unfocusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFFC7C7CC),
-                            errorBorderColor = Color(0xFFD32F2F)
-                        ),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    
-                    // Contractor Mode and Line Items Section
-                    DepartmentLineItemsSection(
-                        contractorMode = newDeptContractorMode,
-                        onContractorModeChange = { newDeptContractorMode = it },
-                        lineItems = newDeptLineItems,
-                        onLineItemsChange = { newDeptLineItems = it.toMutableList() },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                
-                Spacer(modifier = Modifier.height(16.dp))
+    // Check for duplicate department names within the same phase (case-insensitive)
+    val isDuplicateDepartmentName = remember(newDeptName, departments) {
+        val currentDeptName = newDeptName.trim()
+        if (currentDeptName.isEmpty()) {
+            false
+        } else {
+            departments.any { existingDept ->
+                existingDept.department.trim().lowercase() == currentDeptName.lowercase()
             }
         }
+    }
+    
+    if (showAddDeptSheet) {
+        AddDepartmentModalSheet(
+            phaseName = title,
+            departmentName = newDeptName,
+            onDepartmentNameChange = { newDeptName = it },
+            contractorMode = newDeptContractorMode,
+            onContractorModeChange = { newDeptContractorMode = it },
+            lineItems = newDeptLineItems,
+            onLineItemsChange = { newDeptLineItems = it.toMutableList() },
+            isDuplicateDepartmentName = isDuplicateDepartmentName,
+            onDismiss = {
+                showAddDeptSheet = false
+                newDeptName = ""
+                newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                newDeptLineItems = mutableListOf()
+            },
+            onCreate = {
+                // Filter out empty/invalid lineItems before saving
+                val validLineItems = newDeptLineItems.filter { lineItem ->
+                    lineItem.itemType.isNotBlank() &&
+                    lineItem.item.isNotBlank() &&
+                    lineItem.spec.isNotBlank() &&
+                    lineItem.quantity > 0 &&
+                    lineItem.unitPrice > 0
+                }
+                
+                android.util.Log.d("ApproverProjectDashboard", "💾 Saving department from UI:")
+                android.util.Log.d("ApproverProjectDashboard", "  📝 Name: ${newDeptName.trim()}")
+                android.util.Log.d("ApproverProjectDashboard", "  🔧 ContractorMode enum: $newDeptContractorMode (${newDeptContractorMode.name})")
+                android.util.Log.d("ApproverProjectDashboard", "  📋 Total LineItems before filter: ${newDeptLineItems.size}")
+                android.util.Log.d("ApproverProjectDashboard", "  ✅ Valid LineItems after filter: ${validLineItems.size}")
+                
+                // Log all lineItems before filtering
+                newDeptLineItems.forEachIndexed { index, item ->
+                    val isValid = item.itemType.isNotBlank() && item.item.isNotBlank() && 
+                                 item.spec.isNotBlank() && item.quantity > 0 && item.unitPrice > 0
+                    android.util.Log.d("ApproverProjectDashboard", "    [$index] ${if (isValid) "✅" else "❌ EMPTY"} itemType='${item.itemType}', item='${item.item}', spec='${item.spec}', qty=${item.quantity}, price=${item.unitPrice}")
+                }
+                
+                // Create DepartmentDraft with filtered lineItems
+                val departmentDraft = DepartmentDraft(
+                    departmentName = newDeptName.trim(),
+                    contractorMode = newDeptContractorMode,
+                    lineItems = validLineItems.toMutableList()
+                )
+                
+                android.util.Log.d("ApproverProjectDashboard", "  📋 Final LineItems count in DepartmentDraft: ${departmentDraft.lineItems.size}")
+                
+                onAddDepartment(departmentDraft)
+                newDeptName = ""
+                newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                newDeptLineItems = mutableListOf()
+                showAddDeptSheet = false
+            }
+        )
     }
 }
 
@@ -5293,97 +5197,59 @@ private fun AddPhaseBottomSheet(
                     Text("Add Department")
                 }
                 
-                // Department Creation Dialog
+                // Department Creation Modal Sheet
+                val isDuplicateDepartmentName = remember(newDeptName, departments) {
+                    val currentDeptName = newDeptName.trim()
+                    if (currentDeptName.isEmpty()) {
+                        false
+                    } else {
+                        departments.any { existingDept ->
+                            existingDept.first.trim().lowercase() == currentDeptName.lowercase()
+                        }
+                    }
+                }
+                
                 if (showAddDeptDialog) {
-                    AlertDialog(
-                        onDismissRequest = { 
+                    AddDepartmentModalSheet(
+                        phaseName = phaseName,
+                        departmentName = newDeptName,
+                        onDepartmentNameChange = { newDeptName = it },
+                        contractorMode = newDeptContractorMode,
+                        onContractorModeChange = { newDeptContractorMode = it },
+                        lineItems = newDeptLineItems,
+                        onLineItemsChange = { newDeptLineItems = it.toMutableList() },
+                        isDuplicateDepartmentName = isDuplicateDepartmentName || newDeptName.trim().equals(phaseName.trim(), ignoreCase = true),
+                        onDismiss = {
                             showAddDeptDialog = false
                             newDeptName = ""
                             newDeptContractorMode = ContractorMode.LABOUR_ONLY
                             newDeptLineItems = mutableListOf()
                         },
-                        title = { Text("Create Department") },
-                        text = {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                // Department Name
-                                OutlinedTextField(
-                                    value = newDeptName,
-                                    onValueChange = { newDeptName = it },
-                                    label = { Text("Department Name") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF007AFF),
-                                        unfocusedBorderColor = Color(0xFFE0E0E0)
-                                    ),
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                
-                                // Contractor Mode and Line Items Section
-                                DepartmentLineItemsSection(
-                                    contractorMode = newDeptContractorMode,
-                                    onContractorModeChange = { newDeptContractorMode = it },
-                                    lineItems = newDeptLineItems,
-                                    onLineItemsChange = { newDeptLineItems = it.toMutableList() },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    val trimmedDeptName = newDeptName.trim()
-                                    
-                                    // Prevent department name from being the same as phase name
-                                    if (trimmedDeptName.equals(phaseName.trim(), ignoreCase = true)) {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "Department name cannot be the same as phase name",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                        return@TextButton
-                                    }
-                                    
-                                    // Check if department already exists
-                                    if (departments.any { it.first.equals(trimmedDeptName, ignoreCase = true) }) {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "Department already exists",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                        return@TextButton
-                                    }
-                                    
-                                    if (trimmedDeptName.isNotEmpty()) {
-                                        // Calculate total budget from line items
-                                        val amt = newDeptLineItems.sumOf { it.total }
-                                        departments = departments + Pair(trimmedDeptName, amt)
-                                        newDeptName = ""
-                                        newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                        newDeptLineItems = mutableListOf()
-                                        showAddDeptDialog = false
-                                    }
-                                },
-                                enabled = newDeptName.isNotBlank()
-                            ) {
-                                Text("Create", color = if (newDeptName.isNotBlank()) Color(0xFF007AFF) else Color(0xFFC7C7CC))
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = {
-                                    showAddDeptDialog = false
-                                    newDeptName = ""
-                                    newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                    newDeptLineItems = mutableListOf()
-                                }
-                            ) {
-                                Text("Cancel", color = Color(0xFF007AFF))
+                        onCreate = {
+                            val trimmedDeptName = newDeptName.trim()
+                            
+                            // Prevent department name from being the same as phase name
+                            if (trimmedDeptName.equals(phaseName.trim(), ignoreCase = true)) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Department name cannot be the same as phase name",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else if (departments.any { it.first.equals(trimmedDeptName, ignoreCase = true) }) {
+                                // Check if department already exists
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Department already exists",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else if (trimmedDeptName.isNotEmpty() && !isDuplicateDepartmentName) {
+                                // Calculate total budget from line items
+                                val amt = newDeptLineItems.sumOf { it.total }
+                                departments = departments + Pair(trimmedDeptName, amt)
+                                newDeptName = ""
+                                newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                newDeptLineItems = mutableListOf()
+                                showAddDeptDialog = false
                             }
                         }
                     )

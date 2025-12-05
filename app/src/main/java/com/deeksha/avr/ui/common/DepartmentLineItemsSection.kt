@@ -27,6 +27,7 @@ import com.deeksha.avr.utils.FormatUtils
 
 // Data structure for items based on JSON
 object ItemData {
+    // MARK: - Raw Materials
     val rawMaterialItems = mapOf(
         "Steel" to listOf(
             "Fe500 • 6 mm",
@@ -46,26 +47,42 @@ object ItemData {
             "M-Sand • Zone II",
             "River Sand (Coarse)",
             "River Sand (Fine)"
-        )
-    )
-    
-    val labourItems = mapOf(
-        "Men" to listOf(
-            "Unskilled",
-            "Semi-skilled",
-            "Skilled",
-            "Mason",
-            "Helper"
         ),
-        "Women" to listOf(
-            "Unskilled",
-            "Semi-skilled",
-            "Skilled",
+        "Aggregates" to listOf(
+            "6mm Jelly",
+            "12mm Jelly",
+            "20mm Jelly"
+        ),
+        "Bricks" to listOf(
+            "Clay Brick",
+            "Solid Block",
+            "Hollow Block",
+            "Fly Ash Brick"
+        ),
+        "Water" to listOf(
+            "Drinking Water",
+            "Construction Water"
+        )
+    )
+    
+    // MARK: - Labour
+    val labourItems = mapOf(
+        "Men" to emptyList(),
+        "Women" to emptyList(),
+        "Skilled" to listOf(
             "Mason",
+            "Carpenter",
+            "Bar Bender",
+            "Electrician",
+            "Plumber",
+            "Painter"
+        ),
+        "Unskilled" to listOf(
             "Helper"
         )
     )
     
+    // MARK: - Machines & Equipment
     val machinesItems = mapOf(
         "JCB" to listOf(
             "Per-day hire",
@@ -80,10 +97,278 @@ object ItemData {
         ),
         "Vibrator" to listOf(
             "Per-day hire"
+        ),
+        "Lift" to listOf(
+            "Material Lift",
+            "Passenger Lift"
+        ),
+        "Scaffolding" to listOf(
+            "Steel Scaffolding",
+            "Aluminium Scaffolding"
+        ),
+        "Cutter" to listOf(
+            "Marble Cutter",
+            "Wood Cutter"
         )
     )
     
-    val itemTypes = listOf("Raw material", "Labour", "Machines & eq")
+    // MARK: - Electrical
+    val electricalItems = mapOf(
+        "Wires & Cables" to listOf(
+            "1.5 sq mm",
+            "2.5 sq mm",
+            "4 sq mm",
+            "6 sq mm",
+            "10 sq mm",
+            "16 sq mm"
+        ),
+        "MCB & DB" to listOf(
+            "6A MCB",
+            "10A MCB",
+            "16A MCB",
+            "20A MCB",
+            "32A MCB",
+            "Distribution Board"
+        ),
+        "Lighting" to listOf(
+            "LED Bulb",
+            "LED Tube",
+            "LED Panel",
+            "LED Strip",
+            "Halogen"
+        ),
+        "Switches & Sockets" to listOf(
+            "Single pole",
+            "Double pole",
+            "5A socket",
+            "15A socket",
+            "Modular switches"
+        ),
+        "Conduits & Accessories" to listOf(
+            "20mm PVC",
+            "25mm PVC",
+            "32mm PVC",
+            "Elbow",
+            "Coupler",
+            "Bend"
+        )
+    )
+    
+    // MARK: - Plumbing
+    val plumbingItems = mapOf(
+        "Pipes" to listOf(
+            "PVC • 1 inch",
+            "PVC • 2 inch",
+            "CPVC • 1 inch",
+            "UPVC • 1 inch"
+        ),
+        "Fittings" to listOf(
+            "Elbow",
+            "Tee",
+            "Reducer",
+            "Coupler",
+            "GI Clamp"
+        ),
+        "Valves" to listOf(
+            "Ball Valve",
+            "Gate Valve",
+            "Check Valve"
+        ),
+        "Water Tanks" to listOf(
+            "500 Litre",
+            "1000 Litre",
+            "1500 Litre"
+        )
+    )
+    
+    // MARK: - Flooring
+    val flooringItems = mapOf(
+        "Tiles" to listOf(
+            "Ceramic Tile",
+            "Vitrified Tile",
+            "Porcelain Tile"
+        ),
+        "Marble" to listOf(
+            "Makrana White",
+            "Indian Marble"
+        ),
+        "Granite" to listOf(
+            "Black Granite",
+            "Red Granite",
+            "Grey Granite"
+        ),
+        "Wooden Flooring" to listOf(
+            "Laminate",
+            "Engineered Wood"
+        )
+    )
+    
+    // MARK: - Tiles Work
+    val tilesGraniteItems = mapOf(
+        "Wall Tiles" to listOf(
+            "Bathroom Tiles",
+            "Kitchen Tiles"
+        ),
+        "Floor Tiles" to listOf(
+            "600x600 mm",
+            "800x800 mm",
+            "1200x600 mm"
+        ),
+        "Granite Slabs" to listOf(
+            "20mm",
+            "25mm"
+        ),
+        "Marble Slabs" to listOf(
+            "Premium",
+            "Standard"
+        )
+    )
+    
+    // MARK: - Sanitary
+    val sanitaryItems = mapOf(
+        "WC" to listOf(
+            "Floor Mount",
+            "Wall Hung"
+        ),
+        "Wash Basins" to listOf(
+            "Pedestal Basin",
+            "Table Top Basin"
+        ),
+        "Showers" to listOf(
+            "Overhead Shower",
+            "Hand Shower"
+        ),
+        "Taps" to listOf(
+            "Wall Tap",
+            "Pillar Tap",
+            "Mixer Tap"
+        )
+    )
+    
+    // MARK: - Paint & Finishing
+    val paintingItems = mapOf(
+        "Interior" to listOf(
+            "Primer",
+            "Putty",
+            "Distemper",
+            "Emulsion Paint"
+        ),
+        "Exterior" to listOf(
+            "Primer",
+            "Texture Coat",
+            "Weather Shield Paint"
+        ),
+        "Wood Polish" to listOf(
+            "Melamine",
+            "PU Polish"
+        )
+    )
+    
+    // MARK: - Carpentry & Woodwork
+    val carpentryItems = mapOf(
+        "Plywood" to listOf(
+            "12mm",
+            "18mm"
+        ),
+        "Laminates" to listOf(
+            "0.8mm",
+            "1mm"
+        ),
+        "Veneer" to listOf(
+            "Natural",
+            "Reconstituted"
+        ),
+        "Doors" to listOf(
+            "Flush Door",
+            "Panel Door"
+        )
+    )
+    
+    // MARK: - Glass & Aluminium
+    val glassAluminiumItems = mapOf(
+        "Glass Types" to listOf(
+            "Clear Glass",
+            "Frosted Glass",
+            "Toughened Glass"
+        ),
+        "Aluminium Sections" to listOf(
+            "2 Track",
+            "3 Track",
+            "Sliding Sections"
+        ),
+        "Partitions" to listOf(
+            "Office Partition",
+            "Bathroom Partition"
+        )
+    )
+    
+    // MARK: - False Ceiling
+    val falseCeilingItems = mapOf(
+        "Gypsum" to listOf(
+            "12mm Board",
+            "Moisture Resistant Board"
+        ),
+        "POP Work" to listOf(
+            "Design Work",
+            "Straight Ceiling"
+        ),
+        "Grid Ceiling" to listOf(
+            "2x2 Panel",
+            "Acoustic Tiles"
+        )
+    )
+    
+    // MARK: - Hardware
+    val hardwareItems = mapOf(
+        "Screws" to listOf(
+            "Wood Screw",
+            "Machine Screw"
+        ),
+        "Hinges" to listOf(
+            "3 inch",
+            "4 inch"
+        ),
+        "Locks" to listOf(
+            "Door Lock",
+            "Pad Lock"
+        ),
+        "Handles" to listOf(
+            "Door Handle",
+            "Cabinet Handle"
+        )
+    )
+    
+    // MARK: - Waterproofing
+    val waterproofingItems = mapOf(
+        "Chemicals" to listOf(
+            "Liquid Membrane",
+            "Cementitious Coating"
+        ),
+        "Sheets" to listOf(
+            "Bitumen Sheet",
+            "APP Membrane"
+        ),
+        "Additives" to listOf(
+            "Waterproofing Compound"
+        )
+    )
+    
+    val itemTypes = listOf(
+        "Raw material",
+        "Labour",
+        "Machines & eq",
+        "Electrical",
+        "Plumbing",
+        "Flooring",
+        "Tiles & Granite",
+        "Sanitary",
+        "Painting",
+        "Carpentry",
+        "Glass & Aluminium",
+        "False Ceiling",
+        "Hardware",
+        "Waterproofing"
+    )
     
     // Common construction Unit of Measure (UOM) options
     val uomOptions = listOf(
@@ -105,11 +390,105 @@ object ItemData {
         "Per-hour hire"
     )
     
+    /**
+     * Get UOM options based on item type
+     * Returns filtered UOM options specific to the item type
+     */
+    fun uomOptions(itemType: String): List<String> {
+        return when (itemType) {
+            // RAW MATERIAL
+            "Raw material" -> {
+                listOf("KG", "Tonne", "m³", "Cft", "Bag", "Litre")
+            }
+            // LABOUR
+            "Labour" -> {
+                listOf("Per Day", "Per Hour", "Nos", "Unit")
+            }
+            // MACHINES
+            "Machines & eq" -> {
+                listOf("Per Day", "Per Hour", "Per Trip")
+            }
+            // ELECTRICAL
+            "Electrical" -> {
+                listOf("m", "Rft", "Piece", "Nos", "Unit", "Roll", "Set", "Box", "Bundle", "m²", "Sqft", "Sqmt")
+            }
+            // PLUMBING
+            "Plumbing" -> {
+                listOf("m", "Rft", "Piece", "Nos", "Unit", "Set", "Kg", "Litre")
+            }
+            // FLOORING
+            "Flooring" -> {
+                listOf("Sqft", "Sqmt", "m²", "Piece", "Nos", "Box")
+            }
+            // TILES & GRANITE
+            "Tiles & Granite" -> {
+                listOf("Sqft", "Sqmt", "m²", "Piece", "Box", "Slab")
+            }
+            // SANITARY
+            "Sanitary" -> {
+                listOf("Nos", "Set", "Unit", "Piece")
+            }
+            // PAINTING
+            "Painting" -> {
+                listOf("Litre", "Kg", "Sqft", "Sqmt", "m²", "Bucket")
+            }
+            // CARPENTRY (Woodwork)
+            "Carpentry" -> {
+                listOf("Sheet", "Nos", "Piece", "Sqft", "Rft", "Unit")
+            }
+            // GLASS & ALUMINIUM
+            "Glass & Aluminium" -> {
+                listOf("Sqft", "Sqmt", "m²", "Rft", "Piece", "Nos", "Set")
+            }
+            // FALSE CEILING
+            "False Ceiling" -> {
+                listOf("Sqft", "Sqmt", "m²", "Piece", "Box")
+            }
+            // HARDWARE
+            "Hardware" -> {
+                listOf("Piece", "Nos", "Set", "Box", "Packet")
+            }
+            // WATERPROOFING
+            "Waterproofing" -> {
+                listOf("Litre", "Kg", "Sqft", "Sqmt", "m²", "Unit", "Set")
+            }
+            // DEFAULT → return ALL UOMs
+            else -> {
+                val allUOMs = setOf(
+                    // Raw material
+                    "KG", "Tonne", "m³", "Cft", "Bag", "Litre",
+                    // Labour
+                    "Per Day", "Per Hour", "Nos", "Unit",
+                    // Machines
+                    "Per Trip",
+                    // Electrical
+                    "m", "Rft", "Piece", "Roll", "Set", "Box", "Bundle", "m²", "Sqft", "Sqmt",
+                    // Plumbing
+                    "Kg",
+                    // Flooring
+                    "Sheet", "Slab", "Bucket", "Packet"
+                )
+                allUOMs.sorted()
+            }
+        }
+    }
+    
     fun getItemsForType(itemType: String): List<String> {
         return when (itemType) {
             "Raw material" -> rawMaterialItems.keys.toList()
             "Labour" -> labourItems.keys.toList()
             "Machines & eq" -> machinesItems.keys.toList()
+            "Electrical" -> electricalItems.keys.toList()
+            "Plumbing" -> plumbingItems.keys.toList()
+            "Flooring" -> flooringItems.keys.toList()
+            "Tiles & Granite" -> tilesGraniteItems.keys.toList()
+            "Sanitary" -> sanitaryItems.keys.toList()
+            "Painting" -> paintingItems.keys.toList()
+            "Carpentry" -> carpentryItems.keys.toList()
+            "Glass & Aluminium" -> glassAluminiumItems.keys.toList()
+            "False Ceiling" -> falseCeilingItems.keys.toList()
+            "Hardware" -> hardwareItems.keys.toList()
+            "Waterproofing" -> waterproofingItems.keys.toList()
             else -> emptyList()
         }
     }
@@ -119,6 +498,17 @@ object ItemData {
             "Raw material" -> rawMaterialItems[item] ?: emptyList()
             "Labour" -> labourItems[item] ?: emptyList()
             "Machines & eq" -> machinesItems[item] ?: emptyList()
+            "Electrical" -> electricalItems[item] ?: emptyList()
+            "Plumbing" -> plumbingItems[item] ?: emptyList()
+            "Flooring" -> flooringItems[item] ?: emptyList()
+            "Tiles & Granite" -> tilesGraniteItems[item] ?: emptyList()
+            "Sanitary" -> sanitaryItems[item] ?: emptyList()
+            "Painting" -> paintingItems[item] ?: emptyList()
+            "Carpentry" -> carpentryItems[item] ?: emptyList()
+            "Glass & Aluminium" -> glassAluminiumItems[item] ?: emptyList()
+            "False Ceiling" -> falseCeilingItems[item] ?: emptyList()
+            "Hardware" -> hardwareItems[item] ?: emptyList()
+            "Waterproofing" -> waterproofingItems[item] ?: emptyList()
             else -> emptyList()
         }
     }
@@ -507,7 +897,14 @@ private fun LineItemRow(
                     expanded = expandedUom,
                     onDismissRequest = { expandedUom = false }
                 ) {
-                    ItemData.uomOptions.forEach { uom ->
+                    // Get UOM options based on item type
+                    val availableUomOptions = if (lineItem.itemType.isNotEmpty()) {
+                        ItemData.uomOptions(lineItem.itemType)
+                    } else {
+                        ItemData.uomOptions("")
+                    }
+                    
+                    availableUomOptions.forEach { uom ->
                         DropdownMenuItem(
                             text = { Text(uom) },
                             onClick = {

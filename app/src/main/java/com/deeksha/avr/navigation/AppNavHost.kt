@@ -1325,6 +1325,9 @@ fun AppNavHost(
                 onNavigateToNotifications = {
                     navController.navigate(Screen.NotificationList.route)
                 },
+                onNavigateToSelectTemplate = {
+                    navController.navigate(Screen.SelectTemplate.route)
+                },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
@@ -1650,6 +1653,62 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 }
+            )
+        }
+        
+        // Select Template Screen
+        composable(Screen.SelectTemplate.route) {
+            com.deeksha.avr.ui.view.productionhead.SelectTemplateScreen(
+                onDismiss = { navController.popBackStack() },
+                onTemplateSelected = { template ->
+                    // Navigate to NewProject with template ID
+                    navController.navigate(Screen.NewProjectWithTemplate.createRoute(template.id)) {
+                        popUpTo(Screen.SelectTemplate.route) { inclusive = true }
+                    }
+                },
+                onCreateNew = {
+                    navController.navigate(Screen.NewProject.route) {
+                        popUpTo(Screen.SelectTemplate.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+        
+        // New Project with Template
+        composable(
+            route = Screen.NewProjectWithTemplate.route,
+            arguments = listOf(navArgument("templateId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val templateId = backStackEntry.arguments?.getString("templateId") ?: ""
+            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            
+            // Find template and pre-fill NewProjectScreen
+            val template = com.deeksha.avr.model.ProjectTemplates.templates.find { it.id == templateId }
+            
+            android.util.Log.d("AppNavHost", "📥 Loading template with ID: $templateId")
+            android.util.Log.d("AppNavHost", "📥 Template found: ${template != null}")
+            if (template != null) {
+                android.util.Log.d("AppNavHost", "📥 Template name: ${template.name}, Phases: ${template.phases.size}")
+            }
+            
+            NewProjectScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onProjectCreated = { navController.popBackStack() },
+                onNavigateToDraftProjects = {
+                    navController.navigate(Screen.DraftProjects.route)
+                },
+                selectedTemplate = template,
+                onNavigateToReview = { projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers ->
+                    android.util.Log.d("AppNavHost", "🚀 Navigating to Review with ${phases.size} phases (Template)")
+                    phases.forEachIndexed { idx, phase ->
+                        val phaseBudget = phase.departments.sumOf { it.totalBudget }
+                        android.util.Log.d("AppNavHost", "  Phase ${idx + 1}: ${phase.phaseName}, Budget: $phaseBudget, Departments: ${phase.departments.size}")
+                    }
+                    
+                    viewModel.setReviewData(projectName, description, client, location, currency, plannedStartDate, handoverDate, maintenanceDate, phases, approver, teamMembers)
+                    navController.navigate(Screen.ReviewProject.route)
+                },
+                viewModel = viewModel
             )
         }
         

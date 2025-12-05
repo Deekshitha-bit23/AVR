@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.ui.common.CreateProjectOptionsModalSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,18 +28,20 @@ fun ProductionHeadMainScreen(
     onNavigateToNewProjectForResubmission: (String) -> Unit,
     onNavigateToOverallReports: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
+    onNavigateToSelectTemplate: () -> Unit = {},
     onLogout: () -> Unit,
     authViewModel: AuthViewModel = hiltViewModel()
 ) {
     // Use rememberSaveable to persist tab state across navigation
     var selectedTab by rememberSaveable { mutableStateOf(0) } // Default to Projects tab (0)
+    var showCreateProjectOptions by remember { mutableStateOf(false) }
     
     Scaffold(
         floatingActionButton = {
             // Show FAB only on Projects tab
             if (selectedTab == 0) {
                 FloatingActionButton(
-                    onClick = onNavigateToNewProject,
+                    onClick = { showCreateProjectOptions = true },
                     containerColor = Color(0xFF007AFF),  // iOS blue
                     contentColor = Color.White,
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -126,6 +129,21 @@ fun ProductionHeadMainScreen(
                     onLogout = onLogout
                 )
             }
+        }
+        
+        // Create Project Options Modal Sheet
+        if (showCreateProjectOptions) {
+            CreateProjectOptionsModalSheet(
+                onDismiss = { showCreateProjectOptions = false },
+                onCreateNewProject = {
+                    onNavigateToNewProject()
+                    showCreateProjectOptions = false
+                },
+                onSelectTemplate = {
+                    onNavigateToSelectTemplate()
+                    showCreateProjectOptions = false
+                }
+            )
         }
     }
 }

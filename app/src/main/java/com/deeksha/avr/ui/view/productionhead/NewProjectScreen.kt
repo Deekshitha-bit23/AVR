@@ -53,6 +53,8 @@ import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.utils.ProjectDraftManager
 import com.deeksha.avr.model.ProjectDraft
 import com.deeksha.avr.ui.common.DepartmentLineItemsSection
+import com.deeksha.avr.ui.common.AddDepartmentModalSheet
+import com.deeksha.avr.model.ProjectTemplate
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -75,6 +77,7 @@ fun NewProjectScreen(
     onNavigateToDraftProjects: () -> Unit = {},
     selectedDraftId: String? = null,
     projectIdForResubmission: String? = null, // For resubmitting REVIEW REJECTED projects
+    selectedTemplate: ProjectTemplate? = null, // For loading from template
     viewModel: ProductionHeadViewModel = hiltViewModel()
 ) {
     var projectName by remember { mutableStateOf("") }
@@ -223,9 +226,74 @@ fun NewProjectScreen(
     // Track which phases are expanded
     var expandedPhases by remember { mutableStateOf(setOf<Int>(0)) } // First phase expanded by default
     
+    // Track if template has been loaded to prevent overwriting
+    var isTemplateLoaded by remember { mutableStateOf(false) }
+    
+    // Load template data if provided (moved after phases declaration)
+    // This LaunchedEffect should run FIRST and with highest priority
+    LaunchedEffect(selectedTemplate?.id) {
+        if (selectedTemplate != null && !isTemplateLoaded) {
+            android.util.Log.d("NewProjectScreen", "📥 Loading template: ${selectedTemplate.name}")
+            android.util.Log.d("NewProjectScreen", "📥 Template has ${selectedTemplate.phases.size} phases")
+            
+            // Pre-fill description from template (project name and client name remain empty for user to fill)
+            description = selectedTemplate.description
+            
+            // Clear existing phases and pre-fill from template
+            phases.clear()
+            selectedTemplate.phases.forEachIndexed { index, phase ->
+                android.util.Log.d("NewProjectScreen", "  Phase ${index + 1}: ${phase.phaseName}, Departments: ${phase.departments.size}")
+                phases.add(
+                    PhaseDraft(
+                        phaseName = phase.phaseName,
+                        start = phase.start,
+                        end = phase.end,
+                        departments = phase.departments.map { dept ->
+                            DepartmentDraft(
+                                departmentName = dept.departmentName,
+                                contractorMode = dept.contractorMode,
+                                lineItems = dept.lineItems.toMutableList()
+                            )
+                        }.toMutableList(),
+                        categories = phase.categories.toMutableList()
+                    )
+                )
+            }
+            
+            // Expand first phase by default
+            expandedPhases = setOf(0)
+            
+            // Mark template as loaded BEFORE other effects can interfere
+            isTemplateLoaded = true
+            android.util.Log.d("NewProjectScreen", "✅ Loaded template with ${phases.size} phases")
+        } else if (selectedTemplate == null) {
+            // Reset flag when template is cleared
+            isTemplateLoaded = false
+        }
+    }
+    
     // For resubmitting REVIEW REJECTED projects
     val editingProject by viewModel.editingProject.collectAsState()
     var isProjectLoaded by remember { mutableStateOf(false) }
+    
+    // Update selectedDraftIdState when prop changes (from navigation) - this is critical for draft loading
+    LaunchedEffect(selectedDraftId) {
+        android.util.Log.d("NewProjectScreen", "🔄 LaunchedEffect(selectedDraftId) triggered - selectedDraftId: $selectedDraftId, current selectedDraftIdState: $selectedDraftIdState")
+        if (selectedDraftId != null) {
+            android.util.Log.d("NewProjectScreen", "📥 Draft ID received from navigation: $selectedDraftId")
+            // Reset states to allow fresh loading
+            isDraftLoaded = false
+            lastLoadedDraftId = null
+            // Set the draft ID state - this will trigger the loading LaunchedEffect
+            selectedDraftIdState = selectedDraftId
+            android.util.Log.d("NewProjectScreen", "✅ Set selectedDraftIdState to: $selectedDraftId")
+        } else {
+            // If selectedDraftId becomes null, reset states
+            android.util.Log.d("NewProjectScreen", "ℹ️ selectedDraftId is null, resetting states")
+            selectedDraftIdState = null
+            lastLoadedDraftId = null
+        }
+    }
     
     // Load project data if projectIdForResubmission is provided
     LaunchedEffect(projectIdForResubmission) {
@@ -310,7 +378,10 @@ fun NewProjectScreen(
                         android.util.Log.d("NewProjectScreen", "📥 Loaded ${projectPhases.size} phases for resubmission")
                         
                         // Convert Phase to PhaseDraft
-                        phases.clear()
+                        // Don't clear if template is loaded
+                        if (!isTemplateLoaded) {
+                            phases.clear()
+                        }
                         if (projectPhases.isNotEmpty()) {
                             projectPhases.forEach { phase ->
                                 val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
@@ -401,7 +472,10 @@ fun NewProjectScreen(
                 maintenanceDate = null
                 selectedApprover = null
                 selectedTeamMembers = emptyList()
-                phases.clear()
+                // Don't clear phases if template is loaded
+                if (!isTemplateLoaded) {
+                    phases.clear()
+                }
                 projectCategories = emptyList()
                 
                 // Clear UI states
@@ -465,7 +539,10 @@ fun NewProjectScreen(
                     }
                 
                 // Reconstruct phases immediately
-                    phases.clear() // Clear any existing phases first
+                    // Don't clear if template is loaded
+                    if (!isTemplateLoaded) {
+                        phases.clear() // Clear any existing phases first
+                    }
                 if (draft.phases.isNotEmpty()) {
                     draft.phases.forEach { serializablePhase ->
                         phases.add(draftManager.fromSerializable(serializablePhase))
@@ -535,8 +612,8 @@ fun NewProjectScreen(
         // Only load autosave draft if no selected draft is being loaded and form is empty
         // Wait a bit to ensure selectedDraftId is processed first
         kotlinx.coroutines.delay(300) // Increased delay to ensure draft loading happens first
-        // Don't load autosave if we have a selected draft ID to load
-        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null) {
+        // Don't load autosave if we have a selected draft ID to load or if template is loaded
+        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null && selectedTemplate == null) {
             android.util.Log.d("NewProjectScreen", "📥 Loading autosave draft (no selected draft ID)")
             val draft = draftManager.loadDraft()
             if (draft != null) {
@@ -579,7 +656,10 @@ fun NewProjectScreen(
                 }
                 
                 // Reconstruct phases
-                phases.clear()
+                // Don't clear if template is loaded
+                if (!isTemplateLoaded) {
+                    phases.clear()
+                }
                 if (draft.phases.isNotEmpty()) {
                     draft.phases.forEach { serializablePhase ->
                         phases.add(draftManager.fromSerializable(serializablePhase))
@@ -636,7 +716,8 @@ fun NewProjectScreen(
         }
         
         // Load if we have reviewData and haven't loaded this specific data yet
-        if (reviewData.projectName.isNotEmpty() && loadedReviewDataKey != reviewDataKey) {
+        // Don't load if template is already loaded
+        if (reviewData.projectName.isNotEmpty() && loadedReviewDataKey != reviewDataKey && selectedTemplate == null) {
             android.util.Log.d("NewProjectScreen", "Loading data from reviewData: ${reviewData.projectName}")
             
             // Populate all form fields from reviewData
@@ -649,7 +730,10 @@ fun NewProjectScreen(
             selectedTeamMembers = reviewData.teamMembers.toList()
             
             // Clear existing phases and populate from reviewData
-            phases.clear()
+            // Don't clear if template is loaded
+            if (!isTemplateLoaded) {
+                phases.clear()
+            }
             reviewData.phases.forEach { phase ->
                 phases.add(
                     PhaseDraft(
@@ -1758,109 +1842,38 @@ fun NewProjectScreen(
                         
                         // Department Creation Bottom Sheet
                         if (showAddDeptDialog) {
-                            ModalBottomSheet(
-                                onDismissRequest = { 
+                            AddDepartmentModalSheet(
+                                phaseName = phaseDraft.phaseName,
+                                departmentName = newDeptName,
+                                onDepartmentNameChange = { newDeptName = it },
+                                contractorMode = newDeptContractorMode,
+                                onContractorModeChange = { newDeptContractorMode = it },
+                                lineItems = newDeptLineItems,
+                                onLineItemsChange = { newDeptLineItems = it.toMutableList() },
+                                isDuplicateDepartmentName = isDuplicateDepartmentName,
+                                onDismiss = {
                                     showAddDeptDialog = false
                                     newDeptName = ""
                                     newDeptContractorMode = ContractorMode.LABOUR_ONLY
                                     newDeptLineItems = mutableListOf()
                                 },
-                                containerColor = Color.White
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(0.dp),
-                                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                                ) {
-                                    // Header with Cancel, Title, and Create
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        TextButton(onClick = { 
-                                            showAddDeptDialog = false
-                                            newDeptName = ""
-                                            newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                            newDeptLineItems = mutableListOf()
-                                        }) {
-                                            Text("Cancel", color = Color(0xFF007AFF))
-                                        }
-                                        Text(
-                                            text = "Create Department",
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.Black
-                                        )
-                                        TextButton(
-                                            onClick = {
-                                                if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
-                                                    val newList = phases[index].departments.toMutableList()
-                                                    val newDept = DepartmentDraft(
-                                                        departmentName = newDeptName.trim(),
-                                                        contractorMode = newDeptContractorMode,
-                                                        lineItems = newDeptLineItems.toMutableList()
-                                                    )
-                                                    newList.add(newDept)
-                                                    phases[index] = phases[index].copy(departments = newList)
-                                                    newDeptName = ""
-                                                    newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                                    newDeptLineItems = mutableListOf()
-                                                    showAddDeptDialog = false
-                                                }
-                                            },
-                                            enabled = !isDuplicateDepartmentName && newDeptName.isNotBlank()
-                                        ) {
-                                            Text(
-                                                "Create",
-                                                color = if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) Color(0xFF007AFF) else Color(0xFFC7C7CC)
-                                            )
-                                        }
-                                    }
-                                    
-                                    Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
-                                    
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        // Department Name
-                                        OutlinedTextField(
-                                            value = newDeptName,
-                                            onValueChange = { newDeptName = it },
-                                            label = { Text("Department Name") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true,
-                                            isError = isDuplicateDepartmentName,
-                                            supportingText = if (isDuplicateDepartmentName) {
-                                                { Text("Department name must be unique in this phase", color = Color(0xFFD32F2F), fontSize = 11.sp) }
-                                            } else null,
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                                unfocusedBorderColor = if (isDuplicateDepartmentName) Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                                errorBorderColor = Color(0xFFD32F2F)
-                                            ),
-                                            shape = RoundedCornerShape(8.dp)
-                                        )
-                                        
-                                        // Contractor Mode and Line Items Section
-                                        DepartmentLineItemsSection(
+                                onCreate = {
+                                    if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
+                                        val newList = phases[index].departments.toMutableList()
+                                        val newDept = DepartmentDraft(
+                                            departmentName = newDeptName.trim(),
                                             contractorMode = newDeptContractorMode,
-                                            onContractorModeChange = { newDeptContractorMode = it },
-                                            lineItems = newDeptLineItems,
-                                            onLineItemsChange = { newDeptLineItems = it.toMutableList() },
-                                            modifier = Modifier.fillMaxWidth()
+                                            lineItems = newDeptLineItems.toMutableList()
                                         )
+                                        newList.add(newDept)
+                                        phases[index] = phases[index].copy(departments = newList)
+                                        newDeptName = ""
+                                        newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                        newDeptLineItems = mutableListOf()
+                                        showAddDeptDialog = false
                                     }
-                                    
-                                    Spacer(modifier = Modifier.height(16.dp))
                                 }
-                            }
+                            )
                         }
 
                         // Department list

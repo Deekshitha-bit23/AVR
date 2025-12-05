@@ -96,6 +96,10 @@ sealed class Screen(val route: String) {
     object NewProjectWithId : Screen("new_project/{projectId}") {
         fun createRoute(projectId: String) = "new_project/$projectId"
     }
+    object NewProjectWithTemplate : Screen("new_project/template/{templateId}") {
+        fun createRoute(templateId: String) = "new_project/template/$templateId"
+    }
+    object SelectTemplate : Screen("select_template")
     object DraftProjects : Screen("draft_projects")
     object ReviewProject : Screen("review_project")
     object EditProject : Screen("edit_project/{projectId}") {
