@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminSignUpScreen(
     onNavigateBack: () -> Unit,
@@ -35,10 +38,14 @@ fun AdminSignUpScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
+    var businessType by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var businessTypeExpanded by remember { mutableStateOf(false) }
+    
+    val businessTypeOptions = listOf("Construction", "Interior Design", "Media")
     
     val authState by authViewModel.authState.collectAsState()
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -260,6 +267,57 @@ fun AdminSignUpScreen(
                 )
             }
             
+            // Business Type Field
+            Column {
+                Text(
+                    text = "Business Type",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                ExposedDropdownMenuBox(
+                    expanded = businessTypeExpanded,
+                    onExpandedChange = { businessTypeExpanded = !businessTypeExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = businessType.ifEmpty { "" },
+                        onValueChange = { },
+                        readOnly = true,
+                        placeholder = { Text("Select business type") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Work, contentDescription = "Business Type")
+                        },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = businessTypeExpanded)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                    ExposedDropdownMenu(
+                        expanded = businessTypeExpanded,
+                        onDismissRequest = { businessTypeExpanded = false }
+                    ) {
+                        businessTypeOptions.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type) },
+                                onClick = {
+                                    businessType = type
+                                    businessTypeExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            
             // Phone Number Field (Optional)
             Column {
                 Text(
@@ -348,6 +406,7 @@ fun AdminSignUpScreen(
                                 password = password,
                                 phoneNumber = phoneNumber.takeIf { it.isNotEmpty() },
                                 businessName = businessName,
+                                businessType = businessType.takeIf { it.isNotEmpty() },
                                 location = location.takeIf { it.isNotEmpty() }
                             ) { success ->
                                 if (success) {

@@ -663,6 +663,7 @@ class AuthViewModel @Inject constructor(
         password: String,
         phoneNumber: String?,
         businessName: String,
+        businessType: String?,
         location: String?,
         onResult: (Boolean) -> Unit
     ) {
@@ -677,6 +678,7 @@ class AuthViewModel @Inject constructor(
                 password = password,
                 phoneNumber = phoneNumber,
                 businessName = businessName,
+                businessType = businessType,
                 location = location
             )
                 .onSuccess { user ->

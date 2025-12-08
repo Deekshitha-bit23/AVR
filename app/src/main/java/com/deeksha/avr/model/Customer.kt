@@ -12,6 +12,7 @@ data class Customer(
 	var email: String = "",
 	var phoneNumber: String? = null,
 	var businessName: String = "",
+	var businessType: String? = null,
 	var location: String? = null,
 	var createdAt: Timestamp = Timestamp.now(),
 	var updatedAt: Timestamp = Timestamp.now()

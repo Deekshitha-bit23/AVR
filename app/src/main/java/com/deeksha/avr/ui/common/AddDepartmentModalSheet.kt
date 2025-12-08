@@ -40,6 +40,7 @@ fun AddDepartmentModalSheet(
     isDuplicateDepartmentName: Boolean,
     onDismiss: () -> Unit,
     onCreate: () -> Unit,
+    isEditMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
@@ -106,7 +107,7 @@ fun AddDepartmentModalSheet(
                                 .background(Color(0xFF007AFF), RoundedCornerShape(2.dp))
                         )
                         Text(
-                            text = "Add Department",
+                            text = if (isEditMode) "Edit Department" else "Add Department",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
@@ -138,7 +139,7 @@ fun AddDepartmentModalSheet(
                     enabled = isCreateEnabled
                 ) {
                     Text(
-                        "Create",
+                        if (isEditMode) "Save" else "Create",
                         color = if (isCreateEnabled) Color(0xFF007AFF) else Color(0xFFC7C7CC)
                     )
                 }
@@ -489,7 +490,8 @@ fun AddDepartmentModalSheet(
                 onLineItemsChange(updatedList)
                 showAddLineItemSheet = false
                 editingLineItemIndex = null
-            }
+            },
+            isEditMode = editingLineItemIndex != null
         )
     }
 }

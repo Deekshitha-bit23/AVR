@@ -54,6 +54,7 @@ import com.deeksha.avr.utils.ProjectDraftManager
 import com.deeksha.avr.model.ProjectDraft
 import com.deeksha.avr.ui.common.DepartmentLineItemsSection
 import com.deeksha.avr.ui.common.AddDepartmentModalSheet
+import com.deeksha.avr.ui.common.AddLineItemModalSheet
 import com.deeksha.avr.model.ProjectTemplate
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
@@ -1878,9 +1879,26 @@ fun NewProjectScreen(
 
                         // Department list
                         if (phaseDraft.departments.isNotEmpty()) {
-                            phaseDraft.departments.forEach { dept ->
+                            phaseDraft.departments.forEachIndexed { deptIndex, dept ->
                                 DepartmentBudgetItem(
                                     department = dept,
+                                    phaseIndex = index,
+                                    departmentIndex = deptIndex,
+                                    onDepartmentNameChange = { newName ->
+                                        val updatedList = phases[index].departments.toMutableList()
+                                        updatedList[deptIndex] = updatedList[deptIndex].copy(departmentName = newName)
+                                        phases[index] = phases[index].copy(departments = updatedList)
+                                    },
+                                    onLineItemsChange = { updatedLineItems ->
+                                        val updatedList = phases[index].departments.toMutableList()
+                                        updatedList[deptIndex] = updatedList[deptIndex].copy(lineItems = updatedLineItems.toMutableList())
+                                        phases[index] = phases[index].copy(departments = updatedList)
+                                    },
+                                    onContractorModeChange = { newMode ->
+                                        val updatedList = phases[index].departments.toMutableList()
+                                        updatedList[deptIndex] = updatedList[deptIndex].copy(contractorMode = newMode)
+                                        phases[index] = phases[index].copy(departments = updatedList)
+                                    },
                                     onRemove = {
                                         // Prevent removing the last department from a phase
                                         if (phases[index].departments.size == 1) {
@@ -1891,7 +1909,7 @@ fun NewProjectScreen(
                                             ).show()
                                         } else {
                                             val newList = phases[index].departments.toMutableList()
-                                            newList.removeIf { it.departmentName == dept.departmentName }
+                                            newList.removeAt(deptIndex)
                                             phases[index] = phases[index].copy(departments = newList)
                                         }
                                     }
@@ -2972,43 +2990,372 @@ fun MultiSelectDropdown(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DepartmentBudgetItem(
     department: DepartmentDraft,
+    phaseIndex: Int,
+    departmentIndex: Int,
+    onDepartmentNameChange: (String) -> Unit,
+    onLineItemsChange: (List<LineItem>) -> Unit,
+    onContractorModeChange: (ContractorMode) -> Unit,
     onRemove: () -> Unit
 ) {
+    var isExpanded by remember { mutableStateOf(false) }
+    var departmentName by remember { mutableStateOf(department.departmentName) }
+    
+    // Update local state when department changes
+    LaunchedEffect(department.departmentName) {
+        departmentName = department.departmentName
+    }
+    
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(16.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = department.departmentName,
-                    fontWeight = FontWeight.Medium
-                )
-                val formatter = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
-                Text(
-                    text = formatter.format(department.totalBudget),
-                    color = Color.Gray,
-                    fontSize = 14.sp
-                )
+            // Department Name and Budget Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Left side - Department Name Input
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "DEPARTMENT",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF8E8E93),
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    OutlinedTextField(
+                        value = departmentName,
+                        onValueChange = { 
+                            departmentName = it
+                            onDepartmentNameChange(it)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF5F5F5),
+                            unfocusedContainerColor = Color(0xFFF5F5F5),
+                            focusedBorderColor = Color(0xFF007AFF),
+                            unfocusedBorderColor = Color(0xFFE5E5EA)
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        singleLine = true
+                    )
+                }
+                
+                // Right side - Budget, Delete, Expand
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = "BUDGET",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8E8E93),
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                        Text(
+                            text = FormatUtils.formatCurrencyWithoutDecimals(department.totalBudget),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4CAF50)
+                        )
+                    }
+                    
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete",
+                            tint = Color(0xFFD32F2F),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    
+                    IconButton(
+                        onClick = { isExpanded = !isExpanded },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(if (isExpanded) 180f else 0f)
+                        )
+                    }
+                }
             }
             
-            IconButton(onClick = onRemove) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "Remove",
-                    tint = Color(0xFFD32F2F)
-                )
+            // Expanded Content - Contractor Mode and Line Items
+            if (isExpanded) {
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Contractor Mode Section
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "CONTRACTOR MODE",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF8E8E93),
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ContractorModeCard(
+                            title = "Labour-Only",
+                            isSelected = department.contractorMode == ContractorMode.LABOUR_ONLY,
+                            onClick = { onContractorModeChange(ContractorMode.LABOUR_ONLY) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ContractorModeCard(
+                            title = "Turnkey",
+                            isSelected = department.contractorMode == ContractorMode.TURNKEY,
+                            onClick = { onContractorModeChange(ContractorMode.TURNKEY) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Line Items Section
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "ITEMS",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF8E8E93),
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    Text(
+                        text = "sum must equal Department Budget",
+                        fontSize = 12.sp,
+                        color = Color(0xFF8E8E93),
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    
+                    // Line Items List
+                    department.lineItems.forEachIndexed { itemIndex, lineItem ->
+                        LineItemCard(
+                            lineItem = lineItem,
+                            contractorMode = department.contractorMode,
+                            onLineItemChange = { updatedItem ->
+                                val updatedList = department.lineItems.toMutableList()
+                                updatedList[itemIndex] = updatedItem
+                                onLineItemsChange(updatedList)
+                            },
+                            onDelete = {
+                                val updatedList = department.lineItems.toMutableList()
+                                updatedList.removeAt(itemIndex)
+                                onLineItemsChange(updatedList)
+                            }
+                        )
+                    }
+                    
+                    // Add Line Item Button
+                    Button(
+                        onClick = {
+                            val newItem = LineItem()
+                            val updatedList = department.lineItems.toMutableList()
+                            updatedList.add(newItem)
+                            onLineItemsChange(updatedList)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF007AFF),
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("+ Add Department")
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ContractorModeCard(
+    title: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) Color(0xFFE3F2FD) else Color(0xFFF5F5F5)
+        ),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (isSelected) 2.dp else 0.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = if (isSelected) Color(0xFF007AFF) else Color(0xFF8E8E93)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LineItemCard(
+    lineItem: LineItem,
+    contractorMode: ContractorMode,
+    onLineItemChange: (LineItem) -> Unit,
+    onDelete: () -> Unit
+) {
+    var showEditDialog by remember { mutableStateOf(false) }
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left side - Edit icon and item details
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { showEditDialog = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Create,
+                        contentDescription = "Edit",
+                        tint = Color(0xFFFF9800),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                
+                Column {
+                    Text(
+                        text = lineItem.itemType.ifEmpty { "Raw material" },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    val itemDisplay = if (lineItem.spec.isNotEmpty()) {
+                        "${lineItem.item} ${lineItem.spec}"
+                    } else {
+                        lineItem.item.ifEmpty { "Item" }
+                    }
+                    Text(
+                        text = itemDisplay,
+                        fontSize = 13.sp,
+                        color = Color.Black
+                    )
+                    Text(
+                        text = "Qty: ${lineItem.quantity} Unit: ${FormatUtils.formatCurrencyWithoutDecimals(lineItem.unitPrice)}",
+                        fontSize = 12.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                }
+            }
+            
+            // Right side - Total and Delete
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Green Total Box
+                Box(
+                    modifier = Modifier
+                        .background(
+                            Color(0xFF4CAF50),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = FormatUtils.formatCurrencyWithoutDecimals(lineItem.total),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+                
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Delete",
+                        tint = Color(0xFFD32F2F),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+    
+    // Edit Dialog
+    if (showEditDialog) {
+        AddLineItemModalSheet(
+            lineItem = lineItem,
+            contractorMode = contractorMode,
+            isEditMode = true,
+            onDismiss = { showEditDialog = false },
+            onAdd = { updatedItem ->
+                onLineItemChange(updatedItem)
+                showEditDialog = false
+            }
+        )
     }
 }
 

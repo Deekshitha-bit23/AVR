@@ -1,6 +1,11 @@
 package com.deeksha.avr.repository
 
 import android.util.Log
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.VideoLibrary
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.model.Phase
 import com.deeksha.avr.model.PhaseWithDepartments
@@ -570,6 +575,7 @@ class ProjectRepository @Inject constructor(
                         email = data["email"] as? String ?: "",
                         phoneNumber = data["phoneNumber"] as? String,
                         businessName = data["businessName"] as? String ?: "",
+                        businessType = data["businessType"] as? String,
                         location = data["location"] as? String,
                         createdAt = data["createdAt"] as? com.google.firebase.Timestamp ?: com.google.firebase.Timestamp.now(),
                         updatedAt = data["updatedAt"] as? com.google.firebase.Timestamp ?: com.google.firebase.Timestamp.now()
@@ -3295,6 +3301,122 @@ class ProjectRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("ProjectRepository", "❌ Error checking delegation status: ${e.message}", e)
             false // Return false on error to be safe
+        }
+    }
+    
+    /**
+     * Get customer's businessType from Firebase
+     */
+    suspend fun getCustomerBusinessType(): String? {
+        return try {
+            val customerId = getCurrentUserCustomerId()
+            if (customerId == null) {
+                Log.w("ProjectRepository", "⚠️ No customer ID found")
+                return null
+            }
+            
+            val customer = getCustomerById(customerId)
+            customer?.businessType
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error getting customer business type: ${e.message}")
+            null
+        }
+    }
+    
+    /**
+     * Fetch templates from Firebase for a specific business type
+     * Templates are stored in firestore collection "templates" with businessType field
+     */
+    fun getTemplatesFromFirebase(businessType: String): Flow<List<com.deeksha.avr.model.ProjectTemplate>> = callbackFlow {
+        Log.d("ProjectRepository", "🔥 Fetching templates from Firebase for business type: $businessType")
+        
+        try {
+            val listener = firestore.collection("templates")
+                .whereEqualTo("businessType", businessType)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.e("ProjectRepository", "❌ Error fetching templates: ${error.message}")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    
+                    val templates = snapshot?.documents?.mapNotNull { doc ->
+                        try {
+                            val data = doc.data ?: return@mapNotNull null
+                            
+                            // Parse template from Firebase document
+                            val id = doc.id
+                            val name = data["name"] as? String ?: ""
+                            val description = data["description"] as? String ?: ""
+                            val templateBusinessType = data["businessType"] as? String
+                            
+                            // Parse phases (simplified - you'll need to implement full parsing)
+                            val phasesData = data["phases"] as? List<Map<String, Any>> ?: emptyList()
+                            val phases = phasesData.mapNotNull { phaseData ->
+                                try {
+                                    val phaseName = phaseData["phaseName"] as? String ?: ""
+                                    val departmentsData = phaseData["departments"] as? List<Map<String, Any>> ?: emptyList()
+                                    val departments = departmentsData.mapNotNull { deptData ->
+                                        try {
+                                            com.deeksha.avr.model.DepartmentDraft(
+                                                departmentName = deptData["departmentName"] as? String ?: "",
+                                                contractorMode = when (deptData["contractorMode"] as? String) {
+                                                    "LABOUR_ONLY" -> com.deeksha.avr.model.ContractorMode.LABOUR_ONLY
+                                                    "TURNKEY" -> com.deeksha.avr.model.ContractorMode.TURNKEY
+                                                    else -> com.deeksha.avr.model.ContractorMode.TURNKEY
+                                                },
+                                                lineItems = mutableListOf()
+                                            )
+                                        } catch (e: Exception) {
+                                            Log.e("ProjectRepository", "Error parsing department: ${e.message}")
+                                            null
+                                        }
+                                    }.toMutableList()
+                                    
+                                    com.deeksha.avr.model.PhaseDraft(
+                                        phaseName = phaseName,
+                                        departments = departments
+                                    )
+                                } catch (e: Exception) {
+                                    Log.e("ProjectRepository", "Error parsing phase: ${e.message}")
+                                    null
+                                }
+                            }
+                            
+                            // Get icon based on template name or use default
+                            val icon = when {
+                                name.contains("Video", ignoreCase = true) -> androidx.compose.material.icons.Icons.Default.VideoLibrary
+                                name.contains("Content", ignoreCase = true) -> androidx.compose.material.icons.Icons.Default.Create
+                                name.contains("Residential", ignoreCase = true) -> androidx.compose.material.icons.Icons.Default.Home
+                                name.contains("Commercial", ignoreCase = true) -> androidx.compose.material.icons.Icons.Default.Apartment
+                                else -> androidx.compose.material.icons.Icons.Default.Build
+                            }
+                            
+                            com.deeksha.avr.model.ProjectTemplate(
+                                id = id,
+                                name = name,
+                                description = description,
+                                icon = icon,
+                                phases = phases,
+                                businessType = templateBusinessType
+                            )
+                        } catch (e: Exception) {
+                            Log.e("ProjectRepository", "❌ Error parsing template: ${e.message}")
+                            null
+                        }
+                    } ?: emptyList()
+                    
+                    Log.d("ProjectRepository", "✅ Fetched ${templates.size} templates from Firebase for $businessType")
+                    trySend(templates)
+                }
+            
+            awaitClose {
+                listener.remove()
+            }
+        } catch (e: Exception) {
+            Log.e("ProjectRepository", "❌ Error setting up template listener: ${e.message}")
+            trySend(emptyList())
+            awaitClose { }
         }
     }
 } 

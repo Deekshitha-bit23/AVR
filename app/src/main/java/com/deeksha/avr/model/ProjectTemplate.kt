@@ -16,7 +16,8 @@ data class ProjectTemplate(
     val icon: ImageVector,
     val phases: List<PhaseDraft>,
     val phaseCount: Int = phases.size,
-    val departmentCount: Int = phases.sumOf { it.departments.size }
+    val departmentCount: Int = phases.sumOf { it.departments.size },
+    val businessType: String? = null // "Construction", "Interior Design", or "Media"
 )
 
 /**
@@ -29,6 +30,7 @@ object ProjectTemplates {
             name = "Residential Building",
             description = "Standard template for residential building construction with common phases and departments",
             icon = Icons.Default.Home,
+            businessType = "Construction",
             phases = listOf(
                 PhaseDraft(
                     phaseName = "Foundation & Structure",
@@ -344,7 +346,8 @@ object ProjectTemplates {
             id = "commercial_office",
             name = "Commercial Office",
             description = "Template for commercial office space construction and fit-out",
-            icon = Icons.Default.Business,
+            icon = Icons.Default.Apartment,
+            businessType = "Construction",
             phases = listOf(
                 PhaseDraft(
                     phaseName = "Core & Shell",
@@ -419,10 +422,65 @@ object ProjectTemplates {
             )
         ),
         ProjectTemplate(
+            id = "renovation",
+            name = "Renovation",
+            description = "Template for building renovation and remodeling projects",
+            icon = Icons.Default.Build,
+            businessType = "Construction",
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Demolition & Prep",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Demolition",
+                            contractorMode = ContractorMode.LABOUR_ONLY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Waste Removal",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Site Preparation",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Renovation Work",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Structural Repair",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Electrical Upgrade",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Plumbing Upgrade",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Interior Finishing",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
             id = "road_infrastructure",
             name = "Road Infrastructure",
             description = "Template for road construction and infrastructure projects",
-            icon = Icons.Default.Build,
+            icon = Icons.Default.Route,
+            businessType = "Construction",
             phases = listOf(
                 PhaseDraft(
                     phaseName = "Earthwork & Preparation",
@@ -471,52 +529,187 @@ object ProjectTemplates {
                 )
             )
         ),
+        // Interior Design Templates
         ProjectTemplate(
-            id = "renovation",
-            name = "Renovation",
-            description = "Template for building renovation and remodeling projects",
-            icon = Icons.Default.Build,
+            id = "residential_interior",
+            name = "Residential Interior",
+            description = "Template for residential interior design projects",
+            icon = Icons.Default.Home,
+            businessType = "Interior Design",
             phases = listOf(
                 PhaseDraft(
-                    phaseName = "Demolition & Prep",
+                    phaseName = "Design & Planning",
                     departments = mutableListOf(
                         DepartmentDraft(
-                            departmentName = "Demolition",
-                            contractorMode = ContractorMode.LABOUR_ONLY,
-                            lineItems = mutableListOf()
-                        ),
-                        DepartmentDraft(
-                            departmentName = "Waste Removal",
+                            departmentName = "Design",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         ),
                         DepartmentDraft(
-                            departmentName = "Site Preparation",
+                            departmentName = "Material Selection",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         )
                     )
                 ),
                 PhaseDraft(
-                    phaseName = "Renovation Work",
+                    phaseName = "Execution",
                     departments = mutableListOf(
                         DepartmentDraft(
-                            departmentName = "Structural Repair",
+                            departmentName = "Furniture & Fixtures",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         ),
                         DepartmentDraft(
-                            departmentName = "Electrical Upgrade",
+                            departmentName = "Lighting",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         ),
                         DepartmentDraft(
-                            departmentName = "Plumbing Upgrade",
+                            departmentName = "Accessories",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
+            id = "commercial_interior",
+            name = "Commercial Interior",
+            description = "Template for commercial interior design projects",
+            icon = Icons.Default.Apartment,
+            businessType = "Interior Design",
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Design & Planning",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Space Planning",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         ),
                         DepartmentDraft(
-                            departmentName = "Interior Finishing",
+                            departmentName = "Design Development",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Execution",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Furniture",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Lighting & Electrical",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Flooring & Wall Coverings",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        // Media Templates
+        ProjectTemplate(
+            id = "video_production",
+            name = "Video Production",
+            description = "Template for video production projects",
+            icon = Icons.Default.VideoLibrary,
+            businessType = "Media",
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Pre-Production",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Scripting",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Planning",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Production",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Filming",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Equipment",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Post-Production",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Editing",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Graphics & Effects",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
+            id = "content_creation",
+            name = "Content Creation",
+            description = "Template for content creation and digital media projects",
+            icon = Icons.Default.Create,
+            businessType = "Media",
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Content Planning",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Content Strategy",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Research",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Content Production",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Writing",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Design",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Media Assets",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         )

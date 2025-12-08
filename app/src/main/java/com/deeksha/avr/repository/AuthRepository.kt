@@ -794,6 +794,7 @@ class AuthRepository @Inject constructor(
         password: String,
         phoneNumber: String?,
         businessName: String,
+        businessType: String?,
         location: String?
     ): Result<User> {
         return try {
@@ -808,6 +809,7 @@ class AuthRepository @Inject constructor(
                     email = email,
                     phoneNumber = phoneNumber,
                     businessName = businessName,
+                    businessType = businessType,
                     location = location,
                     createdAt = Timestamp.now(),
                     updatedAt = Timestamp.now()

@@ -15,7 +15,7 @@ import android.util.Log
 
 @HiltViewModel
 class ProjectViewModel @Inject constructor(
-    private val projectRepository: ProjectRepository
+    val projectRepository: ProjectRepository
 ) : ViewModel() {
     
     private val _projects = MutableStateFlow<List<Project>>(emptyList())

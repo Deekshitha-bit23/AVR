@@ -17,8 +17,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.ProjectTemplate
 import com.deeksha.avr.model.ProjectTemplates
+import com.deeksha.avr.repository.ProjectRepository
+import com.deeksha.avr.viewmodel.ProjectViewModel
+import kotlinx.coroutines.launch
+import android.util.Log
+import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,15 +32,47 @@ fun SelectTemplateScreen(
     onDismiss: () -> Unit,
     onTemplateSelected: (ProjectTemplate) -> Unit,
     onCreateNew: () -> Unit,
+    projectRepository: ProjectRepository,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var businessType by remember { mutableStateOf<String?>(null) }
+    var firebaseTemplates by remember { mutableStateOf<List<ProjectTemplate>>(emptyList()) }
     
-    val filteredTemplates = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
-            ProjectTemplates.templates
+    // Fetch customer's businessType
+    LaunchedEffect(Unit) {
+        businessType = projectRepository.getCustomerBusinessType()
+        Log.d("SelectTemplateScreen", "📊 Customer business type: $businessType")
+    }
+    
+    // Fetch templates from Firebase for Media and Interior Design
+    LaunchedEffect(businessType) {
+        if (businessType != null && businessType != "Construction") {
+            projectRepository.getTemplatesFromFirebase(businessType!!)
+                .collect { templates ->
+                    firebaseTemplates = templates
+                }
         } else {
-            ProjectTemplates.templates.filter { template ->
+            firebaseTemplates = emptyList()
+        }
+    }
+    
+    // Combine local templates (Construction) with Firebase templates (Media, Interior Design)
+    val allTemplates = remember(ProjectTemplates.templates, firebaseTemplates, businessType) {
+        val localTemplates = if (businessType == "Construction") {
+            ProjectTemplates.templates.filter { it.businessType == "Construction" }
+        } else {
+            emptyList()
+        }
+        
+        localTemplates + firebaseTemplates
+    }
+    
+    val filteredTemplates = remember(searchQuery, allTemplates) {
+        if (searchQuery.isBlank()) {
+            allTemplates
+        } else {
+            allTemplates.filter { template ->
                 template.name.contains(searchQuery, ignoreCase = true) ||
                 template.description.contains(searchQuery, ignoreCase = true)
             }
@@ -94,7 +132,7 @@ fun SelectTemplateScreen(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text("Search templates...", color = Color(0xFF8E8E93)) },
                 leadingIcon = {
                     Icon(
@@ -105,8 +143,8 @@ fun SelectTemplateScreen(
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
+                    focusedContainerColor = Color(0xFFF5F5F5),
+                    unfocusedContainerColor = Color(0xFFF5F5F5),
                     focusedBorderColor = Color(0xFF007AFF),
                     unfocusedBorderColor = Color(0xFFE5E5EA)
                 ),
@@ -151,7 +189,7 @@ private fun TemplateCard(
                 .fillMaxWidth()
                 .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             // Icon
             Box(
@@ -192,14 +230,25 @@ private fun TemplateCard(
                 
                 Spacer(modifier = Modifier.height(8.dp))
                 
-                // Details Row
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Divider line above phases and departments
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color(0xFFE5E5EA))
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Details Column - Department and Phase below, left-aligned
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Phases
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -208,36 +257,41 @@ private fun TemplateCard(
                             tint = Color(0xFF8E8E93),
                             modifier = Modifier.size(14.dp)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${template.phaseCount} Phases",
                             fontSize = 12.sp,
-                            color = Color(0xFF8E8E93)
+                            color = Color(0xFF8E8E93),
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     
                     // Departments
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Business,
+                            imageVector = Icons.Default.GridOn,
                             contentDescription = null,
                             tint = Color(0xFF8E8E93),
                             modifier = Modifier.size(14.dp)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${template.departmentCount} Departments",
                             fontSize = 12.sp,
-                            color = Color(0xFF8E8E93)
+                            color = Color(0xFF8E8E93),
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
             }
             
-            // Arrow Icon
+            // Arrow Head Icon - aligned to top
             Icon(
-                imageVector = Icons.Default.ArrowForward,
+                imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
                 tint = Color(0xFF8E8E93),
                 modifier = Modifier.size(20.dp)

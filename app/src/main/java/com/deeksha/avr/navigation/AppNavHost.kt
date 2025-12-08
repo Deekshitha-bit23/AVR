@@ -85,6 +85,9 @@ import com.deeksha.avr.viewmodel.ProductionHeadViewModel
 import com.deeksha.avr.ui.view.productionhead.DelegationScreen
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
+import com.deeksha.avr.repository.ProjectRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import com.deeksha.avr.ui.view.approver.DepartmentDetailScreen
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -1658,6 +1661,7 @@ fun AppNavHost(
         
         // Select Template Screen
         composable(Screen.SelectTemplate.route) {
+            val projectViewModel: ProjectViewModel = hiltViewModel()
             com.deeksha.avr.ui.view.productionhead.SelectTemplateScreen(
                 onDismiss = { navController.popBackStack() },
                 onTemplateSelected = { template ->
@@ -1670,7 +1674,8 @@ fun AppNavHost(
                     navController.navigate(Screen.NewProject.route) {
                         popUpTo(Screen.SelectTemplate.route) { inclusive = true }
                     }
-                }
+                },
+                projectRepository = projectViewModel.projectRepository
             )
         }
         
