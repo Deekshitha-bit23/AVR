@@ -82,19 +82,7 @@ fun SelectTemplateScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Select Template",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black
-                        )
-                    }
-                },
+                title = { },
                 navigationIcon = {
                     TextButton(onClick = onDismiss) {
                         Text(
@@ -110,7 +98,7 @@ fun SelectTemplateScreen(
                             "Create New",
                             color = Color(0xFF007AFF),
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 },
@@ -126,7 +114,18 @@ fun SelectTemplateScreen(
                 .padding(paddingValues)
                 .background(Color(0xFFF5F5F5))
         ) {
-            // Search Bar
+            // Select Template Header
+            Text(
+                text = "Select Template",
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            )
+            
+            // Search Bar - merged with background
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -145,8 +144,8 @@ fun SelectTemplateScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color(0xFFF5F5F5),
                     unfocusedContainerColor = Color(0xFFF5F5F5),
-                    focusedBorderColor = Color(0xFF007AFF),
-                    unfocusedBorderColor = Color(0xFFE5E5EA)
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent
                 ),
                 singleLine = true
             )
@@ -181,121 +180,126 @@ private fun TemplateCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Top
+                .padding(16.dp)
         ) {
-            // Icon
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .background(
-                        Color(0xFF007AFF).copy(alpha = 0.1f),
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Icon(
-                    imageVector = template.icon,
-                    contentDescription = null,
-                    tint = Color(0xFF007AFF),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-            
-            // Content
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = template.name,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black
-                )
-                
-                Text(
-                    text = template.description,
-                    fontSize = 14.sp,
-                    color = Color(0xFF8E8E93),
-                    maxLines = 2
-                )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                // Divider line above phases and departments
+                // Icon
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color(0xFFE5E5EA))
-                )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                // Details Column - Department and Phase below, left-aligned
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .size(56.dp)
+                        .background(
+                            Color(0xFF007AFF).copy(alpha = 0.1f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Phases
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            tint = Color(0xFF8E8E93),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "${template.phaseCount} Phases",
-                            fontSize = 12.sp,
-                            color = Color(0xFF8E8E93),
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                    
-                    // Departments
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.GridOn,
-                            contentDescription = null,
-                            tint = Color(0xFF8E8E93),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "${template.departmentCount} Departments",
-                            fontSize = 12.sp,
-                            color = Color(0xFF8E8E93),
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
+                    Icon(
+                        imageVector = template.icon,
+                        contentDescription = null,
+                        tint = Color(0xFF007AFF),
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
+                
+                // Content
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = template.name,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                    
+                    Text(
+                        text = template.description,
+                        fontSize = 14.sp,
+                        color = Color(0xFF8E8E93),
+                        maxLines = 2
+                    )
+                }
+                
+                // Arrow Head Icon - aligned to top
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = Color(0xFF8E8E93),
+                    modifier = Modifier.size(20.dp)
+                )
             }
             
-            // Arrow Head Icon - aligned to top
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(20.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Divider line above phases and departments - full width
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0xFFE5E5EA))
             )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Details Column - Department and Phase below, completely left-aligned
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
+                // Phases
+                Row(
+                    modifier = Modifier.wrapContentWidth(Alignment.Start),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        tint = Color(0xFF8E8E93),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${template.phaseCount} Phases",
+                        fontSize = 13.sp,
+                        color = Color(0xFF8E8E93),
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                
+                // Departments
+                Row(
+                    modifier = Modifier.wrapContentWidth(Alignment.Start),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GridOn,
+                        contentDescription = null,
+                        tint = Color(0xFF8E8E93),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${template.departmentCount} Departments",
+                        fontSize = 13.sp,
+                        color = Color(0xFF8E8E93),
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+            }
         }
     }
 }
