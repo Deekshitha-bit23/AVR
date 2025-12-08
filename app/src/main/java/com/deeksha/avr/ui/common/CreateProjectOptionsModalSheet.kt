@@ -11,12 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateProjectOptionsModalSheet(
     onDismiss: () -> Unit,
@@ -24,88 +26,83 @@ fun CreateProjectOptionsModalSheet(
     onSelectTemplate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    
-    // Expand sheet to show options
-    LaunchedEffect(Unit) {
-        sheetState.expand()
-    }
-    
-    ModalBottomSheet(
+    Popup(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 8.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .background(
-                        color = Color(0xFFC6C6C8),
-                        shape = RoundedCornerShape(2.dp)
-                    )
-            )
-        }
+        alignment = Alignment.BottomEnd,
+        offset = androidx.compose.ui.unit.IntOffset(x = (-16).dp.value.toInt(), y = (-80).dp.value.toInt()),
+        properties = PopupProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
     ) {
-        Column(
+        Card(
             modifier = modifier
-                .fillMaxWidth()
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+                .width(280.dp)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(12.dp)
+                ),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            // Option 1: Create New Project
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onCreateNewProject()
-                        onDismiss()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                Text(
-                    text = "Create New Project",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Color.Black
-                )
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = Color.Black,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            
-            Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
-            
-            // Option 2: Select from Template
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onSelectTemplate()
-                        onDismiss()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Select from Template",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Color.Black
-                )
-                Icon(
-                    imageVector = Icons.Default.Description,
-                    contentDescription = null,
-                    tint = Color.Black,
-                    modifier = Modifier.size(24.dp)
-                )
+                // Option 1: Create New Project
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onCreateNewProject()
+                            onDismiss()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Create New Project",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color.Black
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                
+                Divider(color = Color(0xFFE5E5EA), thickness = 1.dp)
+                
+                // Option 2: Select from Template
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onSelectTemplate()
+                            onDismiss()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Select from Template",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color.Black
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Description,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }

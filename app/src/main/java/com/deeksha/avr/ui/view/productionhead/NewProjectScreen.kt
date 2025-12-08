@@ -35,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -929,24 +930,15 @@ fun NewProjectScreen(
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Back"
-                            )
-                        }
-                        
-                        // Center-aligned title
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
+                    TextButton(onClick = onNavigateBack) {
                             Text(
-                                text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            "Cancel",
+                            color = Color(0xFF8E8E93),
+                            fontSize = 17.sp
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.weight(1f))
                         
                         // Refresh/Clear icon
                         IconButton(
@@ -989,7 +981,7 @@ fun NewProjectScreen(
                             Icon(
                                 Icons.Default.Refresh,
                                 contentDescription = "Clear All Fields",
-                                tint = Color(0xFF4285F4)
+                            tint = Color(0xFFFF9800)
                             )
                         }
                         
@@ -1070,7 +1062,7 @@ fun NewProjectScreen(
                             Icon(
                                 Icons.Default.FileDownload,
                                 contentDescription = "Save Draft",
-                                tint = Color(0xFF4285F4)
+                            tint = Color(0xFF007AFF)
                             )
                         }
                     }
@@ -1132,8 +1124,19 @@ fun NewProjectScreen(
         
         item {
             Column(
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(horizontal = 16.dp)
             ) {
+                // New Project Header - below top bar
+                Text(
+                    text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp, bottom = 24.dp)
+                )
+                
                 // View Draft Project Creations Banner
                 if (draftManager.hasDrafts()) {
                     Card(
@@ -1232,6 +1235,8 @@ fun NewProjectScreen(
                                 { Text("Project name is required", color = Color(0xFFD32F2F)) }
                             } else null,
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFFF5F5F5),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
                                 focusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFF007AFF),
                                 unfocusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                 errorBorderColor = Color(0xFFD32F2F)
@@ -1260,6 +1265,8 @@ fun NewProjectScreen(
                         { Text("Description is required", color = Color(0xFFD32F2F)) }
                     } else null,
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFFF5F5F5),
+                        unfocusedContainerColor = Color(0xFFF5F5F5),
                         focusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFF007AFF),
                         unfocusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                         errorBorderColor = Color(0xFFD32F2F)
@@ -1288,6 +1295,8 @@ fun NewProjectScreen(
                                 { Text("Client is required", color = Color(0xFFD32F2F)) }
                             } else null,
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFFF5F5F5),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
                                 focusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFF007AFF),
                                 unfocusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                 errorBorderColor = Color(0xFFD32F2F)
@@ -1316,6 +1325,8 @@ fun NewProjectScreen(
                                 { Text("Location is required", color = Color(0xFFD32F2F)) }
                             } else null,
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFFF5F5F5),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
                                 focusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFF007AFF),
                                 unfocusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                 errorBorderColor = Color(0xFFD32F2F)
@@ -1383,6 +1394,8 @@ fun NewProjectScreen(
                                     { Text("Currency is required", color = Color(0xFFD32F2F)) }
                                 } else null,
                                 colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFF5F5F5),
+                                    unfocusedContainerColor = Color(0xFFF5F5F5),
                                     focusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF),
                                     unfocusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
                                     errorBorderColor = Color(0xFFD32F2F)
@@ -1458,6 +1471,8 @@ fun NewProjectScreen(
                                     },
                                 shape = RoundedCornerShape(8.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFF5F5F5),
+                                    unfocusedContainerColor = Color(0xFFF5F5F5),
                                     focusedBorderColor = Color(0xFF007AFF),
                                     unfocusedBorderColor = Color(0xFFE0E0E0)
                                 )
@@ -1558,7 +1573,7 @@ fun NewProjectScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Default.DateRange,
+                                Icons.Default.Refresh,
                                 contentDescription = null,
                                 tint = Color(0xFF007AFF),
                                 modifier = Modifier.size(20.dp)
@@ -1693,6 +1708,8 @@ fun NewProjectScreen(
                                 else -> null
                             },
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFFF5F5F5),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
                                 focusedBorderColor = when {
                                     fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> Color(0xFFD32F2F)
                                     else -> Color(0xFF007AFF)
@@ -1705,32 +1722,28 @@ fun NewProjectScreen(
                             )
                         )
 
-                        // Phase Start Date
-                        OutlinedTextField(
-                            value = phaseDraft.start?.let { dateFormatter.format(it) } ?: "",
-                            onValueChange = { },
-                            readOnly = true,
-                            label = { Text("Start Date *") },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Default.DateRange,
-                                    contentDescription = "Select Date",
-                                    tint = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                    modifier = Modifier.clickable { 
-                                        activePhaseIndexForStart = index
-                                        showStartDatePicker = true
-                                        // Clear error when user selects date
-                                        if (fieldError == "startDate_$index") {
-                                            fieldError = null
-                                        }
-                                    }
-                                )
-                            },
+                        // Timeline Section
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { coordinates ->
                                     fieldPositions["startDate_$index"] = coordinates.positionInParent().y
-                                }
+                                },
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Timeline Label
+                            Text(
+                                text = "Timeline",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF8E8E93),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            
+                            // Start Date Row
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
                                 .clickable { 
                                     activePhaseIndexForStart = index
                                     showStartDatePicker = true
@@ -1739,47 +1752,60 @@ fun NewProjectScreen(
                                         fieldError = null
                                     }
                                 },
-                            shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "startDate_$index",
-                            supportingText = if (fieldError == "startDate_$index") {
-                                { 
-                                    val currentPlannedStartDate = plannedStartDate
-                                    val errorText = if (currentPlannedStartDate != null) {
-                                        "Phase start date must be on or after Planned Start Date (${dateFormatter.format(currentPlannedStartDate)})"
-                                    } else {
-                                        "Start date is required"
-                                    }
-                                    Text(errorText, color = Color(0xFFD32F2F))
-                                }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                unfocusedBorderColor = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                errorBorderColor = Color(0xFFD32F2F)
-                            )
-                        )
-
-                        // Phase End Date - Now Required
-                        OutlinedTextField(
-                            value = phaseDraft.end?.let { dateFormatter.format(it) } ?: "",
-                            onValueChange = { },
-                            readOnly = true,
-                            label = { Text("End Date *") },
-                            trailingIcon = {
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Icon(
                                     Icons.Default.DateRange,
-                                    contentDescription = "Select Date",
-                                    tint = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                    modifier = Modifier.clickable { 
-                                        activePhaseIndexForEnd = index
-                                        showEndDatePicker = true
-                                        // Clear error when user selects date
-                                        if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") {
-                                            fieldError = null
-                                        }
-                                    }
+                                    contentDescription = "Select Start Date",
+                                    tint = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF8E8E93),
+                                    modifier = Modifier.size(20.dp)
                                 )
-                            },
+                                Text(
+                                    text = "Start Date",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.Black,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                // Date Box
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            Color(0xFFF5F5F5),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = phaseDraft.start?.let { 
+                                            val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                            displayFormatter.format(it)
+                                        } ?: "",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = if (phaseDraft.start == null) Color(0xFF8E8E93) else Color.Black
+                                    )
+                                }
+                            }
+                            
+                            // Error message for start date
+                            if (fieldError == "startDate_$index") {
+                                Text(
+                                    text = if (plannedStartDate != null) {
+                                        "Phase start date must be on or after Planned Start Date (${dateFormatter.format(plannedStartDate)})"
+                                    } else {
+                                        "Start date is required"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFD32F2F),
+                                    modifier = Modifier.padding(start = 28.dp, top = 4.dp)
+                                )
+                            }
+                            
+                            // End Date Row
+                            Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { coordinates ->
@@ -1793,19 +1819,58 @@ fun NewProjectScreen(
                                         fieldError = null
                                     }
                                 },
-                            shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index",
-                            supportingText = if (fieldError == "endDate_$index") {
-                                { Text("End date is required", color = Color(0xFFD32F2F)) }
-                            } else if (fieldError == "endDateBeforeStart_$index") {
-                                { Text("End date must be on or after start date", color = Color(0xFFD32F2F)) }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                unfocusedBorderColor = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                errorBorderColor = Color(0xFFD32F2F)
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.DateRange,
+                                    contentDescription = "Select End Date",
+                                    tint = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFF8E8E93),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "End Date",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.Black,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                // Date Box
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            Color(0xFFF5F5F5),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = phaseDraft.end?.let { 
+                                            val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                            displayFormatter.format(it)
+                                        } ?: "",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = if (phaseDraft.end == null) Color(0xFF8E8E93) else Color.Black
+                                    )
+                                }
+                            }
+                            
+                            // Error message for end date
+                            if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") {
+                                Text(
+                                    text = when {
+                                        fieldError == "endDate_$index" -> "End date is required"
+                                        fieldError == "endDateBeforeStart_$index" -> "End date must be on or after start date"
+                                        else -> ""
+                                    },
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFD32F2F),
+                                    modifier = Modifier.padding(start = 28.dp, top = 4.dp)
                         )
+                            }
+                        }
 
                         // Inline error if end date is before start date (handled by field error above)
 
@@ -2116,6 +2181,8 @@ fun NewProjectScreen(
                                             .clickable { showApproverSearch = true },
                                     shape = RoundedCornerShape(8.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Color(0xFFF5F5F5),
+                                        unfocusedContainerColor = Color(0xFFF5F5F5),
                                             focusedBorderColor = Color(0xFF007AFF),
                                         unfocusedBorderColor = Color(0xFFE0E0E0)
                                     )
@@ -2339,6 +2406,8 @@ fun NewProjectScreen(
                                         .clickable { showTeamMemberSearch = true },
                                 shape = RoundedCornerShape(8.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFF5F5F5),
+                                    unfocusedContainerColor = Color(0xFFF5F5F5),
                                         focusedBorderColor = Color(0xFF007AFF),
                                     unfocusedBorderColor = Color(0xFFE0E0E0)
                                 )
@@ -3021,7 +3090,7 @@ fun DepartmentBudgetItem(
             modifier = Modifier.padding(16.dp)
         ) {
             // Department Name and Budget Row
-            Row(
+        Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
@@ -3063,33 +3132,33 @@ fun DepartmentBudgetItem(
                 // Right side - Budget, Delete, Expand
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            verticalAlignment = Alignment.CenterVertically
+        ) {
                     Column(
                         horizontalAlignment = Alignment.End,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     ) {
-                        Text(
+                Text(
                             text = "BUDGET",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF8E8E93),
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
-                        Text(
+                Text(
                             text = FormatUtils.formatCurrencyWithoutDecimals(department.totalBudget),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF4CAF50)
-                        )
-                    }
-                    
+                )
+            }
+            
                     IconButton(
                         onClick = onRemove,
                         modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(
-                            Icons.Default.Delete,
+                Icon(
+                    Icons.Default.Delete,
                             contentDescription = "Delete",
                             tint = Color(0xFFD32F2F),
                             modifier = Modifier.size(20.dp)
@@ -3154,19 +3223,25 @@ fun DepartmentBudgetItem(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "ITEMS",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF8E8E93),
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                    Text(
-                        text = "sum must equal Department Budget",
-                        fontSize = 12.sp,
-                        color = Color(0xFF8E8E93),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ITEMS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8E8E93)
+                        )
+                        Text(
+                            text = "sum must equal Department Budget",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8E8E93)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     
                     // Line Items List
                     department.lineItems.forEachIndexed { itemIndex, lineItem ->
@@ -3199,7 +3274,7 @@ fun DepartmentBudgetItem(
                             containerColor = Color(0xFF007AFF),
                             contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -3245,9 +3320,9 @@ private fun ContractorModeCard(
                 fontSize = 14.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 color = if (isSelected) Color(0xFF007AFF) else Color(0xFF8E8E93)
-            )
+                )
+            }
         }
-    }
 }
 
 @Composable
@@ -3278,9 +3353,15 @@ private fun LineItemCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = { showEditDialog = true },
-                    modifier = Modifier.size(32.dp)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(
+                            Color(0xFFFFF9C4), // Light yellow background
+                            CircleShape
+                        )
+                        .clickable { showEditDialog = true },
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Create,
@@ -3291,14 +3372,14 @@ private fun LineItemCard(
                 }
                 
                 Column {
-                    Text(
+                Text(
                         text = lineItem.itemType.ifEmpty { "Raw material" },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
-                    )
+                )
                     val itemDisplay = if (lineItem.spec.isNotEmpty()) {
-                        "${lineItem.item} ${lineItem.spec}"
+                        "${lineItem.item} · ${lineItem.spec}"
                     } else {
                         lineItem.item.ifEmpty { "Item" }
                     }
@@ -3307,8 +3388,15 @@ private fun LineItemCard(
                         fontSize = 13.sp,
                         color = Color.Black
                     )
+                    // Format quantity and unit price with middle dot and 2 decimal places
+                    val quantityText = if (lineItem.quantity % 1.0 == 0.0) {
+                        lineItem.quantity.toInt().toString()
+                    } else {
+                        String.format("%.1f", lineItem.quantity)
+                    }
+                    val unitPriceFormatted = String.format("%.2f", lineItem.unitPrice)
                     Text(
-                        text = "Qty: ${lineItem.quantity} Unit: ${FormatUtils.formatCurrencyWithoutDecimals(lineItem.unitPrice)}",
+                        text = "Qty: $quantityText · Unit: ₹$unitPriceFormatted",
                         fontSize = 12.sp,
                         color = Color(0xFF8E8E93)
                     )
@@ -3334,21 +3422,27 @@ private fun LineItemCard(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
-                    )
-                }
-                
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = Color(0xFFD32F2F),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                )
             }
+            
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        Color(0xFFFFEBEE), // Light red background
+                        CircleShape
+                    )
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete",
+                    tint = Color(0xFFD32F2F),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         }
     }
     
