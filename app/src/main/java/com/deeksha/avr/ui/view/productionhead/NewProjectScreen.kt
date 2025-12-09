@@ -38,8 +38,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -3081,7 +3083,7 @@ fun DepartmentBudgetItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
+            .padding(bottom = 2.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(8.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -3221,27 +3223,29 @@ fun DepartmentBudgetItem(
                 // Line Items Section
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "ITEMS",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF8E8E93)
                         )
                         Text(
                             text = "sum must equal Department Budget",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Normal,
+                            fontStyle = FontStyle.Italic,
                             color = Color(0xFF8E8E93)
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                     
                     // Line Items List
                     department.lineItems.forEachIndexed { itemIndex, lineItem ->
@@ -3340,24 +3344,23 @@ private fun LineItemCard(
         shape = RoundedCornerShape(8.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            // Left side - Edit icon and item details
+            // First row: Edit icon, Item Type and Item Name
             Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
                         .background(
-                            Color(0xFFFFF9C4), // Light yellow background
+                            Color(0xFFFFF7E6), // Light orange background
                             CircleShape
                         )
                         .clickable { showEditDialog = true },
@@ -3366,83 +3369,136 @@ private fun LineItemCard(
                     Icon(
                         imageVector = Icons.Default.Create,
                         contentDescription = "Edit",
-                        tint = Color(0xFFFF9800),
+                        tint = Color(0xFFE08D3C), // Dark orange/brown pencil icon
                         modifier = Modifier.size(16.dp)
                     )
                 }
                 
-                Column {
-                Text(
+                Spacer(modifier = Modifier.width(12.dp))
+                
+                // Item Type and Item Name on same line
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
                         text = lineItem.itemType.ifEmpty { "Raw material" },
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
-                )
-                    val itemDisplay = if (lineItem.spec.isNotEmpty()) {
-                        "${lineItem.item} · ${lineItem.spec}"
-                    } else {
-                        lineItem.item.ifEmpty { "Item" }
-                    }
-                    Text(
-                        text = itemDisplay,
-                        fontSize = 13.sp,
-                        color = Color.Black
                     )
-                    // Format quantity and unit price with middle dot and 2 decimal places
-                    val quantityText = if (lineItem.quantity % 1.0 == 0.0) {
-                        lineItem.quantity.toInt().toString()
-                    } else {
-                        String.format("%.1f", lineItem.quantity)
-                    }
-                    val unitPriceFormatted = String.format("%.2f", lineItem.unitPrice)
                     Text(
-                        text = "Qty: $quantityText · Unit: ₹$unitPriceFormatted",
-                        fontSize = 12.sp,
+                        text = "·",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
                         color = Color(0xFF8E8E93)
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = lineItem.item.ifEmpty { "Item" },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8E8E93),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (lineItem.spec.isNotEmpty()) {
+                            Text(
+                                text = "·",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF8E8E93)
+                            )
+                            Text(
+                                text = lineItem.spec,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF8E8E93),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
             
-            // Right side - Total and Delete
+            // Second row: Qty/Unit, Total Price, and Delete Icon on same line
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Green Total Box
-                Box(
-                    modifier = Modifier
-                        .background(
-                            Color(0xFF4CAF50),
-                            RoundedCornerShape(6.dp)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                // Format quantity and unit price with middle dot and space after ₹
+                val quantityText = if (lineItem.quantity % 1.0 == 0.0) {
+                    lineItem.quantity.toInt().toString()
+                } else {
+                    String.format("%.1f", lineItem.quantity)
+                }
+                val unitPriceFormatted = String.format("%.2f", lineItem.unitPrice)
+                
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Spacer(modifier = Modifier.width(12.dp)) // Space for edit icon
                     Text(
-                        text = FormatUtils.formatCurrencyWithoutDecimals(lineItem.total),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                )
-            }
-            
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(
-                        Color(0xFFFFEBEE), // Light red background
-                        CircleShape
+                        text = "Qty: $quantityText · Unit: ₹ $unitPriceFormatted",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color(0xFF8E8E93),
+                        maxLines = 1,
+                        overflow = TextOverflow.Visible
                     )
-                    .clickable { onDelete() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    tint = Color(0xFFD32F2F),
-                    modifier = Modifier.size(20.dp)
-                )
+                }
+                
+                // Right side - Total and Delete
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Green Total Box
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                Color(0xFF4CAF50),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = FormatUtils.formatCurrency(lineItem.total),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Visible
+                        )
+                    }
+                    
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(
+                                Color(0xFFFFEBEE), // Light red background
+                                CircleShape
+                            )
+                            .clickable { onDelete() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete",
+                            tint = Color(0xFFD32F2F), // Dark red trash icon
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
-        }
         }
     }
     

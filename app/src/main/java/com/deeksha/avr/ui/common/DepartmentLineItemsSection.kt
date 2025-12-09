@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deeksha.avr.model.ContractorMode
@@ -589,6 +590,7 @@ fun DepartmentLineItemsSection(
                 text = "Line Items (sum must equal Department Budget)",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
+                fontStyle = FontStyle.Italic,
                 color = Color.Black
             )
             
