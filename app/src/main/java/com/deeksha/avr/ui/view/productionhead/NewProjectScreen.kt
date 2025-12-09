@@ -1893,56 +1893,6 @@ fun NewProjectScreen(
                                 }
                             }
                         }
-                        
-                        Button(
-                            onClick = { showAddDeptDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF007AFF),
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Department")
-                        }
-                        
-                        // Department Creation Bottom Sheet
-                        if (showAddDeptDialog) {
-                            AddDepartmentModalSheet(
-                                phaseName = phaseDraft.phaseName,
-                                departmentName = newDeptName,
-                                onDepartmentNameChange = { newDeptName = it },
-                                contractorMode = newDeptContractorMode,
-                                onContractorModeChange = { newDeptContractorMode = it },
-                                lineItems = newDeptLineItems,
-                                onLineItemsChange = { newDeptLineItems = it.toMutableList() },
-                                isDuplicateDepartmentName = isDuplicateDepartmentName,
-                                onDismiss = {
-                                    showAddDeptDialog = false
-                                    newDeptName = ""
-                                    newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                    newDeptLineItems = mutableListOf()
-                                },
-                                onCreate = {
-                                    if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
-                                        val newList = phases[index].departments.toMutableList()
-                                        val newDept = DepartmentDraft(
-                                            departmentName = newDeptName.trim(),
-                                            contractorMode = newDeptContractorMode,
-                                            lineItems = newDeptLineItems.toMutableList()
-                                        )
-                                        newList.add(newDept)
-                                        phases[index] = phases[index].copy(departments = newList)
-                                        newDeptName = ""
-                                        newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                        newDeptLineItems = mutableListOf()
-                                        showAddDeptDialog = false
-                                    }
-                                }
-                            )
-                        }
 
                         // Department list
                         if (phaseDraft.departments.isNotEmpty()) {
@@ -1978,6 +1928,85 @@ fun NewProjectScreen(
                                             val newList = phases[index].departments.toMutableList()
                                             newList.removeAt(deptIndex)
                                             phases[index] = phases[index].copy(departments = newList)
+                                        }
+                                    },
+                                    onAddDepartment = { showAddDeptDialog = true }
+                                )
+                                // Add divider between departments (except after the last one)
+                                if (deptIndex < phaseDraft.departments.size - 1) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        color = Color(0xFFE5E5EA),
+                                        thickness = 1.dp
+                                    )
+                                }
+                            }
+                            
+                            // Add Department Button (after all departments)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showAddDeptDialog = true },
+                                horizontalArrangement = Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .background(
+                                            Color(0xFF007AFF),
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Add Department",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color(0xFF007AFF)
+                                )
+                            }
+                            
+                            // Department Creation Bottom Sheet
+                            if (showAddDeptDialog) {
+                                AddDepartmentModalSheet(
+                                    phaseName = phaseDraft.phaseName,
+                                    departmentName = newDeptName,
+                                    onDepartmentNameChange = { newDeptName = it },
+                                    contractorMode = newDeptContractorMode,
+                                    onContractorModeChange = { newDeptContractorMode = it },
+                                    lineItems = newDeptLineItems,
+                                    onLineItemsChange = { newDeptLineItems = it.toMutableList() },
+                                    isDuplicateDepartmentName = isDuplicateDepartmentName,
+                                    onDismiss = {
+                                        showAddDeptDialog = false
+                                        newDeptName = ""
+                                        newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                        newDeptLineItems = mutableListOf()
+                                    },
+                                    onCreate = {
+                                        if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
+                                            val newList = phases[index].departments.toMutableList()
+                                            val newDept = DepartmentDraft(
+                                                departmentName = newDeptName.trim(),
+                                                contractorMode = newDeptContractorMode,
+                                                lineItems = newDeptLineItems.toMutableList()
+                                            )
+                                            newList.add(newDept)
+                                            phases[index] = phases[index].copy(departments = newList)
+                                            newDeptName = ""
+                                            newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                            newDeptLineItems = mutableListOf()
+                                            showAddDeptDialog = false
                                         }
                                     }
                                 )
@@ -3070,7 +3099,8 @@ fun DepartmentBudgetItem(
     onDepartmentNameChange: (String) -> Unit,
     onLineItemsChange: (List<LineItem>) -> Unit,
     onContractorModeChange: (ContractorMode) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onAddDepartment: () -> Unit = {}
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     var departmentName by remember { mutableStateOf(department.departmentName) }
@@ -3082,17 +3112,16 @@ fun DepartmentBudgetItem(
     
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(8.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
             // Department Name and Budget Row
-        Row(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
@@ -3133,43 +3162,52 @@ fun DepartmentBudgetItem(
                 
                 // Right side - Budget, Delete, Expand
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
                     Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.align(Alignment.CenterVertically)
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(end = 8.dp)
                     ) {
-                Text(
-                            text = "BUDGET",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF8E8E93),
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                Text(
-                            text = FormatUtils.formatCurrencyWithoutDecimals(department.totalBudget),
+                        // BUDGET label and Delete icon on same row
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "BUDGET",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF8E8E93),
+                                modifier = Modifier.padding(bottom = 0.dp)
+                            )
+                            IconButton(
+                                onClick = onRemove,
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Delete",
+                                    tint = Color(0xFFD32F2F),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = FormatUtils.formatCurrency(department.totalBudget),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4CAF50)
-                )
-            }
-            
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                Icon(
-                    Icons.Default.Delete,
-                            contentDescription = "Delete",
-                            tint = Color(0xFFD32F2F),
-                            modifier = Modifier.size(20.dp)
+                            color = Color(0xFF4CAF50),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                     
                     IconButton(
                         onClick = { isExpanded = !isExpanded },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier
+                            .size(40.dp)
+                            .align(Alignment.CenterVertically)
                     ) {
                         Icon(
                             Icons.Default.KeyboardArrowDown,
@@ -3265,28 +3303,37 @@ fun DepartmentBudgetItem(
                         )
                     }
                     
-                    // Add Line Item Button
-                    Button(
-                        onClick = {
-                            val newItem = LineItem()
-                            val updatedList = department.lineItems.toMutableList()
-                            updatedList.add(newItem)
-                            onLineItemsChange(updatedList)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF007AFF),
-                            contentColor = Color.White
-                        ),
-        shape = RoundedCornerShape(8.dp)
+                    // Add Department Button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAddDepartment() },
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(
+                                    Color(0xFF007AFF),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = Color.White
+                            )
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("+ Add Department")
+                        Text(
+                            text = "Add Department",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFF007AFF)
+                        )
                     }
                 }
             }
