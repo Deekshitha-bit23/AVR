@@ -943,47 +943,55 @@ fun NewProjectScreen(
                     Spacer(modifier = Modifier.weight(1f))
                         
                         // Refresh/Clear icon
-                        IconButton(
-                            onClick = { 
-                                // Clear all fields
-                                projectName = ""
-                                description = ""
-                                client = ""
-                                location = ""
-                                currency = "INR"
-                                plannedStartDate = null
-                                startDate = null
-                                endDate = null
-                                selectedApprover = null
-                                selectedTeamMembers = emptyList()
-                                phases.clear()
-                                phases.add(PhaseDraft())
-                                projectCategories = emptyList()
-                                
-                                // Clear UI states
-                                showApproverSearch = false
-                                showTeamMemberSearch = false
-                                approverSearchQuery = ""
-                                teamMemberSearchQuery = ""
-                                showPlannedStartDatePicker = false
-                                showStartDatePicker = false
-                                showEndDatePicker = false
-                                
-                                // Clear draft
-                                draftManager.clearDraft()
-                                
-                                // Reset date picker states
-                                plannedStartDatePickerState.selectedDateMillis = null
-                                startDatePickerState.selectedDateMillis = null
-                                endDatePickerState.selectedDateMillis = null
-                                
-                                Toast.makeText(context, "All fields cleared", Toast.LENGTH_SHORT).show()
-                            }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(
+                                    Color(0xFFFF9800).copy(alpha = 0.1f),
+                                    CircleShape
+                                )
+                                .clickable { 
+                                    // Clear all fields
+                                    projectName = ""
+                                    description = ""
+                                    client = ""
+                                    location = ""
+                                    currency = "INR"
+                                    plannedStartDate = null
+                                    startDate = null
+                                    endDate = null
+                                    selectedApprover = null
+                                    selectedTeamMembers = emptyList()
+                                    phases.clear()
+                                    phases.add(PhaseDraft())
+                                    projectCategories = emptyList()
+                                    
+                                    // Clear UI states
+                                    showApproverSearch = false
+                                    showTeamMemberSearch = false
+                                    approverSearchQuery = ""
+                                    teamMemberSearchQuery = ""
+                                    showPlannedStartDatePicker = false
+                                    showStartDatePicker = false
+                                    showEndDatePicker = false
+                                    
+                                    // Clear draft
+                                    draftManager.clearDraft()
+                                    
+                                    // Reset date picker states
+                                    plannedStartDatePickerState.selectedDateMillis = null
+                                    startDatePickerState.selectedDateMillis = null
+                                    endDatePickerState.selectedDateMillis = null
+                                    
+                                    Toast.makeText(context, "All fields cleared", Toast.LENGTH_SHORT).show()
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.Default.Refresh,
                                 contentDescription = "Clear All Fields",
-                            tint = Color(0xFFFF9800)
+                                tint = Color(0xFFFF9800),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         
@@ -1201,12 +1209,23 @@ fun NewProjectScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Default.Create,
-                                contentDescription = null,
-                                tint = Color(0xFF007AFF),
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier.size(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = Color(0xFF5AC8FA),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = Color(0xFF5AC8FA),
+                                    modifier = Modifier.size(8.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "PROJECT DETAILS",
@@ -1216,124 +1235,192 @@ fun NewProjectScreen(
                             )
                         }
                 
-                OutlinedTextField(
-                    value = projectName,
-                    onValueChange = { 
-                        projectName = it
-                        // Clear error when user starts typing
-                        if (fieldError == "projectName") {
-                            fieldError = null
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coordinates ->
+                            fieldPositions["projectName"] = coordinates.positionInParent().y
                         }
-                    },
-                            label = { Text("Project Name *") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coordinates ->
-                                    fieldPositions["projectName"] = coordinates.positionInParent().y
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "projectName",
-                            supportingText = if (fieldError == "projectName") {
-                                { Text("Project name is required", color = Color(0xFFD32F2F)) }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFF5F5F5),
-                                unfocusedContainerColor = Color(0xFFF5F5F5),
-                                focusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                unfocusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                errorBorderColor = Color(0xFFD32F2F)
-                            )
+                ) {
+                    Text(
+                        text = "Project Name",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    OutlinedTextField(
+                        value = projectName,
+                        onValueChange = { 
+                            projectName = it
+                            // Clear error when user starts typing
+                            if (fieldError == "projectName") {
+                                fieldError = null
+                            }
+                        },
+                        placeholder = { Text("Enter project name", color = Color(0xFF8E8E93)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        isError = fieldError == "projectName",
+                        supportingText = if (fieldError == "projectName") {
+                            { Text("Project name is required", color = Color(0xFFD32F2F)) }
+                        } else null,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF2F2F7),
+                            unfocusedContainerColor = Color(0xFFF2F2F7),
+                            focusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                            unfocusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                            errorBorderColor = Color(0xFFD32F2F)
+                        )
+                    )
+                }
+                
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
                 )
                 
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { 
-                        description = it
-                        // Clear error when user starts typing
-                        if (fieldError == "description") {
-                            fieldError = null
-                        }
-                    },
-                    label = { Text("Description *") },
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onGloballyPositioned { coordinates ->
                             fieldPositions["description"] = coordinates.positionInParent().y
-                        },
-                    shape = RoundedCornerShape(8.dp),
-                    minLines = 3,
-                    isError = fieldError == "description",
-                    supportingText = if (fieldError == "description") {
-                        { Text("Description is required", color = Color(0xFFD32F2F)) }
-                    } else null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFFF5F5F5),
-                        unfocusedContainerColor = Color(0xFFF5F5F5),
-                        focusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                        unfocusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                        errorBorderColor = Color(0xFFD32F2F)
+                        }
+                ) {
+                    Text(
+                        text = "Description",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { 
+                            description = it
+                            // Clear error when user starts typing
+                            if (fieldError == "description") {
+                                fieldError = null
+                            }
+                        },
+                        placeholder = { Text("Enter description", color = Color(0xFF8E8E93)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        minLines = 3,
+                        isError = fieldError == "description",
+                        supportingText = if (fieldError == "description") {
+                            { Text("Description is required", color = Color(0xFFD32F2F)) }
+                        } else null,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF2F2F7),
+                            unfocusedContainerColor = Color(0xFFF2F2F7),
+                            focusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                            unfocusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                            errorBorderColor = Color(0xFFD32F2F)
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
                 )
 
                         // Client
-                        OutlinedTextField(
-                            value = client,
-                            onValueChange = { 
-                                client = it
-                                // Clear error when user starts typing
-                                if (fieldError == "client") {
-                                    fieldError = null
-                                }
-                            },
-                            label = { Text("Client *") },
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { coordinates ->
                                     fieldPositions["client"] = coordinates.positionInParent().y
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "client",
-                            supportingText = if (fieldError == "client") {
-                                { Text("Client is required", color = Color(0xFFD32F2F)) }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFF5F5F5),
-                                unfocusedContainerColor = Color(0xFFF5F5F5),
-                                focusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                unfocusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                errorBorderColor = Color(0xFFD32F2F)
+                                }
+                        ) {
+                            Text(
+                                text = "Client",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
                             )
-                        )
+                            OutlinedTextField(
+                                value = client,
+                                onValueChange = { 
+                                    client = it
+                                    // Clear error when user starts typing
+                                    if (fieldError == "client") {
+                                        fieldError = null
+                                    }
+                                },
+                                placeholder = { Text("Enter client name", color = Color(0xFF8E8E93)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                isError = fieldError == "client",
+                                supportingText = if (fieldError == "client") {
+                                    { Text("Client is required", color = Color(0xFFD32F2F)) }
+                                } else null,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFF5F5F5),
+                                    unfocusedContainerColor = Color(0xFFF5F5F5),
+                                    focusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                    unfocusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                    errorBorderColor = Color(0xFFD32F2F)
+                                )
+                            )
+                        }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
+                )
 
                         // Location
-                        OutlinedTextField(
-                            value = location,
-                            onValueChange = { 
-                                location = it
-                                // Clear error when user starts typing
-                                if (fieldError == "location") {
-                                    fieldError = null
-                                }
-                            },
-                            label = { Text("Location *") },
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { coordinates ->
                                     fieldPositions["location"] = coordinates.positionInParent().y
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "location",
-                            supportingText = if (fieldError == "location") {
-                                { Text("Location is required", color = Color(0xFFD32F2F)) }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFF5F5F5),
-                                unfocusedContainerColor = Color(0xFFF5F5F5),
-                                focusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                unfocusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                errorBorderColor = Color(0xFFD32F2F)
+                                }
+                        ) {
+                            Text(
+                                text = "Location",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
                             )
-                        )
+                            OutlinedTextField(
+                                value = location,
+                                onValueChange = { 
+                                    location = it
+                                    // Clear error when user starts typing
+                                    if (fieldError == "location") {
+                                        fieldError = null
+                                    }
+                                },
+                                placeholder = { Text("Enter location", color = Color(0xFF8E8E93)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                isError = fieldError == "location",
+                                supportingText = if (fieldError == "location") {
+                                    { Text("Location is required", color = Color(0xFFD32F2F)) }
+                                } else null,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFF5F5F5),
+                                    unfocusedContainerColor = Color(0xFFF5F5F5),
+                                    focusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                    unfocusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                    errorBorderColor = Color(0xFFD32F2F)
+                                )
+                            )
+                        }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
+                )
 
                         // Currency Picker
                         var currencyExpanded by remember { mutableStateOf(false) }
@@ -1352,15 +1439,28 @@ fun NewProjectScreen(
                         }
                         val currencyDisplayName = currencyOptions.find { it.first == currency }?.second ?: "₹ Indian Rupee"
                         
-                        ExposedDropdownMenuBox(
-                            expanded = currencyExpanded,
-                            onExpandedChange = { currencyExpanded = it }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["currency"] = coordinates.positionInParent().y
+                                }
                         ) {
-                            OutlinedTextField(
-                                value = currencyDisplayName,
-                                onValueChange = { },
-                                readOnly = true,
-                                label = { Text("Currency *") },
+                            Text(
+                                text = "Currency",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            ExposedDropdownMenuBox(
+                                expanded = currencyExpanded,
+                                onExpandedChange = { currencyExpanded = it }
+                            ) {
+                                OutlinedTextField(
+                                    value = currencyDisplayName,
+                                    onValueChange = { },
+                                    readOnly = true,
                                 leadingIcon = {
                                     Text(
                                         text = currencySymbol,
@@ -1379,9 +1479,6 @@ fun NewProjectScreen(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onGloballyPositioned { coordinates ->
-                                        fieldPositions["currency"] = coordinates.positionInParent().y
-                                    }
                                     .menuAnchor()
                                     .clickable { 
                                         currencyExpanded = true
@@ -1439,6 +1536,13 @@ fun NewProjectScreen(
                                 }
                             }
                         }
+                        }
+                        
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
+                )
                         
                         // Planned Start Date
                         Column(
@@ -1448,6 +1552,13 @@ fun NewProjectScreen(
                                     fieldPositions["plannedStartDate"] = coordinates.positionInParent().y
                                 }
                         ) {
+                            Text(
+                                text = "Planned Start Date",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
                             OutlinedTextField(
                                 value = plannedStartDate?.let { 
                                     val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
@@ -1455,7 +1566,7 @@ fun NewProjectScreen(
                                 } ?: "",
                                 onValueChange = { },
                                 readOnly = true,
-                                label = { Text("Planned Start Date") },
+                                placeholder = { Text("Select start date", color = Color(0xFF8E8E93)) },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Default.DateRange,
@@ -3145,8 +3256,8 @@ fun DepartmentBudgetItem(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFFF5F5F5),
-                            unfocusedContainerColor = Color(0xFFF5F5F5),
+                            focusedContainerColor = Color(0xFFF2F2F7),
+                            unfocusedContainerColor = Color(0xFFF2F2F7),
                             focusedBorderColor = Color(0xFF007AFF),
                             unfocusedBorderColor = Color(0xFFE5E5EA)
                         ),
