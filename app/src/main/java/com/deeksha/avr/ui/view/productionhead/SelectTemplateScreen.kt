@@ -37,35 +37,46 @@ fun SelectTemplateScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var businessType by remember { mutableStateOf<String?>(null) }
-    var firebaseTemplates by remember { mutableStateOf<List<ProjectTemplate>>(emptyList()) }
+    var isLoadingBusinessType by remember { mutableStateOf(true) }
     
     // Fetch customer's businessType
     LaunchedEffect(Unit) {
-        businessType = projectRepository.getCustomerBusinessType()
-        Log.d("SelectTemplateScreen", "📊 Customer business type: $businessType")
-    }
-    
-    // Fetch templates from Firebase for Media and Interior Design
-    LaunchedEffect(businessType) {
-        if (businessType != null && businessType != "Construction") {
-            projectRepository.getTemplatesFromFirebase(businessType!!)
-                .collect { templates ->
-                    firebaseTemplates = templates
-                }
-        } else {
-            firebaseTemplates = emptyList()
+        try {
+            businessType = projectRepository.getCustomerBusinessType()
+            Log.d("SelectTemplateScreen", "📊 Customer business type: $businessType")
+            Log.d("SelectTemplateScreen", "📋 Total templates available: ${ProjectTemplates.templates.size}")
+            Log.d("SelectTemplateScreen", "📋 Templates by type:")
+            ProjectTemplates.templates.groupBy { it.businessType }.forEach { (type, templates) ->
+                Log.d("SelectTemplateScreen", "  $type: ${templates.size} templates")
+            }
+        } catch (e: Exception) {
+            Log.e("SelectTemplateScreen", "❌ Error fetching business type: ${e.message}")
+        } finally {
+            isLoadingBusinessType = false
         }
     }
     
-    // Combine local templates (Construction) with Firebase templates (Media, Interior Design)
-    val allTemplates = remember(ProjectTemplates.templates, firebaseTemplates, businessType) {
-        val localTemplates = if (businessType == "Construction") {
-            ProjectTemplates.templates.filter { it.businessType == "Construction" }
-        } else {
+    // Use local templates for all business types (Construction, Media, Interior Design)
+    // Show empty list while loading to prevent showing wrong templates
+    val allTemplates = remember(ProjectTemplates.templates, businessType, isLoadingBusinessType) {
+        if (isLoadingBusinessType) {
+            // Show empty list while loading business type
+            Log.d("SelectTemplateScreen", "⏳ Loading business type, showing empty list")
             emptyList()
+        } else if (businessType != null) {
+            val filtered = ProjectTemplates.templates.filter { 
+                it.businessType == businessType 
+            }
+            Log.d("SelectTemplateScreen", "✅ Filtered ${filtered.size} templates for business type: $businessType")
+            filtered.forEach { template ->
+                Log.d("SelectTemplateScreen", "  - ${template.name} (${template.id})")
+            }
+            filtered
+        } else {
+            // If businessType is null after loading, show all templates as fallback
+            Log.d("SelectTemplateScreen", "⚠️ Business type is null after loading, showing all templates")
+            ProjectTemplates.templates
         }
-        
-        localTemplates + firebaseTemplates
     }
     
     val filteredTemplates = remember(searchQuery, allTemplates) {
