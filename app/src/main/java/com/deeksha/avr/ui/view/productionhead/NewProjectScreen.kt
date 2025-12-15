@@ -52,6 +52,11 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -81,6 +86,33 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.painterResource
+import com.deeksha.avr.R
+
+/**
+ * Returns the template description based on the project type name
+ */
+fun getTemplateDescription(projectType: String?): String {
+    if (projectType == null) {
+        return "Standard template for residential building construction with common phases and departments"
+    }
+    
+    return when (projectType) {
+        "Residential Building" -> "Standard template for residential building construction with common phases and departments"
+        "Renovation" -> "Template for building renovation and remodeling projects with comprehensive phases and departments"
+        "Commercial Office" -> "Template for commercial office space construction and fit-out with standard phases and departments"
+        "Road Infrastructure" -> "Template for road construction and infrastructure projects with essential phases and departments"
+        "Residential Interior Design" -> "Comprehensive interior design template for residential spaces including woodwork, false ceiling, and finishing"
+        "Commercial Office Interior" -> "Complete interior design solution for modern commercial office spaces including workstations, meeting rooms, and common areas"
+        "Restaurant Interior Design", "Restaurant & Cafe Interior" -> "Complete interior design for restaurant/cafe including dining area, kitchen layout, and ambiance creation"
+        "Luxury Villa Interior" -> "Premium interior design for luxury villas including high-end finishes, custom furniture, and smart home integration"
+        "Ad Film Production" -> "Template for TV Commercial/Digital Ad Film production including pre-production, shoot, and post-production"
+        "Corporate Video Production" -> "Professional corporate video production including company profile, product showcase, and testimonial videos"
+        "Event Photography & Videography" -> "Complete event coverage package including photography, videography, and live streaming for corporate events, weddings, and conferences"
+        "Social Media Content Package" -> "Complete social media content creation package including photos, videos, reels, and stories for Instagram, Facebook, and YouTube"
+        else -> "Standard template with common phases and departments"
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -462,6 +494,7 @@ fun NewProjectScreen(
     
     // Track which reviewData we've loaded to prevent re-loading the same data
     var loadedReviewDataKey by remember { mutableStateOf<String?>(null) }
+    val MintColor = Color(0xFF3EB489)
     
     // Load draft data on screen initialization (only if reviewData is empty)
     // Load draft by ID if selected from DraftProjectsScreen
@@ -1277,14 +1310,15 @@ fun NewProjectScreen(
                                 text = "PROJECT DETAILS",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8E8E93)
+                                color = Color.Black
                             )
                         }
                         
                         // Template description (if template is selected)
-                        selectedTemplate?.description?.let { templateDesc ->
+                        selectedTemplate?.let { template ->
+                            val templateDescription = getTemplateDescription(template.name)
                             Text(
-                                text = templateDesc,
+                                text = templateDescription,
                                 fontSize = 14.sp,
                                 color = Color(0xFF8E8E93),
                                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
@@ -1813,7 +1847,7 @@ fun NewProjectScreen(
                         text = "PROJECT PHASES",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF8E8E93)
+                        color = Color.Black
                     )
                 }
 
@@ -1851,40 +1885,94 @@ fun NewProjectScreen(
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = Color(0xFF007AFF),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Phase ${index + 1}/${phases.size}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8E8E93)
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            
-                            // Budget display in header
-                            if (!isExpanded) {
+                            Column(
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Text(
-                                    text = "Budget: ${FormatUtils.formatCurrencyWithoutDecimals(totalBudget)}",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.Black,
-                                    modifier = Modifier.padding(end = 8.dp)
+                                    text = "Phase ${index + 1}/${phases.size}",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    // Rupee icon with blue background
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .background(
+                                                Color(0xFFE3F2FD),
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "₹",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF007AFF)
+                                        )
+                                    }
+                                    Text(
+                                        text = "Budget:",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF8E8E93)
+                                    )
+                                    // Gradient brush for green to mint
+                                    val budgetGradient = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color(0xFF4CAF50), // Green
+                                            Color(0xFF00E5D6)  // Mint
+                                        ),
+                                        start = Offset(0f, 0f),
+                                        end = Offset(Float.POSITIVE_INFINITY, 0f)
+                                    )
+                                    
+                                    Text(
+                                        text = FormatUtils.formatCurrencyWithoutDecimals(totalBudget),
+                                        style = TextStyle(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            brush = budgetGradient
+                                        )
+                                    )
+                                }
                             }
                             
                             // Checkmark for complete phase
                             if (isComplete) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = "Complete",
-                                    tint = Color(0xFF34C759),
-                                    modifier = Modifier.size(20.dp).padding(end = 8.dp)
+                                // Gradient background (green to mint)
+                                val checkmarkGradient = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Green.copy(alpha=0.1f),
+                                        MintColor.copy(alpha=0.1f)
+                                    )
+                                    //center = Offset(14f, 14f),
+                                   // radius = 14f
                                 )
+                                
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(
+                                            brush = checkmarkGradient,
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Complete",
+                                        tint = Color.Green,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .align(Alignment.Center)
+                                    )
+                                }
                             } else {
                                 // Empty circle for incomplete
                                 Box(
@@ -1895,47 +1983,71 @@ fun NewProjectScreen(
                                             Color(0xFF8E8E93),
                                             CircleShape
                                         )
-                                        .padding(end = 8.dp)
                                 )
                             }
+                            
+                            Spacer(modifier = Modifier.width(12.dp))
                             
                             // Expand/Collapse icon
                             Icon(
                                 Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (isExpanded) "Collapse" else "Expand",
-                                tint = Color(0xFF8E8E93),
+                                tint = Color(0xFF007AFF),
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(24.dp)
                                     .rotate(if (isExpanded) 180f else 0f)
-                                    .padding(end = 8.dp)
                             )
+                            
+                            Spacer(modifier = Modifier.width(12.dp))
                             
                             // Delete button
                             if (phases.size > 1) {
-                                IconButton(
-                                    onClick = {
-                                        phases.removeAt(index)
-                                        // Adjust expanded indices
-                                        val newExpanded = expandedPhases.mapNotNull { i ->
-                                            when {
-                                                i < index -> i
-                                                i > index -> i - 1
-                                                else -> null
-                                            }
-                                        }.toSet()
-                                        expandedPhases = newExpanded
-                                    },
-                                    modifier = Modifier.size(40.dp)
+                                val deleteGradient = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.Red,
+                                        Color.Red.copy(alpha = 0.8f)
+                                    ),
+                                    center = Offset(14f, 14f),
+                                    radius = 14f
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(
+                                            brush = deleteGradient,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            phases.removeAt(index)
+                                            // Adjust expanded indices
+                                            val newExpanded = expandedPhases.mapNotNull { i ->
+                                                when {
+                                                    i < index -> i
+                                                    i > index -> i - 1
+                                                    else -> null
+                                                }
+                                            }.toSet()
+                                            expandedPhases = newExpanded
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        Icons.Default.Delete,
+                                        painter = painterResource(id = R.drawable.trash),
                                         contentDescription = "Remove Phase",
-                                        tint = Color(0xFFD32F2F),
-                                        modifier = Modifier.size(20.dp)
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
                         }
+                        
+                        // Divider below budget section
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Divider(
+                            color = Color(0xFFE5E5EA),
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
 
                         // Collapsible content
                         if (isExpanded) {
@@ -2010,8 +2122,8 @@ fun NewProjectScreen(
                             ) {
                                 // Label
                                 Text(
-                                    text = "PHASE NAME",
-                                    fontSize = 11.sp,
+                                    text = "Phase Name",
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF8E8E93),
                                     modifier = Modifier.padding(bottom = 6.dp)
@@ -2102,7 +2214,7 @@ fun NewProjectScreen(
                             // Timeline Label
                             Text(
                                 text = "Timeline",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF8E8E93),
                                 modifier = Modifier.padding(bottom = 4.dp)
@@ -2131,7 +2243,7 @@ fun NewProjectScreen(
                                 )
                                 Text(
                                     text = "Start Date",
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Normal,
                                     color = Color.Black,
                                     modifier = Modifier.weight(1f)
@@ -2151,7 +2263,7 @@ fun NewProjectScreen(
                                             val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
                                             displayFormatter.format(it)
                                         } ?: "",
-                                        fontSize = 14.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.Normal,
                                         color = if (phaseDraft.start == null) Color(0xFF8E8E93) else Color.Black
                                     )
@@ -2198,7 +2310,7 @@ fun NewProjectScreen(
                                 )
                                 Text(
                                     text = "End Date",
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Normal,
                                     color = Color.Black,
                                     modifier = Modifier.weight(1f)
@@ -2218,7 +2330,7 @@ fun NewProjectScreen(
                                             val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
                                             displayFormatter.format(it)
                                         } ?: "",
-                                        fontSize = 14.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.Normal,
                                         color = if (phaseDraft.end == null) Color(0xFF8E8E93) else Color.Black
                                     )
@@ -2289,7 +2401,7 @@ fun NewProjectScreen(
                                 text = "DEPARTMENTS",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8E8E93)
+                                color = Color.Black
                             )
                         }
                         
@@ -2409,36 +2521,6 @@ fun NewProjectScreen(
                                         }
                                     }
                                 )
-                            }
-                            
-                            // Total Budget Display
-                            val totalBudget = phaseDraft.departments.sumOf { it.totalBudget }
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
-                                shape = RoundedCornerShape(8.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Total Phase Budget",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Black
-                                    )
-                                    Text(
-                                        text = FormatUtils.formatCurrencyWithoutDecimals(totalBudget),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1976D2)
-                                    )
-                                }
                             }
                         }
                         }
@@ -3003,7 +3085,7 @@ fun NewProjectScreen(
                 error?.let { errorMessage ->
                     Spacer(modifier = Modifier.height(16.dp))
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF61E55B)),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Row(
@@ -3571,24 +3653,38 @@ fun DepartmentBudgetItem(
                             color = Color(0xFF8E8E93),
                                 modifier = Modifier.padding(bottom = 0.dp)
                         )
-                    IconButton(
-                        onClick = onRemove,
-                                modifier = Modifier.size(24.dp)
+                    val deleteGradient = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Red,
+                            Color.Red.copy(alpha = 0.8f)
+                        ),
+                        center = Offset(14f, 14f),
+                        radius = 14f
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(
+                                brush = deleteGradient,
+                                shape = CircleShape
+                            )
+                            .clickable { onRemove() },
+                        contentAlignment = Alignment.Center
                     ) {
-                Icon(
-                    Icons.Default.Delete,
+                        Icon(
+                            painter = painterResource(id = R.drawable.trash),
                             contentDescription = "Delete",
-                            tint = Color(0xFFD32F2F),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = FormatUtils.formatCurrency(department.totalBudget),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4CAF50),
+                            color = Color(0xFF5AEA60), // Lighter green color
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
@@ -3685,7 +3781,7 @@ fun DepartmentBudgetItem(
                                 text = "ITEMS",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8E8E93)
+                                color = Color.Black
                             )
                         }
                         Text(
@@ -3924,7 +4020,7 @@ fun LineItemCard(
                 Box(
                     modifier = Modifier
                         .background(
-                            Color(0xFF4CAF50),
+                            Color(0xFF5AEA60),
                             RoundedCornerShape(6.dp)
                         )
                             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -3939,21 +4035,29 @@ fun LineItemCard(
                 )
             }
             
+            val deleteGradient = Brush.radialGradient(
+                colors = listOf(
+                    Color.Red,
+                    Color.Red.copy(alpha = 0.8f)
+                ),
+                center = Offset(14f, 14f),
+                radius = 14f
+            )
             Box(
                 modifier = Modifier
-                            .size(32.dp)
+                            .size(28.dp)
                     .background(
-                        Color(0xFFFFEBEE), // Light red background
-                        CircleShape
+                        brush = deleteGradient,
+                        shape = CircleShape
                     )
                     .clickable { onDelete() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    painter = painterResource(id = R.drawable.trash),
                     contentDescription = "Delete",
-                            tint = Color(0xFFD32F2F), // Dark red trash icon
-                            modifier = Modifier.size(16.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
                 )
                     }
             }
@@ -4005,11 +4109,29 @@ fun CategoryItem(
                 color = Color(0xFF424242)
             )
             Spacer(modifier = Modifier.weight(1f))
-            IconButton(onClick = onRemove) {
+            val deleteGradient = Brush.radialGradient(
+                colors = listOf(
+                    Color.Red,
+                    Color.Red.copy(alpha = 0.8f)
+                ),
+                center = Offset(14f, 14f),
+                radius = 14f
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(
+                        brush = deleteGradient,
+                        shape = CircleShape
+                    )
+                    .clickable { onRemove() },
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
-                    Icons.Default.Delete,
+                    painter = painterResource(id = R.drawable.trash),
                     contentDescription = "Remove",
-                    tint = Color(0xFFD32F2F)
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
