@@ -1,5 +1,6 @@
 package com.deeksha.avr.ui.view.productionhead
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,9 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deeksha.avr.R
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.ProjectTemplate
 import com.deeksha.avr.model.ProjectTemplates
@@ -209,17 +214,26 @@ private fun TemplateCard(
                     modifier = Modifier
                         .size(56.dp)
                         .background(
-                            Color(0xFF007AFF).copy(alpha = 0.1f),
+                            Color(0xFF007AFF),
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = template.icon,
-                        contentDescription = null,
-                        tint = Color(0xFF007AFF),
-                        modifier = Modifier.size(28.dp)
-                    )
+                    if (template.id == "road_infrastructure") {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_road_infrastructure),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            colorFilter = ColorFilter.tint(Color.White)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = template.icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
                 
                 // Content

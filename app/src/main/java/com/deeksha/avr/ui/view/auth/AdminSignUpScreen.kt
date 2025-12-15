@@ -307,11 +307,18 @@ fun AdminSignUpScreen(
                     ) {
                         businessTypeOptions.forEach { type ->
                             DropdownMenuItem(
-                                text = { Text(type) },
+                                text = { 
+                                    Text(
+                                        text = type,
+                                        fontSize = 16.sp,
+                                        modifier = Modifier.padding(vertical = 4.dp)
+                                    ) 
+                                },
                                 onClick = {
                                     businessType = type
                                     businessTypeExpanded = false
-                                }
+                                },
+                                modifier = Modifier.height(56.dp)
                             )
                         }
                     }

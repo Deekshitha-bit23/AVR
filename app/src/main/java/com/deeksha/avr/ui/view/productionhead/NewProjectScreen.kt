@@ -5,8 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,19 +22,31 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +96,10 @@ fun NewProjectScreen(
 ) {
     var projectName by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    val descriptionWordCount = remember(description) {
+        description.trim().split("\\s+".toRegex()).filter { it.isNotEmpty() }.size
+    }
+    val maxDescriptionWords = 150
     var client by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf("INR") }
@@ -240,8 +254,8 @@ fun NewProjectScreen(
             android.util.Log.d("NewProjectScreen", "📥 Loading template: ${selectedTemplate.name}")
             android.util.Log.d("NewProjectScreen", "📥 Template has ${selectedTemplate.phases.size} phases")
             
-            // Pre-fill description from template (project name and client name remain empty for user to fill)
-            description = selectedTemplate.description
+            // Description remains empty for user to fill (project name and client name also remain empty)
+            // description = "" // Already empty, user can type their own description
             
             // Clear existing phases and pre-fill from template
             phases.clear()
@@ -914,33 +928,59 @@ fun NewProjectScreen(
         }
     }
     
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFF5F5F5)),
-        state = listState
+    // Bottom sheet state - expand to 95% of screen
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
+    // Expand sheet on launch
+    LaunchedEffect(Unit) {
+        sheetState.expand()
+    }
+    
+    ModalBottomSheet(
+        onDismissRequest = onNavigateBack,
+        sheetState = sheetState,
+        containerColor = Color(0xFFF5F5F5),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(
+                        color = Color(0xFFC6C6C8),
+                        shape = RoundedCornerShape(2.dp)
+                    )
+            )
+        }
     ) {
-        item {
-            // Top App Bar
-            Surface(
-                color = Color.White,
-                shadowElevation = 1.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.95f)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
             ) {
-                                    Row(
+                // Fixed Top App Bar
+                Surface(
+                    color = Color.White,
+                    shadowElevation = 1.dp
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                    TextButton(onClick = onNavigateBack) {
+                        TextButton(onClick = onNavigateBack) {
                             Text(
-                            "Cancel",
-                            color = Color(0xFF8E8E93),
-                            fontSize = 17.sp
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.weight(1f))
+                                "Cancel",
+                                color = Color(0xFF8E8E93),
+                                fontSize = 17.sp
+                            )
+                        }
+                        
+                        Spacer(modifier = Modifier.weight(1f))
                         
                         // Refresh/Clear icon
                         Box(
@@ -951,39 +991,39 @@ fun NewProjectScreen(
                                     CircleShape
                                 )
                                 .clickable { 
-                                    // Clear all fields
-                                    projectName = ""
-                                    description = ""
-                                    client = ""
-                                    location = ""
-                                    currency = "INR"
-                                    plannedStartDate = null
-                                    startDate = null
-                                    endDate = null
-                                    selectedApprover = null
-                                    selectedTeamMembers = emptyList()
-                                    phases.clear()
-                                    phases.add(PhaseDraft())
-                                    projectCategories = emptyList()
-                                    
-                                    // Clear UI states
-                                    showApproverSearch = false
-                                    showTeamMemberSearch = false
-                                    approverSearchQuery = ""
-                                    teamMemberSearchQuery = ""
-                                    showPlannedStartDatePicker = false
-                                    showStartDatePicker = false
-                                    showEndDatePicker = false
-                                    
-                                    // Clear draft
-                                    draftManager.clearDraft()
-                                    
-                                    // Reset date picker states
-                                    plannedStartDatePickerState.selectedDateMillis = null
-                                    startDatePickerState.selectedDateMillis = null
-                                    endDatePickerState.selectedDateMillis = null
-                                    
-                                    Toast.makeText(context, "All fields cleared", Toast.LENGTH_SHORT).show()
+                                // Clear all fields
+                                projectName = ""
+                                description = ""
+                                client = ""
+                                location = ""
+                                currency = "INR"
+                                plannedStartDate = null
+                                startDate = null
+                                endDate = null
+                                selectedApprover = null
+                                selectedTeamMembers = emptyList()
+                                phases.clear()
+                                phases.add(PhaseDraft())
+                                projectCategories = emptyList()
+                                
+                                // Clear UI states
+                                showApproverSearch = false
+                                showTeamMemberSearch = false
+                                approverSearchQuery = ""
+                                teamMemberSearchQuery = ""
+                                showPlannedStartDatePicker = false
+                                showStartDatePicker = false
+                                showEndDatePicker = false
+                                
+                                // Clear draft
+                                draftManager.clearDraft()
+                                
+                                // Reset date picker states
+                                plannedStartDatePickerState.selectedDateMillis = null
+                                startDatePickerState.selectedDateMillis = null
+                                endDatePickerState.selectedDateMillis = null
+                                
+                                Toast.makeText(context, "All fields cleared", Toast.LENGTH_SHORT).show()
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1076,9 +1116,15 @@ fun NewProjectScreen(
                             )
                         }
                     }
-            }
-        }
-        
+                }
+                
+                // Scrollable Content
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    state = listState
+                ) {
         // Rejection Reason Display (if project is REVIEW REJECTED)
         editingProject?.let { project ->
             if (project.status == "REVIEW REJECTED" && !project.rejectionReason.isNullOrBlank() && projectIdForResubmission != null) {
@@ -1122,7 +1168,7 @@ fun NewProjectScreen(
                             )
                             Text(
                                 text = "Please review and update the project details, then resubmit for approval.",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = Color(0xFF666666),
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                             )
@@ -1209,21 +1255,21 @@ fun NewProjectScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // Project icon with blue circular background
                             Box(
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .background(
+                                        Color(0xFF007AFF),
+                                        CircleShape
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Default.Description,
+                                    Icons.Default.Business,
                                     contentDescription = null,
-                                    tint = Color(0xFF5AC8FA),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = Color(0xFF5AC8FA),
-                                    modifier = Modifier.size(8.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1232,6 +1278,16 @@ fun NewProjectScreen(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF8E8E93)
+                            )
+                        }
+                        
+                        // Template description (if template is selected)
+                        selectedTemplate?.description?.let { templateDesc ->
+                            Text(
+                                text = templateDesc,
+                                fontSize = 14.sp,
+                                color = Color(0xFF8E8E93),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
                             )
                         }
                 
@@ -1249,30 +1305,30 @@ fun NewProjectScreen(
                         color = Color.Black,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
-                    OutlinedTextField(
-                        value = projectName,
-                        onValueChange = { 
-                            projectName = it
-                            // Clear error when user starts typing
-                            if (fieldError == "projectName") {
-                                fieldError = null
-                            }
-                        },
+                OutlinedTextField(
+                    value = projectName,
+                    onValueChange = { 
+                        projectName = it
+                        // Clear error when user starts typing
+                        if (fieldError == "projectName") {
+                            fieldError = null
+                        }
+                    },
                         placeholder = { Text("Enter project name", color = Color(0xFF8E8E93)) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        isError = fieldError == "projectName",
-                        supportingText = if (fieldError == "projectName") {
-                            { Text("Project name is required", color = Color(0xFFD32F2F)) }
-                        } else null,
-                        colors = OutlinedTextFieldDefaults.colors(
+                            shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "projectName",
+                            supportingText = if (fieldError == "projectName") {
+                                { Text("Project name is required", color = Color(0xFFD32F2F)) }
+                            } else null,
+                            colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = Color(0xFFF2F2F7),
                             unfocusedContainerColor = Color(0xFFF2F2F7),
-                            focusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                            unfocusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                            errorBorderColor = Color(0xFFD32F2F)
-                        )
-                    )
+                                focusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "projectName") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
+                            )
+                )
                 }
                 
                 HorizontalDivider(
@@ -1295,31 +1351,57 @@ fun NewProjectScreen(
                         color = Color.Black,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { 
-                            description = it
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { newText ->
+                        // Count words
+                        val words = newText.trim().split("\\s+".toRegex()).filter { it.isNotEmpty() }
+                        val wordCount = words.size
+                        
+                        // Only update if within word limit
+                        if (wordCount <= maxDescriptionWords) {
+                            description = newText
                             // Clear error when user starts typing
-                            if (fieldError == "description") {
+                            if (fieldError == "description" || fieldError == "descriptionWordLimit") {
                                 fieldError = null
                             }
+                        } else {
+                            // Show error but don't update text
+                            fieldError = "descriptionWordLimit"
+                        }
+                    },
+                    placeholder = { Text("Enter description (max 150 words)", color = Color(0xFF8E8E93)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    minLines = 3,
+                    isError = fieldError == "description" || fieldError == "descriptionWordLimit",
+                    supportingText = {
+                        when {
+                            fieldError == "description" -> {
+                                Text("Description is required", color = Color(0xFFD32F2F))
+                            }
+                            fieldError == "descriptionWordLimit" -> {
+                                Text("Description must not exceed 150 words. Current: $descriptionWordCount/$maxDescriptionWords", color = Color(0xFFD32F2F))
+                            }
+                            else -> {
+                                Text("$descriptionWordCount/$maxDescriptionWords words", color = Color(0xFF8E8E93))
+                            }
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFFF2F2F7),
+                        unfocusedContainerColor = Color(0xFFF2F2F7),
+                        focusedBorderColor = when {
+                            fieldError == "description" || fieldError == "descriptionWordLimit" -> Color(0xFFD32F2F)
+                            else -> Color(0xFF007AFF)
                         },
-                        placeholder = { Text("Enter description", color = Color(0xFF8E8E93)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        minLines = 3,
-                        isError = fieldError == "description",
-                        supportingText = if (fieldError == "description") {
-                            { Text("Description is required", color = Color(0xFFD32F2F)) }
-                        } else null,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFFF2F2F7),
-                            unfocusedContainerColor = Color(0xFFF2F2F7),
-                            focusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                            unfocusedBorderColor = if (fieldError == "description") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                            errorBorderColor = Color(0xFFD32F2F)
-                        )
+                        unfocusedBorderColor = when {
+                            fieldError == "description" || fieldError == "descriptionWordLimit" -> Color(0xFFD32F2F)
+                            else -> Color(0xFFE0E0E0)
+                        },
+                        errorBorderColor = Color(0xFFD32F2F)
                     )
+                )
                 }
 
                 HorizontalDivider(
@@ -1343,29 +1425,29 @@ fun NewProjectScreen(
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
-                            OutlinedTextField(
-                                value = client,
-                                onValueChange = { 
-                                    client = it
-                                    // Clear error when user starts typing
-                                    if (fieldError == "client") {
-                                        fieldError = null
-                                    }
-                                },
+                        OutlinedTextField(
+                            value = client,
+                            onValueChange = { 
+                                client = it
+                                // Clear error when user starts typing
+                                if (fieldError == "client") {
+                                    fieldError = null
+                                }
+                            },
                                 placeholder = { Text("Enter client name", color = Color(0xFF8E8E93)) },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
-                                isError = fieldError == "client",
-                                supportingText = if (fieldError == "client") {
-                                    { Text("Client is required", color = Color(0xFFD32F2F)) }
-                                } else null,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFFF5F5F5),
-                                    unfocusedContainerColor = Color(0xFFF5F5F5),
-                                    focusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                    unfocusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                    errorBorderColor = Color(0xFFD32F2F)
-                                )
+                            shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "client",
+                            supportingText = if (fieldError == "client") {
+                                { Text("Client is required", color = Color(0xFFD32F2F)) }
+                            } else null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFFF5F5F5),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
+                                focusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "client") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
+                            )
                             )
                         }
 
@@ -1373,7 +1455,7 @@ fun NewProjectScreen(
                     modifier = Modifier.padding(vertical = 8.dp),
                     color = Color(0xFFE5E5EA),
                     thickness = 1.dp
-                )
+                        )
 
                         // Location
                         Column(
@@ -1390,29 +1472,155 @@ fun NewProjectScreen(
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
-                            OutlinedTextField(
-                                value = location,
-                                onValueChange = { 
-                                    location = it
-                                    // Clear error when user starts typing
-                                    if (fieldError == "location") {
-                                        fieldError = null
-                                    }
-                                },
+                        OutlinedTextField(
+                            value = location,
+                            onValueChange = { 
+                                location = it
+                                // Clear error when user starts typing
+                                if (fieldError == "location") {
+                                    fieldError = null
+                                }
+                            },
                                 placeholder = { Text("Enter location", color = Color(0xFF8E8E93)) },
                                 modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            isError = fieldError == "location",
+                            supportingText = if (fieldError == "location") {
+                                { Text("Location is required", color = Color(0xFFD32F2F)) }
+                            } else null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFFF5F5F5),
+                                unfocusedContainerColor = Color(0xFFF5F5F5),
+                                focusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                unfocusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                errorBorderColor = Color(0xFFD32F2F)
+                            )
+                            )
+                        }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
+                        )
+                        
+                        // Planned Start Date
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    fieldPositions["plannedStartDate"] = coordinates.positionInParent().y
+                                }
+                        ) {
+                            Text(
+                                text = "Planned Start Date",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            OutlinedTextField(
+                                value = plannedStartDate?.let { 
+                                    val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                    displayFormatter.format(it)
+                                } ?: "",
+                                onValueChange = { },
+                                readOnly = true,
+                                placeholder = { Text("Select start date", color = Color(0xFF8E8E93)) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.DateRange,
+                                        contentDescription = "Select Date",
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.clickable { 
+                                            showPlannedStartDatePicker = !showPlannedStartDatePicker
+                                        }
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { 
+                                        showPlannedStartDatePicker = !showPlannedStartDatePicker
+                                    },
                                 shape = RoundedCornerShape(8.dp),
-                                isError = fieldError == "location",
-                                supportingText = if (fieldError == "location") {
-                                    { Text("Location is required", color = Color(0xFFD32F2F)) }
-                                } else null,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = Color(0xFFF5F5F5),
                                     unfocusedContainerColor = Color(0xFFF5F5F5),
-                                    focusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                    unfocusedBorderColor = if (fieldError == "location") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                    errorBorderColor = Color(0xFFD32F2F)
+                                    focusedBorderColor = Color(0xFF007AFF),
+                                    unfocusedBorderColor = Color(0xFFE0E0E0)
                                 )
+                            )
+                            
+                            // Inline Date Picker
+                            if (showPlannedStartDatePicker) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    shape = RoundedCornerShape(12.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                    ) {
+                                        DatePicker(
+                                            state = plannedStartDatePickerState,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .wrapContentHeight(),
+                                            title = null,
+                                            headline = null,
+                                            showModeToggle = false,
+                                            colors = DatePickerDefaults.colors(
+                                                containerColor = Color.White,
+                                                selectedDayContainerColor = Color(0xFF007AFF),
+                                                selectedDayContentColor = Color.White,
+                                                todayDateBorderColor = Color(0xFF007AFF),
+                                                dayContentColor = Color.Black,
+                                                weekdayContentColor = Color(0xFF8E8E93),
+                                                navigationContentColor = Color(0xFF007AFF),
+                                                yearContentColor = Color(0xFF007AFF),
+                                                currentYearContentColor = Color(0xFF007AFF)
+                                            )
+                                        )
+                                        
+                                        // Show selected date below calendar
+                                        plannedStartDatePickerState.selectedDateMillis?.let { millis ->
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            val selectedDate = Date(millis)
+                                            val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(
+                                                        Color(0xFFF5F5F5),
+                                                        RoundedCornerShape(20.dp)
+                                                    )
+                                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = displayFormatter.format(selectedDate),
+                                                    fontSize = 15.sp,
+                                                    color = Color(0xFF007AFF),
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                            
+                                            // Auto-update plannedStartDate when date is selected
+                                            LaunchedEffect(millis) {
+                                                plannedStartDate = selectedDate
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            Text(
+                                text = "Project will be in LOCKED status until this date, then automatically become ACTIVE.",
+                                fontSize = 12.sp,
+                                color = Color(0xFF8E8E93),
+                                modifier = Modifier.padding(top = 8.dp)
                             )
                         }
 
@@ -1453,75 +1661,100 @@ fun NewProjectScreen(
                                 color = Color.Black,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
-                            ExposedDropdownMenuBox(
-                                expanded = currencyExpanded,
-                                onExpandedChange = { currencyExpanded = it }
+                        ExposedDropdownMenuBox(
+                            expanded = currencyExpanded,
+                            onExpandedChange = { currencyExpanded = it }
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 OutlinedTextField(
                                     value = currencyDisplayName,
                                     onValueChange = { },
                                     readOnly = true,
-                                leadingIcon = {
-                                    Text(
-                                        text = currencySymbol,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF007AFF),
-                                        modifier = Modifier.padding(start = 8.dp)
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.KeyboardArrowDown,
-                                        contentDescription = "Select Currency",
-                                        tint = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor()
-                                    .clickable { 
-                                        currencyExpanded = true
-                                        // Clear error when user selects currency
-                                        if (fieldError == "currency") {
-                                            fieldError = null
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor()
+                                        .clickable { 
+                                            currencyExpanded = true
+                                            // Clear error when user selects currency
+                                            if (fieldError == "currency") {
+                                                fieldError = null
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(8.dp),
+                                    isError = fieldError == "currency",
+                                    supportingText = if (fieldError == "currency") {
+                                        { Text("Currency is required", color = Color(0xFFD32F2F)) }
+                                    } else null,
+                                    trailingIcon = {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(end = 4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.ChevronRight,
+                                                contentDescription = null,
+                                                tint = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .rotate(-90f)
+                                            )
+                                            Icon(
+                                                Icons.Default.ChevronRight,
+                                                contentDescription = null,
+                                                tint = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .rotate(90f)
+                                            )
                                         }
                                     },
-                                shape = RoundedCornerShape(8.dp),
-                                isError = fieldError == "currency",
-                                supportingText = if (fieldError == "currency") {
-                                    { Text("Currency is required", color = Color(0xFFD32F2F)) }
-                                } else null,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFFF5F5F5),
-                                    unfocusedContainerColor = Color(0xFFF5F5F5),
-                                    focusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF),
-                                    unfocusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
-                                    errorBorderColor = Color(0xFFD32F2F)
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Color(0xFFF5F5F5),
+                                        unfocusedContainerColor = Color(0xFFF5F5F5),
+                                        focusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFF007AFF),
+                                        unfocusedBorderColor = if (fieldError == "currency") Color(0xFFD32F2F) else Color(0xFFE0E0E0),
+                                        errorBorderColor = Color(0xFFD32F2F),
+                                        focusedTextColor = Color(0xFF007AFF),
+                                        unfocusedTextColor = if (currency.isNotEmpty()) Color(0xFF007AFF) else Color(0xFF8E8E93)
+                                    )
                                 )
-                            )
+                            }
                             ExposedDropdownMenu(
                                 expanded = currencyExpanded,
-                                onDismissRequest = { currencyExpanded = false }
+                                onDismissRequest = { currencyExpanded = false },
+                                modifier = Modifier.background(Color.White)
                             ) {
-                                currencyOptions.forEach { (code, displayName) ->
+                                currencyOptions.forEachIndexed { index, (code, displayName) ->
                                     DropdownMenuItem(
                                         text = { 
                                             Row(
+                                                modifier = Modifier.fillMaxWidth(),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                if (currency == code) {
-                                                    Icon(
-                                                        Icons.Default.Check,
-                                                        contentDescription = "Selected",
-                                                        tint = Color(0xFF007AFF),
-                                                        modifier = Modifier.size(20.dp)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    if (currency == code) {
+                                                        Icon(
+                                                            Icons.Default.Check,
+                                                            contentDescription = "Selected",
+                                                            tint = Color(0xFF007AFF),
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    } else {
+                                                        Spacer(modifier = Modifier.size(20.dp))
+                                                    }
+                                                    Text(
+                                                        text = displayName,
+                                                        color = if (currency == code) Color(0xFF007AFF) else Color.Black,
+                                                        fontSize = 17.sp
                                                     )
-                                                } else {
-                                                    Spacer(modifier = Modifier.size(20.dp))
                                                 }
-                                                Text(displayName)
                                             }
                                         },
                                         onClick = {
@@ -1531,124 +1764,57 @@ fun NewProjectScreen(
                                             if (fieldError == "currency") {
                                                 fieldError = null
                                             }
-                                        }
+                                        },
+                                        colors = MenuDefaults.itemColors(
+                                            textColor = if (currency == code) Color(0xFF007AFF) else Color.Black
+                                        )
                                     )
+                                    if (index < currencyOptions.size - 1) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 0.dp),
+                                            color = Color(0xFFE5E5EA),
+                                            thickness = 1.dp
+                                        )
+                                    }
                                 }
                             }
                         }
-                        }
-                        
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    color = Color(0xFFE5E5EA),
-                    thickness = 1.dp
-                )
-                        
-                        // Planned Start Date
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coordinates ->
-                                    fieldPositions["plannedStartDate"] = coordinates.positionInParent().y
-                                }
-                        ) {
-                            Text(
-                                text = "Planned Start Date",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                            OutlinedTextField(
-                                value = plannedStartDate?.let { 
-                                    val displayFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                                    displayFormatter.format(it)
-                                } ?: "",
-                                onValueChange = { },
-                                readOnly = true,
-                                placeholder = { Text("Select start date", color = Color(0xFF8E8E93)) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.DateRange,
-                                        contentDescription = "Select Date",
-                                        tint = Color(0xFF007AFF),
-                                        modifier = Modifier.clickable { 
-                                            showPlannedStartDatePicker = true
-                                        }
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { 
-                                        showPlannedStartDatePicker = true
-                                    },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFFF5F5F5),
-                                    unfocusedContainerColor = Color(0xFFF5F5F5),
-                                    focusedBorderColor = Color(0xFF007AFF),
-                                    unfocusedBorderColor = Color(0xFFE0E0E0)
-                                )
-                            )
-                            if (plannedStartDate != null) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Project will be in DRAFT status until this date, then automatically become ACTIVE.",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF8E8E93),
-                                    modifier = Modifier.padding(start = 16.dp, top = 4.dp)
-                                )
-                            }
                         }
                     }
                 }
                 
-                // PHASES - List with add button
+                // PROJECT PHASES - List
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Phase icon with blue circular background
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .background(
+                                Color(0xFF007AFF),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Layers,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "PHASES",
+                        text = "PROJECT PHASES",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF8E8E93)
                     )
-                    IconButton(
-                        onClick = {
-                            // Validate current phase before adding new one
-                            val currentPhaseIndex = phases.size - 1
-                            if (currentPhaseIndex >= 0) {
-                                val currentPhase = phases[currentPhaseIndex]
-                                val isValid = currentPhase.phaseName.isNotEmpty() &&
-                                        currentPhase.start != null &&
-                                        currentPhase.end != null &&
-                                        currentPhase.departments.isNotEmpty() &&
-                                        currentPhase.departments.any { it.departmentName.isNotEmpty() }
-                                
-                                if (!isValid) {
-                                    Toast.makeText(
-                                        context,
-                                        "Please fill all required fields (Phase Name, Start Date, End Date, and at least one Department Name) before adding a new phase",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    return@IconButton
-                                }
-                                
-                                // Collapse all previous phases
-                                expandedPhases = emptySet()
-                            }
-                            
-                            // Add new phase and expand it
-                            phases.add(PhaseDraft())
-                            expandedPhases = setOf(phases.size - 1)
-                        }
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Phase", tint = Color(0xFF007AFF))
-                    }
                 }
 
                 phases.forEachIndexed { index, phaseDraft ->
@@ -1790,50 +1956,139 @@ fun NewProjectScreen(
                             }
                             
                             val isDuplicatePhaseName = isDuplicateInCurrentProject || isDuplicateInExistingPhases
+                            val hasError = fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName
                             
-                            OutlinedTextField(
-                            value = phaseDraft.phaseName,
-                            onValueChange = { newText ->
-                                phases[index] = phases[index].copy(phaseName = newText)
-                                // Clear error when user starts typing
-                                if (fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index") {
-                                    fieldError = null
+                            // Gradient backgrounds based on error state
+                            val backgroundGradient = if (hasError) {
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFFFF0000).copy(alpha = 0.1f), // Red opacity 0.1
+                                        Color(0xFFFF0000).copy(alpha = 0.05f) // Red opacity 0.05
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF4CAF50).copy(alpha = 0.15f), // Green opacity 0.15
+                                        Color(0xFF2196F3).copy(alpha = 0.15f), // Blue opacity 0.15
+                                        Color(0xFF9C27B0).copy(alpha = 0.15f)  // Purple opacity 0.15
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                )
+                            }
+                            
+                            val borderGradient = if (hasError) {
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFFFF0000), // Red
+                                        Color(0xFFFF0000).copy(alpha = 0.6f) // Red opacity 0.6
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF4CAF50).copy(alpha = 0.4f), // Green opacity 0.4
+                                        Color(0xFF2196F3).copy(alpha = 0.4f), // Blue opacity 0.4
+                                        Color(0xFF9C27B0).copy(alpha = 0.4f)  // Purple opacity 0.4
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                )
+                            }
+                            
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { coordinates ->
+                                        fieldPositions["phaseName_$index"] = coordinates.positionInParent().y
+                                    }
+                            ) {
+                                // Label
+                                Text(
+                                    text = "PHASE NAME",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF8E8E93),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                                
+                                // TextField with gradient background
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            brush = backgroundGradient,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .border(
+                                            width = if (hasError) 2.dp else 1.5.dp,
+                                            brush = borderGradient,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                ) {
+                                    OutlinedTextField(
+                                        value = phaseDraft.phaseName,
+                                        onValueChange = { newText ->
+                                            phases[index] = phases[index].copy(phaseName = newText)
+                                            // Clear error when user starts typing
+                                            if (fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index") {
+                                                fieldError = null
+                                            }
+                                        },
+                                        placeholder = { Text("Enter phase name", color = Color(0xFF8E8E93)) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        textStyle = androidx.compose.ui.text.TextStyle(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color.Black
+                                        ),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = Color.Transparent,
+                                            unfocusedContainerColor = Color.Transparent,
+                                            focusedBorderColor = Color.Transparent,
+                                            unfocusedBorderColor = Color.Transparent,
+                                            errorBorderColor = Color.Transparent,
+                                            focusedTextColor = Color.Black,
+                                            unfocusedTextColor = Color.Black
+                                        )
+                                    )
                                 }
-                            },
-                            label = { Text("Phase Name *") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coordinates ->
-                                    fieldPositions["phaseName_$index"] = coordinates.positionInParent().y
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            isError = fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName,
-                            supportingText = when {
-                                fieldError == "phaseName_$index" -> {
-                                    { Text("Phase name is required", color = Color(0xFFD32F2F)) }
-                                }
-                                fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> {
-                                    { 
-                                        val duplicateName = currentPhaseName.ifEmpty { phaseDraft.phaseName }
-                                        Text("$duplicateName already exists in this project. Enter a unique phase name.", color = Color(0xFFD32F2F)) 
+                                
+                                // Error message
+                                if (hasError) {
+                                    Row(
+                                        modifier = Modifier.padding(top = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Warning,
+                                            contentDescription = null,
+                                            tint = Color(0xFFD32F2F),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = when {
+                                                fieldError == "phaseName_$index" -> "Phase name is required"
+                                                fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> {
+                                                    val duplicateName = currentPhaseName.ifEmpty { phaseDraft.phaseName }
+                                                    "$duplicateName already exists in this project. Enter a unique phase name."
+                                                }
+                                                else -> ""
+                                            },
+                                            fontSize = 11.sp,
+                                            color = Color(0xFFD32F2F),
+                                            fontWeight = FontWeight.Normal
+                                        )
                                     }
                                 }
-                                else -> null
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFF5F5F5),
-                                unfocusedContainerColor = Color(0xFFF5F5F5),
-                                focusedBorderColor = when {
-                                    fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> Color(0xFFD32F2F)
-                                    else -> Color(0xFF007AFF)
-                                },
-                                unfocusedBorderColor = when {
-                                    fieldError == "phaseName_$index" || fieldError == "phaseNameDuplicate_$index" || isDuplicatePhaseName -> Color(0xFFD32F2F)
-                                    else -> Color(0xFFE0E0E0)
-                                },
-                                errorBorderColor = Color(0xFFD32F2F)
-                            )
-                        )
+                            }
 
                         // Timeline Section
                         Column(
@@ -2004,7 +2259,40 @@ fun NewProjectScreen(
                                 }
                             }
                         }
-
+                        
+                        // Departments Section Header
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Department icon with blue circular background
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .background(
+                                        Color(0xFF007AFF),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ViewModule,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "DEPARTMENTS",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF8E8E93)
+                            )
+                        }
+                        
                         // Department list
                         if (phaseDraft.departments.isNotEmpty()) {
                             phaseDraft.departments.forEachIndexed { deptIndex, dept ->
@@ -2012,17 +2300,17 @@ fun NewProjectScreen(
                                     department = dept,
                                     phaseIndex = index,
                                     departmentIndex = deptIndex,
-                                    onDepartmentNameChange = { newName ->
+                                    onDepartmentNameChange = { newName: String ->
                                         val updatedList = phases[index].departments.toMutableList()
                                         updatedList[deptIndex] = updatedList[deptIndex].copy(departmentName = newName)
                                         phases[index] = phases[index].copy(departments = updatedList)
                                     },
-                                    onLineItemsChange = { updatedLineItems ->
+                                    onLineItemsChange = { updatedLineItems: List<LineItem> ->
                                         val updatedList = phases[index].departments.toMutableList()
                                         updatedList[deptIndex] = updatedList[deptIndex].copy(lineItems = updatedLineItems.toMutableList())
                                         phases[index] = phases[index].copy(departments = updatedList)
                                     },
-                                    onContractorModeChange = { newMode ->
+                                    onContractorModeChange = { newMode: ContractorMode ->
                                         val updatedList = phases[index].departments.toMutableList()
                                         updatedList[deptIndex] = updatedList[deptIndex].copy(contractorMode = newMode)
                                         phases[index] = phases[index].copy(departments = updatedList)
@@ -2070,7 +2358,7 @@ fun NewProjectScreen(
                                             CircleShape
                                         ),
                                     contentAlignment = Alignment.Center
-                                ) {
+                        ) {
                                     Icon(
                                         Icons.Default.Add,
                                         contentDescription = null,
@@ -2078,46 +2366,46 @@ fun NewProjectScreen(
                                         tint = Color.White
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Add Department",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Normal,
                                     color = Color(0xFF007AFF)
                                 )
-                            }
-                            
-                            // Department Creation Bottom Sheet
-                            if (showAddDeptDialog) {
-                                AddDepartmentModalSheet(
-                                    phaseName = phaseDraft.phaseName,
-                                    departmentName = newDeptName,
-                                    onDepartmentNameChange = { newDeptName = it },
-                                    contractorMode = newDeptContractorMode,
-                                    onContractorModeChange = { newDeptContractorMode = it },
-                                    lineItems = newDeptLineItems,
-                                    onLineItemsChange = { newDeptLineItems = it.toMutableList() },
-                                    isDuplicateDepartmentName = isDuplicateDepartmentName,
-                                    onDismiss = {
-                                        showAddDeptDialog = false
+                        }
+                        
+                        // Department Creation Bottom Sheet
+                        if (showAddDeptDialog) {
+                            AddDepartmentModalSheet(
+                                phaseName = phaseDraft.phaseName,
+                                departmentName = newDeptName,
+                                onDepartmentNameChange = { newDeptName = it },
+                                contractorMode = newDeptContractorMode,
+                                onContractorModeChange = { newDeptContractorMode = it },
+                                lineItems = newDeptLineItems,
+                                onLineItemsChange = { newDeptLineItems = it.toMutableList() },
+                                isDuplicateDepartmentName = isDuplicateDepartmentName,
+                                onDismiss = {
+                                    showAddDeptDialog = false
+                                    newDeptName = ""
+                                    newDeptContractorMode = ContractorMode.LABOUR_ONLY
+                                    newDeptLineItems = mutableListOf()
+                                },
+                                onCreate = {
+                                    if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
+                                        val newList = phases[index].departments.toMutableList()
+                                        val newDept = DepartmentDraft(
+                                            departmentName = newDeptName.trim(),
+                                            contractorMode = newDeptContractorMode,
+                                            lineItems = newDeptLineItems.toMutableList()
+                                        )
+                                        newList.add(newDept)
+                                        phases[index] = phases[index].copy(departments = newList)
                                         newDeptName = ""
                                         newDeptContractorMode = ContractorMode.LABOUR_ONLY
                                         newDeptLineItems = mutableListOf()
-                                    },
-                                    onCreate = {
-                                        if (!isDuplicateDepartmentName && newDeptName.isNotBlank()) {
-                                            val newList = phases[index].departments.toMutableList()
-                                            val newDept = DepartmentDraft(
-                                                departmentName = newDeptName.trim(),
-                                                contractorMode = newDeptContractorMode,
-                                                lineItems = newDeptLineItems.toMutableList()
-                                            )
-                                            newList.add(newDept)
-                                            phases[index] = phases[index].copy(departments = newList)
-                                            newDeptName = ""
-                                            newDeptContractorMode = ContractorMode.LABOUR_ONLY
-                                            newDeptLineItems = mutableListOf()
-                                            showAddDeptDialog = false
+                                        showAddDeptDialog = false
                                         }
                                     }
                                 )
@@ -2739,21 +3027,11 @@ fun NewProjectScreen(
                 Spacer(modifier = Modifier.height(32.dp))
             }
         }
+            }
+        }
     }
     
-    // Planned Start Date Picker
-    if (showPlannedStartDatePicker) {
-        DatePickerDialog(
-            onDateSelected = { selectedDate: Date ->
-                plannedStartDate = selectedDate
-                plannedStartDatePickerState.selectedDateMillis = selectedDate.time
-                showPlannedStartDatePicker = false
-            },
-            onDismiss = { showPlannedStartDatePicker = false },
-            datePickerState = plannedStartDatePickerState,
-            title = "Select Planned Start Date"
-        )
-    }
+    // Planned Start Date Picker is now inline/floating (no modal dialog)
     
     // Start Date Picker (per-phase)
     if (showStartDatePicker) {
@@ -2841,6 +3119,7 @@ fun NewProjectScreen(
             datePickerState = endDatePickerState,
             title = "Select End Date"
         )
+    }
     }
 }
 
@@ -3232,7 +3511,7 @@ fun DepartmentBudgetItem(
             modifier = Modifier.padding(16.dp)
         ) {
             // Department Name and Budget Row
-            Row(
+        Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
@@ -3275,7 +3554,7 @@ fun DepartmentBudgetItem(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Top
-                ) {
+        ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(end = 8.dp)
@@ -3284,22 +3563,22 @@ fun DepartmentBudgetItem(
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "BUDGET",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF8E8E93),
+                    ) {
+                Text(
+                            text = "BUDGET",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8E8E93),
                                 modifier = Modifier.padding(bottom = 0.dp)
-                            )
-                            IconButton(
-                                onClick = onRemove,
+                        )
+                    IconButton(
+                        onClick = onRemove,
                                 modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = Color(0xFFD32F2F),
+                    ) {
+                Icon(
+                    Icons.Default.Delete,
+                            contentDescription = "Delete",
+                            tint = Color(0xFFD32F2F),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -3381,12 +3660,34 @@ fun DepartmentBudgetItem(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "ITEMS",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF8E8E93)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Line Item icon with blue circular background
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .background(
+                                        Color(0xFF007AFF),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ViewList,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = "ITEMS",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF8E8E93)
+                            )
+                        }
                         Text(
                             text = "sum must equal Department Budget",
                             fontSize = 13.sp,
@@ -3401,7 +3702,7 @@ fun DepartmentBudgetItem(
                         LineItemCard(
                             lineItem = lineItem,
                             contractorMode = department.contractorMode,
-                            onLineItemChange = { updatedItem ->
+                            onLineItemChange = { updatedItem: LineItem ->
                                 val updatedList = department.lineItems.toMutableList()
                                 updatedList[itemIndex] = updatedItem
                                 onLineItemsChange(updatedList)
@@ -3430,13 +3731,13 @@ fun DepartmentBudgetItem(
                                     CircleShape
                                 ),
                             contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = null,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
                                 modifier = Modifier.size(14.dp),
                                 tint = Color.White
-                            )
+                        )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -3453,7 +3754,7 @@ fun DepartmentBudgetItem(
 }
 
 @Composable
-private fun ContractorModeCard(
+fun ContractorModeCard(
     title: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -3488,7 +3789,7 @@ private fun ContractorModeCard(
 }
 
 @Composable
-private fun LineItemCard(
+fun LineItemCard(
     lineItem: LineItem,
     contractorMode: ContractorMode,
     onLineItemChange: (LineItem) -> Unit,
@@ -3539,12 +3840,12 @@ private fun LineItemCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                Text(
                         text = lineItem.itemType.ifEmpty { "Raw material" },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
-                    )
+                )
                     Text(
                         text = "·",
                         fontSize = 16.sp,
@@ -3591,12 +3892,12 @@ private fun LineItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Format quantity and unit price with middle dot and space after ₹
-                val quantityText = if (lineItem.quantity % 1.0 == 0.0) {
-                    lineItem.quantity.toInt().toString()
-                } else {
-                    String.format("%.1f", lineItem.quantity)
-                }
-                val unitPriceFormatted = String.format("%.2f", lineItem.unitPrice)
+                    val quantityText = if (lineItem.quantity % 1.0 == 0.0) {
+                        lineItem.quantity.toInt().toString()
+                    } else {
+                        String.format("%.1f", lineItem.quantity)
+                    }
+                    val unitPriceFormatted = String.format("%.2f", lineItem.unitPrice)
                 
                 Row(
                     modifier = Modifier.weight(1f),
@@ -3612,51 +3913,51 @@ private fun LineItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Visible
                     )
-                }
-                
-                // Right side - Total and Delete
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Green Total Box
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                Color(0xFF4CAF50),
-                                RoundedCornerShape(6.dp)
-                            )
+            }
+            
+            // Right side - Total and Delete
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Green Total Box
+                Box(
+                    modifier = Modifier
+                        .background(
+                            Color(0xFF4CAF50),
+                            RoundedCornerShape(6.dp)
+                        )
                             .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(
+                ) {
+                    Text(
                             text = FormatUtils.formatCurrency(lineItem.total),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Visible
-                        )
-                    }
-                    
-                    Box(
-                        modifier = Modifier
+                )
+            }
+            
+            Box(
+                modifier = Modifier
                             .size(32.dp)
-                            .background(
-                                Color(0xFFFFEBEE), // Light red background
-                                CircleShape
-                            )
-                            .clickable { onDelete() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete",
+                    .background(
+                        Color(0xFFFFEBEE), // Light red background
+                        CircleShape
+                    )
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete",
                             tint = Color(0xFFD32F2F), // Dark red trash icon
                             modifier = Modifier.size(16.dp)
-                        )
+                )
                     }
-                }
             }
+        }
         }
     }
     
@@ -3905,6 +4206,12 @@ fun validateFormAndSetErrors(
     // Check description
     if (description.isEmpty()) {
         return ValidationResult(false, "description", null)
+    }
+    
+    // Check description word count (max 150 words)
+    val descriptionWords = description.trim().split("\\s+".toRegex()).filter { it.isNotEmpty() }
+    if (descriptionWords.size > 150) {
+        return ValidationResult(false, "descriptionWordLimit", null)
     }
     
     // Check client

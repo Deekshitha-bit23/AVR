@@ -343,6 +343,60 @@ object ProjectTemplates {
             )
         ),
         ProjectTemplate(
+            id = "renovation",
+            name = "Renovation",
+            description = "Template for building renovation and remodeling projects",
+            icon = Icons.Default.Hardware,
+            businessType = "Construction",
+            phases = listOf(
+                PhaseDraft(
+                    phaseName = "Demolition & Prep",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Demolition",
+                            contractorMode = ContractorMode.LABOUR_ONLY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Waste Removal",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Site Preparation",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                ),
+                PhaseDraft(
+                    phaseName = "Renovation Work",
+                    departments = mutableListOf(
+                        DepartmentDraft(
+                            departmentName = "Structural Repair",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Electrical Upgrade",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Plumbing Upgrade",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        ),
+                        DepartmentDraft(
+                            departmentName = "Interior Finishing",
+                            contractorMode = ContractorMode.TURNKEY,
+                            lineItems = mutableListOf()
+                        )
+                    )
+                )
+            )
+        ),
+        ProjectTemplate(
             id = "commercial_office",
             name = "Commercial Office",
             description = "Template for commercial office space construction and fit-out",
@@ -414,60 +468,6 @@ object ProjectTemplates {
                         ),
                         DepartmentDraft(
                             departmentName = "IT Infrastructure",
-                            contractorMode = ContractorMode.TURNKEY,
-                            lineItems = mutableListOf()
-                        )
-                    )
-                )
-            )
-        ),
-        ProjectTemplate(
-            id = "renovation",
-            name = "Renovation",
-            description = "Template for building renovation and remodeling projects",
-            icon = Icons.Default.Build,
-            businessType = "Construction",
-            phases = listOf(
-                PhaseDraft(
-                    phaseName = "Demolition & Prep",
-                    departments = mutableListOf(
-                        DepartmentDraft(
-                            departmentName = "Demolition",
-                            contractorMode = ContractorMode.LABOUR_ONLY,
-                            lineItems = mutableListOf()
-                        ),
-                        DepartmentDraft(
-                            departmentName = "Waste Removal",
-                            contractorMode = ContractorMode.TURNKEY,
-                            lineItems = mutableListOf()
-                        ),
-                        DepartmentDraft(
-                            departmentName = "Site Preparation",
-                            contractorMode = ContractorMode.TURNKEY,
-                            lineItems = mutableListOf()
-                        )
-                    )
-                ),
-                PhaseDraft(
-                    phaseName = "Renovation Work",
-                    departments = mutableListOf(
-                        DepartmentDraft(
-                            departmentName = "Structural Repair",
-                            contractorMode = ContractorMode.TURNKEY,
-                            lineItems = mutableListOf()
-                        ),
-                        DepartmentDraft(
-                            departmentName = "Electrical Upgrade",
-                            contractorMode = ContractorMode.TURNKEY,
-                            lineItems = mutableListOf()
-                        ),
-                        DepartmentDraft(
-                            departmentName = "Plumbing Upgrade",
-                            contractorMode = ContractorMode.TURNKEY,
-                            lineItems = mutableListOf()
-                        ),
-                        DepartmentDraft(
-                            departmentName = "Interior Finishing",
                             contractorMode = ContractorMode.TURNKEY,
                             lineItems = mutableListOf()
                         )

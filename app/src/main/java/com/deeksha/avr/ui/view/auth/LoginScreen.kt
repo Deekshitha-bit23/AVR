@@ -284,7 +284,7 @@ fun LoginScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = if (selectedLoginType == LoginType.PHONE_LOGIN) Color(0xFFE0E0E0) else Color(0xFFF5F5F5)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE0E0E0)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -297,14 +297,20 @@ fun LoginScreen(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp)
                     )
                     
                     Text(
                         text = "Enter your admin credentials to continue.",
                         fontSize = 12.sp,
                         color = Color.Gray,
-                        modifier = Modifier.padding(bottom = 24.dp)
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 24.dp)
                     )
                     
                     // Email Field
@@ -409,9 +415,9 @@ fun LoginScreen(
                             .height(50.dp),
                         enabled = email.isNotBlank() && password.isNotBlank() && !authState.isLoading,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (email.isNotBlank() && password.isNotBlank() && !authState.isLoading) Color(0xFF757575) else Color.Gray
+                            containerColor = if (email.isNotBlank() && password.isNotBlank() && !authState.isLoading) Color.Black else Color.Gray
                         ),
-                        shape = RoundedCornerShape(25.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         if (authState.isLoading) {
                             CircularProgressIndicator(
@@ -586,7 +592,7 @@ fun LoginScreen(
                             .height(50.dp),
                         enabled = phoneNumber.length == 10 && !authState.isLoading,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF9E9E9E)
+                            containerColor = if (phoneNumber.length == 10 && !authState.isLoading) Color.Black else Color.Gray
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {

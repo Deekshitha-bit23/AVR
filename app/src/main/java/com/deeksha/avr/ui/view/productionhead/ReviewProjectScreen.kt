@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
@@ -449,10 +450,10 @@ fun ReviewProjectScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
+                                imageVector = Icons.Default.Layers,
                                 contentDescription = null,
-                                tint = Color(0xFF9E9E9E),
-                                modifier = Modifier.size(18.dp)
+                                tint = Color(0xFF007AFF),
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = "Project Phases",
