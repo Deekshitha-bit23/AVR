@@ -88,6 +88,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.painterResource
 import com.deeksha.avr.R
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.onFocusChanged
 
 /**
  * Returns the template description based on the project type name
@@ -152,6 +155,7 @@ fun NewProjectScreen(
     val maintenanceDatePickerState = rememberDatePickerState()
     val startDatePickerState = rememberDatePickerState()
     val endDatePickerState = rememberDatePickerState()
+    var isFocused by remember { mutableStateOf(false) }
     
     // Date validation errors
     var handoverDateError by remember { mutableStateOf<String?>(null) }
@@ -1845,9 +1849,9 @@ fun NewProjectScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "PROJECT PHASES",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF8E8E93)
                     )
                 }
 
@@ -1890,11 +1894,11 @@ fun NewProjectScreen(
                             ) {
                                 Text(
                                     text = "Phase ${index + 1}/${phases.size}",
-                                    fontSize = 18.sp,
+                                    fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Black
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1935,7 +1939,7 @@ fun NewProjectScreen(
                                     Text(
                                         text = FormatUtils.formatCurrencyWithoutDecimals(totalBudget),
                                         style = TextStyle(
-                                            fontSize = 16.sp,
+                                            fontSize = 20.sp,
                                             fontWeight = FontWeight.Medium,
                                             brush = budgetGradient
                                         )
@@ -1957,7 +1961,7 @@ fun NewProjectScreen(
                                 
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(20.dp)
                                         .background(
                                             brush = checkmarkGradient,
                                             shape = CircleShape
@@ -1994,7 +1998,7 @@ fun NewProjectScreen(
                                 contentDescription = if (isExpanded) "Collapse" else "Expand",
                                 tint = Color(0xFF007AFF),
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(18.dp)
                                     .rotate(if (isExpanded) 180f else 0f)
                             )
                             
@@ -2012,7 +2016,7 @@ fun NewProjectScreen(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(32.dp)
                                         .background(
                                             brush = deleteGradient,
                                             shape = CircleShape
@@ -2042,11 +2046,11 @@ fun NewProjectScreen(
                         }
                         
                         // Divider below budget section
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Divider(
                             color = Color(0xFFE5E5EA),
                             thickness = 1.dp,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            modifier = Modifier.padding(2.dp)
                         )
 
                         // Collapsible content
@@ -2123,8 +2127,8 @@ fun NewProjectScreen(
                                 // Label
                                 Text(
                                     text = "Phase Name",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Normal,
                                     color = Color(0xFF8E8E93),
                                     modifier = Modifier.padding(bottom = 6.dp)
                                 )
@@ -2214,12 +2218,33 @@ fun NewProjectScreen(
                             // Timeline Label
                             Text(
                                 text = "Timeline",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Normal,
                                 color = Color(0xFF8E8E93),
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
-                            
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DateRange,
+                                    contentDescription = "Start Date",
+                                    modifier = Modifier.size(20.dp)
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Text(
+                                    text = "Start date",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.Black,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+
                             // Start Date Row
                             Row(
                                 modifier = Modifier
@@ -2235,16 +2260,16 @@ fun NewProjectScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
+                                /*Icon(
                                     Icons.Default.DateRange,
                                     contentDescription = "Select Start Date",
-                                    tint = if (fieldError == "startDate_$index") Color(0xFFD32F2F) else Color(0xFF8E8E93),
+                                    tint = if (fieldError == "startDate_$index") Color.Black else Color.Red,
                                     modifier = Modifier.size(20.dp)
-                                )
+                                )*/
                                 Text(
-                                    text = "Start Date",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Normal,
+                                    text = "Select start date",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = Color.Black,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -2264,7 +2289,7 @@ fun NewProjectScreen(
                                             displayFormatter.format(it)
                                         } ?: "",
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.Normal,
+                                        fontWeight = FontWeight.Medium,
                                         color = if (phaseDraft.start == null) Color(0xFF8E8E93) else Color.Black
                                     )
                                 }
@@ -2283,7 +2308,28 @@ fun NewProjectScreen(
                                     modifier = Modifier.padding(start = 28.dp, top = 4.dp)
                                 )
                             }
-                            
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DateRange,
+                                    contentDescription = "End Date",
+                                    modifier = Modifier.size(20.dp)
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Text(
+                                    text = "End date",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.Black,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+
                             // End Date Row
                             Row(
                             modifier = Modifier
@@ -2302,16 +2348,16 @@ fun NewProjectScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
+                                /*Icon(
                                     Icons.Default.DateRange,
                                     contentDescription = "Select End Date",
                                     tint = if (fieldError == "endDate_$index" || fieldError == "endDateBeforeStart_$index") Color(0xFFD32F2F) else Color(0xFF8E8E93),
                                     modifier = Modifier.size(20.dp)
-                                )
+                                )*/
                                 Text(
-                                    text = "End Date",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Normal,
+                                    text = "Select end date",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = Color.Black,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -2331,7 +2377,7 @@ fun NewProjectScreen(
                                             displayFormatter.format(it)
                                         } ?: "",
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.Normal,
+                                        fontWeight = FontWeight.Medium,
                                         color = if (phaseDraft.end == null) Color(0xFF8E8E93) else Color.Black
                                     )
                                 }
@@ -2371,8 +2417,16 @@ fun NewProjectScreen(
                                 }
                             }
                         }
-                        
-                        // Departments Section Header
+                            Row {
+                                Text(
+                                    text = "Manager & Team for this phase are inherited from Project Team section",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color(0xFF8E8E93)
+                                )
+                            }
+
+                            // Departments Section Header
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2390,7 +2444,7 @@ fun NewProjectScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Default.ViewModule,
+                                    imageVector = Icons.Filled.GridOn,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(14.dp)
@@ -2399,7 +2453,7 @@ fun NewProjectScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "DEPARTMENTS",
-                                fontSize = 13.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
@@ -2452,6 +2506,13 @@ fun NewProjectScreen(
                                     )
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Divider(
+                                color = Color(0xFFE5E5EA),
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(2.dp)
+                            )
                             
                             // Add Department Button (after all departments)
                             Spacer(modifier = Modifier.height(8.dp))
@@ -2464,7 +2525,7 @@ fun NewProjectScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(24.dp)
+                                        .size(14.dp)
                                         .background(
                                             Color(0xFF007AFF),
                                             CircleShape
@@ -2474,15 +2535,15 @@ fun NewProjectScreen(
                                     Icon(
                                         Icons.Default.Add,
                                         contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
+                                        modifier = Modifier.size(12.dp),
                                         tint = Color.White
                                     )
                                 }
                             Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Add Department",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = Color(0xFF007AFF)
                                 )
                         }
@@ -3586,11 +3647,11 @@ fun DepartmentBudgetItem(
         modifier = Modifier
             .fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(8.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        //shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(0.dp)
         ) {
             // Department Name and Budget Row
         Row(
@@ -3602,20 +3663,55 @@ fun DepartmentBudgetItem(
                 Column(
                     modifier = Modifier.weight(1f).padding(end = 16.dp)
                 ) {
-                    Text(
-                        text = "DEPARTMENT",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF8E8E93),
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    OutlinedTextField(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.GridOn,
+                            contentDescription = null,
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.size(11.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Text(
+                            text = "DEPARTMENT",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8E8E93)
+                        )
+
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                /*.background(
+                                    brush = deleteGradient,
+                                    shape = CircleShape
+                                )*/
+                                .clickable { onRemove() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.trash1),
+                                contentDescription = "Delete",
+                                tint = Color.Red,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+
+                    /*OutlinedTextField(
                         value = departmentName,
-                        onValueChange = { 
+                        onValueChange = {
                             departmentName = it
                             onDepartmentNameChange(it)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        // 1. Add this parameter to control internal spacing
+                        //contentPadding = PaddingValues(vertical = 10.dp, horizontal = 12.dp),
+
+                        // modifier = Modifier.fillMaxWidth().height(45.dp), // Optional: Force a specific height
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = Color(0xFFF2F2F7),
                             unfocusedContainerColor = Color(0xFFF2F2F7),
@@ -3629,6 +3725,45 @@ fun DepartmentBudgetItem(
                             fontWeight = FontWeight.Normal,
                             color = Color.Black
                         )
+                    )*/
+                    var isFocused by remember { mutableStateOf(false) }
+                    BasicTextField(
+                        value = departmentName,
+                        onValueChange = {
+                            departmentName = it
+                            onDepartmentNameChange(it)
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color.Black
+                        ),
+                        // 2. Track focus state
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { isFocused = it.isFocused },
+                        decorationBox = { innerTextField ->
+                            // 3. Create the container manually to control Padding & Borders
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .background(
+                                        color = Color(0xFFF2F2F7), // Unfocused/Focused Container Color
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        // Change border color based on focus state
+                                        color = if (isFocused) Color(0xFF007AFF) else Color(0xFFE5E5EA),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    // 4. HERE IS YOUR CUSTOM PADDING (Change these numbers freely)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                innerTextField()
+                            }
+                        }
                     )
                 }
                 
@@ -3638,51 +3773,32 @@ fun DepartmentBudgetItem(
                     verticalAlignment = Alignment.Top
         ) {
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(end = 8.dp)
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.padding(end = 1.dp)
                     ) {
                         // BUDGET label and Delete icon on same row
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            // 1. Important: The Row must fill the width for the spacer to work
+                           // modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
-                    ) {
-                Text(
-                            text = "BUDGET",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF8E8E93),
-                                modifier = Modifier.padding(bottom = 0.dp)
-                        )
-                    val deleteGradient = Brush.radialGradient(
-                        colors = listOf(
-                            Color.Red,
-                            Color.Red.copy(alpha = 0.8f)
-                        ),
-                        center = Offset(14f, 14f),
-                        radius = 14f
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .background(
-                                brush = deleteGradient,
-                                shape = CircleShape
+
+                        ) {
+                            // 2. This pushes everything after it to the far right
+                            //Spacer(modifier = Modifier.weight(1f))
+
+                            Text(
+                                text = "BUDGET",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF8E8E93)
                             )
-                            .clickable { onRemove() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.trash),
-                            contentDescription = "Delete",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                         }
+
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = FormatUtils.formatCurrency(department.totalBudget),
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF5AEA60), // Lighter green color
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -3821,7 +3937,7 @@ fun DepartmentBudgetItem(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(16.dp)
                                 .background(
                                     Color(0xFF007AFF),
                                     CircleShape
@@ -3838,8 +3954,8 @@ fun DepartmentBudgetItem(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Add Department",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             color = Color(0xFF007AFF)
                         )
                     }
