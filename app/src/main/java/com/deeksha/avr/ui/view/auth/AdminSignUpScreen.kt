@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
+import com.deeksha.avr.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +69,7 @@ fun AdminSignUpScreen(
         onDismissRequest = onNavigateBack,
         sheetState = sheetState,
         containerColor = Color.White,
-        dragHandle = null
+        //dragHandle = null
     ) {
         Box(
             modifier = Modifier
@@ -83,7 +85,8 @@ fun AdminSignUpScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        .offset(y = (-15).dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -100,7 +103,7 @@ fun AdminSignUpScreen(
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
                     )
-                    Spacer(modifier = Modifier.width(60.dp)) // Balance the layout
+                    Spacer(modifier = Modifier.width(62.dp)) // Balance the layout
                 }
 
                 // Scrollable content below header
@@ -113,7 +116,7 @@ fun AdminSignUpScreen(
                         .padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     // Title
                     Text(
@@ -160,9 +163,19 @@ fun AdminSignUpScreen(
                                     name =
                                         it.filter { char -> char.isLetter() || char.isWhitespace() }
                                 },
-                                placeholder = { Text("Enter your full name") },
+                                placeholder = {
+                                    Text(
+
+                                        text = "Enter your full name",
+
+                                        color = Color(0xFFA0A0A0),
+
+                                        fontWeight = FontWeight.Medium
+
+                                    ) },
+
                                 leadingIcon = {
-                                    Icon(Icons.Default.Person, contentDescription = "Name")
+                                    Icon(Icons.Default.Person, contentDescription = "Name",tint=Color(0xFFA0A0A0))
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
@@ -186,9 +199,17 @@ fun AdminSignUpScreen(
                             OutlinedTextField(
                                 value = email,
                                 onValueChange = { email = it },
-                                placeholder = { Text("your@email.com") },
+                                placeholder = { Text(
+
+                                    text = "your@email.com",
+
+                                    color = Color(0xFFA0A0A0),
+
+                                    fontWeight = FontWeight.Medium
+
+                                ) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Email, contentDescription = "Email")
+                                    Icon(painter = painterResource(id = R.drawable.email), contentDescription = "Email",tint=Color(0xFFA0A0A0),modifier = Modifier.size(24.dp))
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
@@ -213,18 +234,26 @@ fun AdminSignUpScreen(
                             OutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
-                                placeholder = { Text("Enter password (min 6 characters)") },
+                                placeholder = {Text(
+
+                                    text = "Enter password (min 6 characters)",
+
+                                    color = Color(0xFFA0A0A0),
+
+                                    fontWeight = FontWeight.Medium
+
+                                ) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Lock, contentDescription = "Password")
+                                    Icon(painter = painterResource(id = R.drawable.lock), contentDescription = "Password", tint =Color(0xFFA0A0A0),modifier = Modifier.size(24.dp) )
                                 },
-                                trailingIcon = {
+                                /*trailingIcon = {
                                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                         Icon(
                                             if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                                             contentDescription = if (passwordVisible) "Hide password" else "Show password"
                                         )
                                     }
-                                },
+                                },*/
                                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
@@ -248,11 +277,19 @@ fun AdminSignUpScreen(
                             OutlinedTextField(
                                 value = confirmPassword,
                                 onValueChange = { confirmPassword = it },
-                                placeholder = { Text("Re-enter password") },
+                                placeholder = { Text(
+
+                                    text = "Re-enter password",
+
+                                    color = Color(0xFFA0A0A0),
+
+                                    fontWeight = FontWeight.Medium
+
+                                ) },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Default.Lock,
-                                        contentDescription = "Confirm Password"
+                                        painter = painterResource(id = R.drawable.lock1),
+                                        contentDescription = "Confirm Password", tint =Color(0xFFA0A0A0),modifier = Modifier.size(24.dp)
                                     )
                                 },
                                 trailingIcon = {
@@ -261,7 +298,7 @@ fun AdminSignUpScreen(
                                     }) {
                                         Icon(
                                             if (confirmPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                            contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password"
+                                            contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password",tint =Color(0xFFA0A0A0)
                                         )
                                     }
                                 },
@@ -288,11 +325,19 @@ fun AdminSignUpScreen(
                             OutlinedTextField(
                                 value = businessName,
                                 onValueChange = { businessName = it },
-                                placeholder = { Text("Enter your business name") },
+                                placeholder = { Text(
+
+                                    text = "Enter your business name",
+
+                                    color = Color(0xFFA0A0A0),
+
+                                    fontWeight = FontWeight.Medium
+
+                                ) },
                                 leadingIcon = {
                                     Icon(
                                         Icons.Default.Business,
-                                        contentDescription = "Business Name"
+                                        contentDescription = "Business Name", tint =Color(0xFFA0A0A0)
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
@@ -323,11 +368,19 @@ fun AdminSignUpScreen(
                                     value = businessType.ifEmpty { "" },
                                     onValueChange = { },
                                     readOnly = true,
-                                    placeholder = { Text("Select business type") },
+                                    placeholder = { Text(
+
+                                        text = "Select business type",
+
+                                        color = Color(0xFFA0A0A0),
+
+                                        fontWeight = FontWeight.Medium
+
+                                    ) },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Default.Work,
-                                            contentDescription = "Business Type"
+                                            contentDescription = "Business Type", tint =Color(0xFFA0A0A0)
                                         )
                                     },
                                     trailingIcon = {
@@ -390,9 +443,17 @@ fun AdminSignUpScreen(
                                         phoneNumber = it
                                     }
                                 },
-                                placeholder = { Text("Enter phone number") },
+                                placeholder = { Text(
+
+                                    text = "Enter Phone number",
+
+                                    color = Color(0xFFA0A0A0),
+
+                                    fontWeight = FontWeight.Medium
+
+                                ) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Phone, contentDescription = "Phone Number")
+                                    Icon(Icons.Default.Phone, contentDescription = "Phone Number", tint =Color(0xFFA0A0A0))
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
@@ -417,9 +478,17 @@ fun AdminSignUpScreen(
                             OutlinedTextField(
                                 value = location,
                                 onValueChange = { location = it },
-                                placeholder = { Text("Enter location") },
+                                placeholder = { Text(
+
+                                    text = "Enter Location",
+
+                                    color = Color(0xFFA0A0A0),
+
+                                    fontWeight = FontWeight.Medium
+
+                                ) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.LocationOn, contentDescription = "Location")
+                                    Icon(painter = painterResource(id = R.drawable.location), contentDescription = "Location", tint =Color(0xFFA0A0A0) ,modifier = Modifier.size(24.dp))
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,

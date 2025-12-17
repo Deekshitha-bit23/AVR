@@ -39,6 +39,11 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import com.deeksha.avr.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -641,47 +646,198 @@ fun ProductionHeadProjectsTab(
     if (showMenu) {
         ModalBottomSheet(
             onDismissRequest = { showMenu = false },
-            containerColor = Color.White,
+            containerColor = Color(0xFFF6F6F8),
             shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 // Header
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.padding(horizontal=14.dp)
+                        .fillMaxWidth()
+                        .offset(y = (-30).dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
                         Text(
                             text = "Menu",
-                            fontSize = 20.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Settings & Account",
-                            fontSize = 14.sp,
+                            fontSize = 18.sp,
+                            fontWeight=FontWeight.Medium,
                             color = Color.Gray
                         )
                     }
                     IconButton(onClick = { showMenu = false }) {
-                        Icon(
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFDDDDDD)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = Color(0xFF6C6969)
+                            )
+                            /*Text(
+
+                                text = "✕",
+
+                                style = TextStyle(
+
+                                    fontSize = 22.sp,
+
+                                    fontWeight = FontWeight.ExtraBold,
+
+                                    color = Color(0xFF6C6969)
+
+                                ),
+
+                                )*/
+                        }
+
+                        /*Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = Color.Black
+                        )*/
+                    }
+                }
+               // Spacer(modifier = Modifier.height(16.dp))
+
+                // About card
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal=14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp)),
+                    color = Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { /* About action can be wired later */ }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE3F2FD)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = Color(0xFF1E88E5),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "About",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.Black
+                            )
+                            Text(
+                                text = "App information & version",
+                                fontSize = 15.sp,
+                                color = Color(0xFF6B6B6B)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color(0xFFBDBDBD)
                         )
                     }
                 }
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Settings card
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal=14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp)),
+                    color = Color.White,
+                    shadowElevation = 2.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { /* Settings action can be wired later */ }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE3F2FD)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                tint = Color(0xFF1E88E5),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Settings",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.Black
+                            )
+                            Text(
+                                text = "Preferences & configuration",
+                                fontSize = 15.sp,
+                                color = Color(0xFF6B6B6B)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color(0xFFBDBDBD)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Divider(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    color = Color(0xFFE5E5EA),
+                    thickness = 1.dp
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
                 // Sign Out
                 Surface(
                     modifier = Modifier
+                        .padding(horizontal=14.dp)
                         .fillMaxWidth()
                         .clickable {
                             scope.launch {
@@ -690,43 +846,51 @@ fun ProductionHeadProjectsTab(
                             }
                             showMenu = false
                         },
-                    color = Color(0xFFFFEBEE),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(width = 0.5.dp, color = Color(0xFFEE716F)),
+                    color = Color(0xFFFFEFEF)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Box(
+                        /*Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFF44336)),
+                                .background(Color(0xFFE53935)),
                             contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ExitToApp,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
+                        ){*/
+                        Icon(
+                            painter = painterResource(id = R.drawable.signout),
+                            contentDescription = "Logout",
+                            tint = Color(0xFFEC5350),
+                            modifier = Modifier.size(32.dp)
+                        )
+
+                    //}
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Sign Out",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFF44336)
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                //color = Color.Red,
+                                color = Color(0xFFEC5350)
                             )
                             Text(
                                 text = "Logout from your account",
-                                fontSize = 12.sp,
-                                color = Color(0xFFF44336)
+                                fontSize = 15.sp,
+                                color = Color(0xFF7E7C7C)
                             )
                         }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color(0xFFE57373)
+                        )
                     }
                 }
             }

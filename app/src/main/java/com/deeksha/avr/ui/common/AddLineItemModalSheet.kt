@@ -85,7 +85,7 @@ fun AddLineItemModalSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = Color.White,
-        dragHandle = null // Remove drag handle for full screen
+        //dragHandle = null // Remove drag handle for full screen
     ) {
         Box(
             modifier = Modifier
