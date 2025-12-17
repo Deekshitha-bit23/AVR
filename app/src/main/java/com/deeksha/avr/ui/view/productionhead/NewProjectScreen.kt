@@ -1,5 +1,7 @@
 package com.deeksha.avr.ui.view.productionhead
 
+import android.R.attr.onClick
+import android.R.attr.shape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +42,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
+import androidx.compose.animation.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -79,6 +82,7 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.FileDownload
@@ -91,6 +95,7 @@ import com.deeksha.avr.R
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.style.TextAlign
 
 /**
  * Returns the template description based on the project type name
@@ -492,6 +497,14 @@ fun NewProjectScreen(
     
     // LazyListState for auto-scrolling to error fields
     val listState = rememberLazyListState()
+    
+    // Track scroll position to show/hide title in header
+    val showTitleInHeader by remember {
+        derivedStateOf {
+            // Show title in header when scrolled past the title item or when title starts scrolling out
+            listState.firstVisibleItemIndex > 0 || (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset > 50)
+        }
+    }
     
     // Track positions of form fields for auto-scroll
     val fieldPositions = remember { mutableStateMapOf<String, Float>() }
@@ -996,11 +1009,11 @@ fun NewProjectScreen(
                 .fillMaxHeight(0.95f)
         ) {
             Column(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             ) {
                 // Fixed Top App Bar
                 Surface(
-                    color = Color.White,
+                    color = Color(0xFFEEEEEE),
                     shadowElevation = 1.dp
                 ) {
                     Row(
@@ -1013,16 +1026,35 @@ fun NewProjectScreen(
                             Text(
                                 "Cancel",
                                 color = Color(0xFF8E8E93),
-                                fontSize = 17.sp
+                                fontSize = 24.sp
                             )
                         }
+                        Spacer(modifier = Modifier.weight(1f))
                         
+                        // Show title in header when scrolled
+                        AnimatedVisibility(
+                            visible = showTitleInHeader,
+                            enter = fadeIn() + slideInHorizontally(),
+                            exit = fadeOut() + slideOutHorizontally()
+                        ) {
+
+                                Text(
+                                    text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                    textAlign = TextAlign.Center
+                                )
+
+                        }
+
+
                         Spacer(modifier = Modifier.weight(1f))
                         
                         // Refresh/Clear icon
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(38.dp)
                                 .background(
                                     Color(0xFFFF9800).copy(alpha = 0.1f),
                                     CircleShape
@@ -1068,7 +1100,7 @@ fun NewProjectScreen(
                                 Icons.Default.Refresh,
                                 contentDescription = "Clear All Fields",
                                 tint = Color(0xFFFF9800),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         
@@ -1219,16 +1251,22 @@ fun NewProjectScreen(
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp)
             ) {
-                // New Project Header - below top bar
-                Text(
-                    text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp, bottom = 24.dp)
-                )
+                // New Project Header - below top bar (hide when scrolled)
+                AnimatedVisibility(
+                    visible = !showTitleInHeader,
+                    enter = fadeIn() + slideInVertically(),
+                    exit = fadeOut() + slideOutVertically()
+                ) {
+                    Text(
+                        text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp, bottom = 24.dp)
+                    )
+                }
                 
                 // View Draft Project Creations Banner
                 if (draftManager.hasDrafts()) {
@@ -1773,24 +1811,17 @@ fun NewProjectScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                ) {
-                                                    if (currency == code) {
-                                                        Icon(
-                                                            Icons.Default.Check,
-                                                            contentDescription = "Selected",
-                                                            tint = Color(0xFF007AFF),
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    } else {
-                                                        Spacer(modifier = Modifier.size(20.dp))
-                                                    }
-                                                    Text(
-                                                        text = displayName,
-                                                        color = if (currency == code) Color(0xFF007AFF) else Color.Black,
-                                                        fontSize = 17.sp
+                                                Text(
+                                                    text = displayName,
+                                                    color = if (currency == code) Color(0xFF007AFF) else Color.Black,
+                                                    fontSize = 17.sp
+                                                )
+                                                if (currency == code) {
+                                                    Icon(
+                                                        Icons.Default.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = Color(0xFF007AFF),
+                                                        modifier = Modifier.size(20.dp)
                                                     )
                                                 }
                                             }
@@ -1803,6 +1834,7 @@ fun NewProjectScreen(
                                                 fieldError = null
                                             }
                                         },
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                         colors = MenuDefaults.itemColors(
                                             textColor = if (currency == code) Color(0xFF007AFF) else Color.Black
                                         )
@@ -2046,7 +2078,7 @@ fun NewProjectScreen(
                         }
                         
                         // Divider below budget section
-                        Spacer(modifier = Modifier.height(4.dp))
+                        //Spacer(modifier = Modifier.height(4.dp))
                         Divider(
                             color = Color(0xFFE5E5EA),
                             thickness = 1.dp,
@@ -2453,7 +2485,7 @@ fun NewProjectScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "DEPARTMENTS",
-                                fontSize = 24.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
@@ -2507,7 +2539,7 @@ fun NewProjectScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            //Spacer(modifier = Modifier.height(4.dp))
                             Divider(
                                 color = Color(0xFFE5E5EA),
                                 thickness = 1.dp,
@@ -2515,7 +2547,7 @@ fun NewProjectScreen(
                             )
                             
                             // Add Department Button (after all departments)
-                            Spacer(modifier = Modifier.height(8.dp))
+                            //Spacer(modifier = Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3834,7 +3866,7 @@ fun DepartmentBudgetItem(
                 ) {
                     Text(
                         text = "CONTRACTOR MODE",
-                        fontSize = 11.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF8E8E93),
                         modifier = Modifier.padding(bottom = 4.dp)
@@ -3879,7 +3911,7 @@ fun DepartmentBudgetItem(
                             // Line Item icon with blue circular background
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(18.dp)
                                     .background(
                                         Color(0xFF007AFF),
                                         CircleShape
@@ -3890,12 +3922,12 @@ fun DepartmentBudgetItem(
                                     Icons.Default.ViewList,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(12.dp)
                                 )
                             }
                             Text(
                                 text = "ITEMS",
-                                fontSize = 13.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
@@ -3979,10 +4011,11 @@ fun ContractorModeCard(
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) Color(0xFFE3F2FD) else Color(0xFFF5F5F5)
         ),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (isSelected) 2.dp else 0.dp
-        )
+        ),
+        border = if (isSelected) BorderStroke(width = 1.dp, color = Color(0xFF5D9AC9)) else BorderStroke(width = 1.dp, color = Color(0x5D9AC9FF)),
     ) {
         Column(
             modifier = Modifier
@@ -3992,7 +4025,7 @@ fun ContractorModeCard(
         ) {
             Text(
                 text = title,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 color = if (isSelected) Color(0xFF007AFF) else Color(0xFF8E8E93)
                 )
@@ -4008,18 +4041,41 @@ fun LineItemCard(
     onDelete: () -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
-    
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+
+   /* Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 0.5.dp,
+                color = Color(0xFFEEEEEE))
+            .clickable { onClick },
         shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(12.dp)
+        )*/
+
+    Card(
+        modifier = Modifier.fillMaxWidth()
+        .border(
+            width = 0.5.dp,
+    //color = Color.LightGray,
+            color = Color(0xFFEEEEEE),
+    shape = RoundedCornerShape(8.dp)
+    ),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+       // shape = RoundedCornerShape(0.dp),
+        //elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             // First row: Edit icon, Item Type and Item Name
             Row(
@@ -4053,7 +4109,7 @@ fun LineItemCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                 Text(
-                        text = lineItem.itemType.ifEmpty { "Raw material" },
+                        text = lineItem.itemType.ifEmpty { "Line Item" },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -4071,7 +4127,7 @@ fun LineItemCard(
                     ) {
                         Text(
                             text = lineItem.item.ifEmpty { "Item" },
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF8E8E93),
                             maxLines = 1,
@@ -4119,7 +4175,7 @@ fun LineItemCard(
                     Spacer(modifier = Modifier.width(12.dp)) // Space for edit icon
                     Text(
                         text = "Qty: $quantityText · Unit: ₹ $unitPriceFormatted",
-                        fontSize = 12.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Normal,
                         color = Color(0xFF8E8E93),
                         maxLines = 1,
@@ -4143,7 +4199,7 @@ fun LineItemCard(
                 ) {
                     Text(
                             text = FormatUtils.formatCurrency(lineItem.total),
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1,
@@ -4161,7 +4217,7 @@ fun LineItemCard(
             )
             Box(
                 modifier = Modifier
-                            .size(28.dp)
+                            .size(24.dp)
                     .background(
                         brush = deleteGradient,
                         shape = CircleShape
@@ -4173,7 +4229,7 @@ fun LineItemCard(
                     painter = painterResource(id = R.drawable.trash),
                     contentDescription = "Delete",
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(12.dp)
                 )
                     }
             }
@@ -4204,9 +4260,9 @@ fun CategoryItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .padding(2.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFF3E5F5)),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(0.dp)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

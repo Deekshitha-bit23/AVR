@@ -20,7 +20,7 @@ object FormatUtils {
     // Currency formatting without decimals
     fun formatCurrencyWithoutDecimals(amount: Double): String {
         val formatter = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
-        formatter.maximumFractionDigits = 0
+        formatter.maximumFractionDigits = 2
         return formatter.format(amount)
     }
     
