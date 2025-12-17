@@ -59,6 +59,32 @@ fun AdminSignUpScreen(
         }
     }
 
+    val passwordMismatch = remember(password, confirmPassword) {
+        password.isNotBlank() && confirmPassword.isNotBlank() && password != confirmPassword
+    }
+
+    val emailInvalid = remember(email) {
+        email.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
+    }
+
+    // Form validity for enabling "Create Account"
+    val isCreateEnabled = remember(
+        name,
+        email,
+        password,
+        confirmPassword,
+        businessName,
+        businessType
+    ) {
+        name.isNotBlank() &&
+                email.isNotBlank() &&
+                password.isNotBlank() &&
+                confirmPassword.isNotBlank() &&
+                password == confirmPassword &&
+                businessName.isNotBlank() &&
+                businessType.isNotBlank()
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
@@ -215,6 +241,16 @@ fun AdminSignUpScreen(
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 shape = RoundedCornerShape(8.dp),
+                            isError = emailInvalid,
+                            supportingText = {
+                                if (emailInvalid) {
+                                    Text(
+                                        text = "Enter a valid email",
+                                        color = Color(0xFFD32F2F),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = Color.White,
                                     unfocusedContainerColor = Color.White
@@ -306,6 +342,16 @@ fun AdminSignUpScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 shape = RoundedCornerShape(8.dp),
+                                isError = passwordMismatch,
+                                supportingText = {
+                                    if (passwordMismatch) {
+                                        Text(
+                                            text = "Passwords do not match",
+                                            color = Color(0xFFD32F2F),
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = Color.White,
                                     unfocusedContainerColor = Color.White
@@ -384,7 +430,11 @@ fun AdminSignUpScreen(
                                         )
                                     },
                                     trailingIcon = {
-                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = businessTypeExpanded)
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = Color(0xFFA0A0A0)
+                                        )
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -552,11 +602,14 @@ fun AdminSignUpScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
-                            enabled = !authState.isLoading,
+                enabled = isCreateEnabled && !authState.isLoading,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (!authState.isLoading) Color(0xFF757575) else Color.Gray
+                    containerColor = if (isCreateEnabled && !authState.isLoading) Color.Black else Color(
+                        0xFFBBBBBB
+                    ),
+                    disabledContainerColor = Color(0xFFBBBBBB)
                             ),
-                            shape = RoundedCornerShape(25.dp)
+                shape = RoundedCornerShape(20.dp)
                         ) {
                             if (authState.isLoading) {
                                 CircularProgressIndicator(
