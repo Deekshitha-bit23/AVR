@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -89,15 +90,16 @@ fun AddLineItemModalSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.95f)
+                .fillMaxHeight(0.97f)
         ) {
         Scaffold(
             topBar = {
                 TopAppBar(
+                    modifier = Modifier.offset(y = (-30).dp),
                     title = {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = if (isEditMode) "Edit Line Item" else "Add Line Item",
@@ -112,7 +114,7 @@ fun AddLineItemModalSheet(
                             Text(
                                 "Close",
                                 color = Color(0xFF007AFF),
-                                fontSize = 24.sp,
+                                fontSize = 22.sp,
                                 fontWeight= FontWeight.Medium
                             )
                         }
@@ -134,7 +136,7 @@ fun AddLineItemModalSheet(
                         ) {
                             Text(
                                 text = if (isEditMode) "Save" else "Add",
-                                fontSize = 24.sp,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Medium,
                                 style = TextStyle(
                                     brush = Brush.horizontalGradient(
@@ -164,11 +166,11 @@ fun AddLineItemModalSheet(
         ) { paddingValues ->
             Column(
                 modifier = modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 0.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
 
                 // Item Type
@@ -192,7 +194,13 @@ fun AddLineItemModalSheet(
                             readOnly = true,
                             textStyle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 18.sp),
                             placeholder = { Text("Select Item Type") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedItemType) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = Color(0xFF8E8E93)
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .menuAnchor(),
@@ -296,7 +304,13 @@ fun AddLineItemModalSheet(
                                 readOnly = true,
                                 textStyle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 18.sp),
                                 placeholder = { Text("Select Item") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedItem) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = Color(0xFF8E8E93)
+                                    )
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(),
@@ -391,8 +405,10 @@ fun AddLineItemModalSheet(
                                     textStyle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 18.sp),
                                     placeholder = { Text("Select Spec") },
                                     trailingIcon = {
-                                        ExposedDropdownMenuDefaults.TrailingIcon(
-                                            expanded = expandedSpec
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = Color(0xFF8E8E93)
                                         )
                                     },
                                     modifier = Modifier
@@ -534,11 +550,13 @@ fun AddLineItemModalSheet(
                                     onValueChange = { },
                                     readOnly = true,
                                     placeholder = { Text("Select UOM") },
-                                    trailingIcon = {
-                                        ExposedDropdownMenuDefaults.TrailingIcon(
-                                            expanded = expandedUom
-                                        )
-                                    },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = Color(0xFF8E8E93)
+                                    )
+                                },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                     .height(52.dp)

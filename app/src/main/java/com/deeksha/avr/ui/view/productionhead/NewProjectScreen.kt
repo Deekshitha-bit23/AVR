@@ -1026,7 +1026,7 @@ fun NewProjectScreen(
                             Text(
                                 "Cancel",
                                 color = Color(0xFF8E8E93),
-                                fontSize = 24.sp
+                                fontSize = 22.sp
                             )
                         }
                         Spacer(modifier = Modifier.weight(1f))
