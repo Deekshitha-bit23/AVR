@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -133,7 +134,7 @@ fun ProductionHeadProjectsTab(
     }
     
     // Filter state
-    var selectedFilter by remember { mutableStateOf("All") }
+    var selectedFilter by remember { mutableStateOf("All PROJECTS") }
     var showFilterDropdown by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showBusinessNameDialog by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ fun ProductionHeadProjectsTab(
     // Search state
     var searchQuery by remember { mutableStateOf("") }
     
-    val filterOptions = listOf("All", "Active", "Completed", "Suspended", "Maintenance", "Locked")
+    val filterOptions = listOf("All PROJECTS", "IN REVIEW", "STANDBY", "LOCKED", "ACTIVE", "MAINTENANCE", "COMPLETED", "DECLINED", "ARCHIVE")
     
     LaunchedEffect(Unit) {
         projectViewModel.loadProjects()
@@ -231,7 +232,14 @@ fun ProductionHeadProjectsTab(
     val filteredProjects = remember(projects, selectedFilter, searchQuery) {
         // First apply status filter
         val statusFiltered = when (selectedFilter) {
-            "Active" -> projects.filter { 
+            "All PROJECTS" -> projects
+            "IN REVIEW" -> projects.filter { it.status == "IN REVIEW" }
+            "STANDBY" -> projects.filter { 
+                it.isSuspended == true && 
+                it.suspensionDate.isNullOrBlank() && 
+                it.suspensionReason.isNullOrBlank()
+            }
+            "ACTIVE" -> projects.filter { 
                 val suspensionStatus = if (it.isSuspended == true && !it.suspensionDate.isNullOrBlank()) {
                     try {
                         val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -280,7 +288,7 @@ fun ProductionHeadProjectsTab(
                 } else false
                 !suspensionStatus && !maintenanceStatus && (it.status == "ACTIVE" || it.status == "DRAFT")
             }
-            "Completed" -> projects.filter { 
+            "COMPLETED" -> projects.filter { 
                 val maintenanceStatus = if (!it.maintenanceDate.isNullOrBlank()) {
                     try {
                         val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
@@ -306,7 +314,7 @@ fun ProductionHeadProjectsTab(
                 } else false
                 it.status == "COMPLETED" || maintenanceStatus
             }
-            "Suspended" -> projects.filter { 
+            "SUSPENDED" -> projects.filter { 
                 it.isSuspended == true && !it.suspensionDate.isNullOrBlank() && try {
                     val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                     dateFormatter.isLenient = false
@@ -329,7 +337,7 @@ fun ProductionHeadProjectsTab(
                     } else false
                 } catch (e: Exception) { false }
             }
-            "Maintenance" -> projects.filter { 
+            "MAINTENANCE" -> projects.filter { 
                 !it.maintenanceDate.isNullOrBlank() && try {
                     val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                     dateFormatter.isLenient = false
@@ -352,7 +360,60 @@ fun ProductionHeadProjectsTab(
                     } else false
                 } catch (e: Exception) { false }
             }
-            "Locked" -> projects.filter { it.status == "LOCKED" }
+            "LOCKED" -> projects.filter { it.status == "LOCKED" }
+            "DECLINED" -> projects.filter { it.status == "REVIEW REJECTED" }
+            "ARCHIVE" -> projects.filter {
+                if (!it.maintenanceDate.isNullOrBlank() && !it.handoverDate.isNullOrBlank()) {
+                    try {
+                        val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                        dateFormatter.isLenient = false
+                        val maintenanceDate = dateFormatter.parse(it.maintenanceDate)
+                        val handoverDate = dateFormatter.parse(it.handoverDate)
+                        
+                        if (maintenanceDate != null && handoverDate != null) {
+                            val today = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                time = handoverDate
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                                time = maintenanceDate
+                                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.time
+                            
+                            val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
+                            val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+                            
+                            if (isHandoverDatePassed && isMaintenanceDatePassed) {
+                                val diffInMillis = today.time - maintenanceDateAtMidnight.time
+                                val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
+                                diffInDays >= 30
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        }
+                    } catch (e: Exception) {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
             else -> projects
         }
         
@@ -430,7 +491,7 @@ fun ProductionHeadProjectsTab(
                     softWrap = true,              // 👈 allows word wrapping
                     //overflow = TextOverflow.Ellipsis, // optional (remove if you want full text)
                     modifier = Modifier
-                        .fillMaxWidth(0.6f)           // 👈 important for proper wrapping
+                        .fillMaxWidth(0.5f)           // 👈 important for proper wrapping
                         .then(
                             if (businessName.length > 21) {
                                 Modifier.clickable { showBusinessNameDialog = true }
@@ -473,16 +534,16 @@ fun ProductionHeadProjectsTab(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = selectedFilter,
+                                text = if (selectedFilter == "All PROJECTS") "All" else selectedFilter,
                                 fontSize = 14.sp,
-                                color = Color.Black,
+                                color = Color(0xFF007AFF),
                                 fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.width(1.dp))
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = null,
-                                tint = Color.Black,
+                                tint = Color(0xFF007AFF),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -492,36 +553,64 @@ fun ProductionHeadProjectsTab(
                     DropdownMenu(
                         expanded = showFilterDropdown,
                         onDismissRequest = { showFilterDropdown = false },
-                        modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
+                        // Use containerColor instead of Modifier.background
+                        containerColor = Color.White,
+                        shape = RoundedCornerShape(14.dp),
+                        shadowElevation = 0.dp, // This removes the "extra border" shadow
+                        modifier = Modifier.border(1.dp, Color(0xFFF5F5F5), RoundedCornerShape(14.dp)) // Optional subtle border
+                    //) {
                     ) {
-                        filterOptions.forEach { option ->
+                        filterOptions.forEachIndexed { index, option ->
                             DropdownMenuItem(
+                                modifier = Modifier
+                                    .height(38.dp) // Force it much smaller than the default 48dp
+                                    .fillMaxWidth(),
                                 text = {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
+                                            //.offset(y=(-20).dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = option,
-                                            fontSize = 14.sp,
+                                            modifier = Modifier.padding(end=85.dp),
+                                            fontSize = 18.sp,
                                             color = Color.Black
                                         )
-                                        if (option == selectedFilter) {
+                                       // Spacer(modifier = Modifier.height(40.dp))
+                                        /*if (option == selectedFilter) {
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = null,
                                                 tint = Color(0xFF4285F4),
                                                 modifier = Modifier.size(20.dp)
                                             )
-                                        }
+                                        }*/
                                     }
                                 },
                                 onClick = {
                                     selectedFilter = option
                                     showFilterDropdown = false
-                                }
+                                },
+                                contentPadding=PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             )
+                            // Add divider after each item except the last one
+                            if (index < filterOptions.size - 1) {
+                               if (index == 0){
+                                   HorizontalDivider(
+                                       modifier = Modifier.fillMaxWidth(),
+                                       color = Color(0xFFF5F5F5),
+                                       thickness = 8.dp
+                                   )
+                               }else{
+                                   HorizontalDivider(
+                                       modifier = Modifier.fillMaxWidth(),
+                                       color = Color(0xFFF5F5F5),
+                                       thickness = 2.dp
+                                   )
+                               }
+                            }
                         }
                     }
                 }
