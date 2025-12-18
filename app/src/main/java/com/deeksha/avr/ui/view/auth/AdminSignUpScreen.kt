@@ -1,5 +1,6 @@
 package com.deeksha.avr.ui.view.auth
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -242,20 +243,23 @@ fun AdminSignUpScreen(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 shape = RoundedCornerShape(8.dp),
                             isError = emailInvalid,
-                            supportingText = {
-                                if (emailInvalid) {
-                                    Text(
-                                        text = "Enter a valid email",
-                                        color = Color(0xFFD32F2F),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            },
+                                supportingText = if (emailInvalid) {
+                                    {
+                                        Text(
+                                            text = "Email Inavlid",
+                                            color = Color(0xFFD32F2F),
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                } else null,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = Color.White,
                                     unfocusedContainerColor = Color.White
                                 )
                             )
+                            if (!emailInvalid) {
+                                Spacer(modifier = Modifier.height((-16).dp))
+                            }
                         }
 
                         // Password Field
@@ -343,20 +347,23 @@ fun AdminSignUpScreen(
                                 singleLine = true,
                                 shape = RoundedCornerShape(8.dp),
                                 isError = passwordMismatch,
-                                supportingText = {
-                                    if (passwordMismatch) {
+                                supportingText = if (passwordMismatch) {
+                                    {
                                         Text(
                                             text = "Passwords do not match",
                                             color = Color(0xFFD32F2F),
                                             fontSize = 12.sp
                                         )
                                     }
-                                },
+                                } else null,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = Color.White,
                                     unfocusedContainerColor = Color.White
                                 )
                             )
+                           /* if (!passwordMismatch) {
+                                Spacer(modifier = Modifier.height((-16).dp))
+                            }*/
                         }
 
                         // Business Name Field
