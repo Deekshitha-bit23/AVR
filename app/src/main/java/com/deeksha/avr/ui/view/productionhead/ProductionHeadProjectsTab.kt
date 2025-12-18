@@ -135,6 +135,7 @@ fun ProductionHeadProjectsTab(
     var selectedFilter by remember { mutableStateOf("All") }
     var showFilterDropdown by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showBusinessNameDialog by remember { mutableStateOf(false) }
     
     // Search state
     var searchQuery by remember { mutableStateOf("") }
@@ -429,6 +430,13 @@ fun ProductionHeadProjectsTab(
                     //overflow = TextOverflow.Ellipsis, // optional (remove if you want full text)
                     modifier = Modifier
                         .fillMaxWidth(0.6f)           // 👈 important for proper wrapping
+                        .then(
+                            if (businessName.length > 21) {
+                                Modifier.clickable { showBusinessNameDialog = true }
+                            } else {
+                                Modifier
+                            }
+                        )
                        // .align(Alignment.CenterStart)
                 )
                 // Filter Dropdown
@@ -930,6 +938,64 @@ fun ProductionHeadProjectsTab(
                 }
             }
         }
+    }
+    
+    // Business Name Dialog
+    if (showBusinessNameDialog) {
+        AlertDialog(
+            onDismissRequest = { showBusinessNameDialog = false },
+            // Use an empty title if you want to put everything in the 'text' Column for more control
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally // Centers all elements
+                ) {
+                    Text(
+                        text = "Business Name",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = businessName,
+                        fontSize = 18.sp,
+                        color = Color.Black,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    HorizontalDivider(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFE5E5EA),
+                        thickness = 1.dp
+                    )
+                }
+            },
+            confirmButton = {
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .offset(y=(-20).dp),
+                    contentAlignment = Alignment.Center // Centers the OK button
+                ) {
+                    TextButton(onClick = { showBusinessNameDialog = false }) {
+                        Text(
+                            text = "OK",
+                            color = Color(0xFF007AFF),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            // Remove offset if you want it perfectly centered.
+            // Offset moves the whole dialog up/down but doesn't shrink it.
+            containerColor = Color.White,
+            shape = RoundedCornerShape(12.dp)
+        )
     }
 }
 
