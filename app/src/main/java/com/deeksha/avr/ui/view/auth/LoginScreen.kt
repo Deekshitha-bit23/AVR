@@ -13,6 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,6 +28,7 @@ import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.navigation.Screen
 import kotlinx.coroutines.delay
+import com.deeksha.avr.R
 
 enum class LoginType {
     ADMIN_LOGIN,
@@ -50,6 +54,10 @@ fun LoginScreen(
     val otpSent by authViewModel.otpSent.collectAsState()
     val isAccessRestricted by authViewModel.isAccessRestricted.collectAsState()
     val currentUser by authViewModel.currentUser.collectAsState()
+    val IosStyleFamily = FontFamily(
+        Font(R.font.inter_extralight, FontWeight.Light),
+        Font(R.font.inter_bold, FontWeight.Bold) // Use Bold file for iOS SemiBold/Bold look
+    )
     
     // Development skip now uses phone number lookup
     
@@ -83,8 +91,8 @@ fun LoginScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F5F5))
-            .padding(horizontal = 24.dp),
+            .background(Color(0xFFF5F5F5)),
+            //.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Handle authenticated user navigation via callback
@@ -194,13 +202,14 @@ fun LoginScreen(
 //            }
 //        }
         
-        Spacer(modifier = Modifier.height(60.dp))
+        Spacer(modifier = Modifier.height(120.dp))
         
         // Welcome Message
         Text(
             text = "Welcome Back",
-            fontSize = 32.sp,
+            fontFamily = IosStyleFamily,
             fontWeight = FontWeight.Bold,
+            fontSize = 36.sp,
             color = Color.Black
         )
         
@@ -208,14 +217,15 @@ fun LoginScreen(
         
         // Login Type Selection Tabs
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             // Admin Login Tab
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(50.dp)
+                    .height(70.dp)
                     .background(
                         color = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.Black else Color(0xFFE0E0E0),
                         shape = RoundedCornerShape(12.dp)
@@ -223,18 +233,26 @@ fun LoginScreen(
                     .clickable { selectedLoginType = LoginType.ADMIN_LOGIN },
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                ) {
+                Column(
+
+                    horizontalAlignment = Alignment.CenterHorizontally,
+
+                    verticalArrangement = Arrangement.Center,
+
+                    modifier = Modifier
+
+                        .fillMaxWidth() // Added this to ensure centering works across the screen
+
+                        .padding(horizontal = 12.dp)
+
+                ){
                     Icon(
-                        Icons.Default.Person,
+                        painter = painterResource(id = R.drawable.person),
                         contentDescription = "Admin Login",
                         tint = if (selectedLoginType == LoginType.ADMIN_LOGIN) Color.White else Color.Black,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(25.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
                     Text(
                         text = "Admin Login",
                         fontSize = 14.sp,
@@ -248,7 +266,7 @@ fun LoginScreen(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(50.dp)
+                    .height(70.dp)
                     .background(
                         color = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.Black else Color(0xFFE0E0E0),
                         shape = RoundedCornerShape(12.dp)
@@ -256,18 +274,26 @@ fun LoginScreen(
                     .clickable { selectedLoginType = LoginType.PHONE_LOGIN },
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                Column(
+
+                    horizontalAlignment = Alignment.CenterHorizontally,
+
+                    verticalArrangement = Arrangement.Center,
+
+                    modifier = Modifier
+
+                        .fillMaxWidth() // Added this to ensure centering works across the screen
+
+                        .padding(horizontal = 12.dp)
+
                 ) {
                     Icon(
-                        Icons.Default.Phone,
+                        painter = painterResource(id = R.drawable.phone),
                         contentDescription = "Phone Login",
                         tint = if (selectedLoginType == LoginType.PHONE_LOGIN) Color.White else Color.Black,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(25.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
                     Text(
                         text = "Phone Login",
                         fontSize = 14.sp,
@@ -278,34 +304,34 @@ fun LoginScreen(
             }
         }
         
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(60.dp))
         
         // Login Card
         Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(36.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFE0E0E0)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
-                modifier = Modifier.padding(24.dp)
+                modifier = Modifier.padding(30.dp)
             ) {
                 if (selectedLoginType == LoginType.ADMIN_LOGIN) {
                     // Admin Login Section
                     Text(
                         text = "Administrator Access",
-                        fontSize = 18.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 4.dp)
+                            .padding(bottom = 16.dp)
                     )
                     
                     Text(
-                        text = "Enter your admin credentials to continue.",
-                        fontSize = 12.sp,
+                        text = "Enter your admin credentials to continue",
+                        fontSize = 18.sp,
                         color = Color.Gray,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -317,7 +343,7 @@ fun LoginScreen(
                     Column(modifier = Modifier.padding(bottom = 16.dp)) {
                         Text(
                             text = "Email Address",
-                            fontSize = 14.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black,
                             modifier = Modifier.padding(bottom = 8.dp)
@@ -328,9 +354,17 @@ fun LoginScreen(
                                 email = it
                                 authViewModel.clearError()
                             },
-                            placeholder = { Text("admin") },
+                            placeholder = { Text(
+
+                                text = "your@email.com",
+
+                                color = Color(0xFFA0A0A0),
+
+                                fontWeight = FontWeight.Medium
+
+                            ) },
                             leadingIcon = {
-                                Icon(Icons.Default.Email, contentDescription = "Email")
+                                Icon(painter = painterResource(id = R.drawable.email), contentDescription = "Email",tint=Color(0xFFA0A0A0),modifier = Modifier.size(24.dp))
                             },
                             modifier = Modifier.fillMaxWidth(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -346,13 +380,13 @@ fun LoginScreen(
                     }
                     
                     // Password Field
-                    Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                    Column(modifier = Modifier.padding(bottom = 8.dp)) {
                         Text(
                             text = "Password",
-                            fontSize = 14.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            modifier = Modifier.padding(bottom = 6.dp)
                         )
                         OutlinedTextField(
                             value = password,
@@ -360,9 +394,17 @@ fun LoginScreen(
                                 password = it
                                 authViewModel.clearError()
                             },
-                            placeholder = { Text("Enter your password") },
+                            placeholder = { Text(
+
+                                text = "Enter your password",
+
+                                color = Color(0xFFA0A0A0),
+
+                                fontWeight = FontWeight.Medium
+
+                            ) },
                             leadingIcon = {
-                                Icon(Icons.Default.Lock, contentDescription = "Password")
+                                Icon(painter = painterResource(id = R.drawable.lock), contentDescription = "Password", tint =Color(0xFFA0A0A0),modifier = Modifier.size(24.dp) )
                             },
                             trailingIcon = {
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -446,7 +488,7 @@ fun LoginScreen(
                         }
                     }
                     
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
                     
                     // Create Account Link
                     Row(
@@ -455,14 +497,14 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Don't have an account? ",
-                            fontSize = 14.sp,
+                            text = "Don't have an account?",
+                            fontSize = 18.sp,
                             color = Color.Gray
                         )
                         TextButton(onClick = onNavigateToSignUp) {
                             Text(
                                 text = "Create Account",
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
@@ -470,30 +512,48 @@ fun LoginScreen(
                     }
                 } else {
                     // Phone Login Section
-                    Text(
-                        text = "Phone Verification",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    
-                    Text(
-                        text = "We'll send a verification code to your phone",
-                        fontSize = 14.sp,
-                        color = Color(0xFF757575),
-                        modifier = Modifier.padding(bottom = 24.dp)
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(), // Ensures the column takes the full width to allow centering
+                        horizontalAlignment = Alignment.CenterHorizontally // Aligns children in the center horizontally
+                    ) {
+                        Text(
+                            text = "Phone Verification",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+
+                        Text(
+                            text = "We'll send a verification code to your phone",
+                            fontSize = 18.sp,
+                            color = Color(0xFF757575),
+                            textAlign = TextAlign.Center, // Optional: centers the text lines inside the text box itself
+                            modifier = Modifier.padding(bottom = 24.dp)
+                        )
+                    }
                     
                     // Phone Number Label
-                    Text(
-                        text = "Phone Number",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, // Pushes elements to opposite ends
+                        verticalAlignment = Alignment.Bottom // Aligns the text baselines or bottoms
+                    ) {
+                        Text(
+                            text = "Phone Number",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+
+                        Text(
+                            text = "${phoneNumber.length}/10",
+                            fontSize = 12.sp,
+                            color = Color(0xFF757575)
+                        )
+                    }
+
                     // Phone Number Input with Counter
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -506,9 +566,10 @@ fun LoginScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             // Country Code Selector
+                            //Color(0xFFE0E0E0)
                             Box(
                                 modifier = Modifier
-                                    .background(Color(0xFFE0E0E0), RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFDBDCDC), RoundedCornerShape(8.dp))
                                     .padding(horizontal = 12.dp, vertical = 16.dp)
                             ) {
                                 Row(
@@ -555,7 +616,7 @@ fun LoginScreen(
                     }
                     
                     // Character Counter
-                    Row(
+                    /*Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
@@ -566,7 +627,7 @@ fun LoginScreen(
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
-                    
+                    */
                     // Error message
                     if (authState.error != null) {
                         Spacer(modifier = Modifier.height(8.dp))

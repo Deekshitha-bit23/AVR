@@ -43,6 +43,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import com.deeksha.avr.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +66,10 @@ fun ProductionHeadProjectsTab(
     val isLoading by projectViewModel.isLoading.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val currentUser = authState.user
+    val IosStyleFamily = FontFamily(
+        Font(R.font.inter_extralight, FontWeight.Light),
+        Font(R.font.inter_bold, FontWeight.Bold) // Use Bold file for iOS SemiBold/Bold look
+    )
     
     // Calculate declined projects count for Production Head
     val declinedProjectsCount = remember(projects) {
@@ -382,20 +388,49 @@ fun ProductionHeadProjectsTab(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             // Left: Business Name
-            Text(
+            /*Text(
                 text = businessName,
-                fontSize = 18.sp,
+                fontSize = 24.sp,
+                fontFamily=IosStyleFamily,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
                 modifier = Modifier.align(Alignment.CenterStart)
             )
-            
+            */
+
+            /*Text(
+                text = businessName,
+                fontSize = 24.sp,
+                fontFamily = IosStyleFamily,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black,
+                maxLines = 2,                 // 👈 break into 2 lines if needed
+                softWrap = true,              // 👈 allows word wrapping
+                overflow = TextOverflow.Ellipsis, // optional (remove if you want full text)
+                modifier = Modifier
+                    //.fillMaxWidth()           // 👈 important for proper wrapping
+                    .align(Alignment.CenterStart)
+            )*/
+
             // Right: Filter dropdown and Menu
             Row(
                 modifier = Modifier.align(Alignment.CenterEnd),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    if (businessName.length > 19) businessName.take(19) + "..." else businessName,
+                    fontSize = 24.sp,
+                    fontFamily = IosStyleFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    maxLines = 2,                 // 👈 break into 2 lines if needed
+                    softWrap = true,              // 👈 allows word wrapping
+                    overflow = TextOverflow.Ellipsis, // optional (remove if you want full text)
+                    /*modifier = Modifier
+                        //.fillMaxWidth()           // 👈 important for proper wrapping
+                        .align(Alignment.CenterStart)*/
+                )
                 // Filter Dropdown
                 Box {
                     Surface(
