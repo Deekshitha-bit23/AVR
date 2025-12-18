@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.window.Dialog
 import com.deeksha.avr.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -385,7 +386,7 @@ fun ProductionHeadProjectsTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(Color(0xFFF5F5F5))
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             // Left: Business Name
@@ -439,12 +440,32 @@ fun ProductionHeadProjectsTab(
                         )
                        // .align(Alignment.CenterStart)
                 )
+                // Notification Icon with Badge
+                Box {
+                    IconButton(
+                        onClick = onNavigateToNotifications,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.notification),
+                            contentDescription = "Notifications",
+                            tint = Color.Black,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Notification badge
+                    NotificationBadgeComponent(
+                        badge = notificationBadge,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                }
                 // Filter Dropdown
                 Box {
                     Surface(
                         modifier = Modifier
                             .clickable { showFilterDropdown = true },
-                        color = Color.Transparent,
+                        color = Color.White,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Row(
@@ -457,7 +478,7 @@ fun ProductionHeadProjectsTab(
                                 color = Color.Black,
                                 fontWeight = FontWeight.Medium
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(1.dp))
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = null,
@@ -466,6 +487,7 @@ fun ProductionHeadProjectsTab(
                             )
                         }
                     }
+
                     
                     DropdownMenu(
                         expanded = showFilterDropdown,
@@ -504,17 +526,17 @@ fun ProductionHeadProjectsTab(
                     }
                 }
                 
-                // Notification Icon with Badge
+                /*// Notification Icon with Badge
                 Box {
                     IconButton(
                         onClick = onNavigateToNotifications,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Notifications,
+                            painter = painterResource(id = R.drawable.notification),
                             contentDescription = "Notifications",
                             tint = Color.Black,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     
@@ -523,7 +545,7 @@ fun ProductionHeadProjectsTab(
                         badge = notificationBadge,
                         modifier = Modifier.align(Alignment.TopEnd)
                     )
-                }
+                }*/
                 
                 // Hamburger Menu (Three lines)
                 IconButton(
@@ -942,13 +964,18 @@ fun ProductionHeadProjectsTab(
     
     // Business Name Dialog
     if (showBusinessNameDialog) {
-        AlertDialog(
-            onDismissRequest = { showBusinessNameDialog = false },
-            // Use an empty title if you want to put everything in the 'text' Column for more control
-            text = {
+        Dialog(onDismissRequest = { showBusinessNameDialog = false }) {
+            // Use a Surface to define the background, shape, and "look" of the dialog
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                modifier = Modifier
+                    .fillMaxWidth(0.85f) // Adjust width to 85% of screen
+                    .wrapContentHeight() // This is key: it makes the height shrink to fit
+            ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally // Centers all elements
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "Business Name",
@@ -957,7 +984,7 @@ fun ProductionHeadProjectsTab(
                         color = Color.Black
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = businessName,
@@ -973,29 +1000,21 @@ fun ProductionHeadProjectsTab(
                         color = Color(0xFFE5E5EA),
                         thickness = 1.dp
                     )
-                }
-            },
-            confirmButton = {
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .offset(y=(-20).dp),
-                    contentAlignment = Alignment.Center // Centers the OK button
-                ) {
-                    TextButton(onClick = { showBusinessNameDialog = false }) {
+
+                    TextButton(
+                        onClick = { showBusinessNameDialog = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
                             text = "OK",
                             color = Color(0xFF007AFF),
-                            fontSize = 18.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
-            },
-            // Remove offset if you want it perfectly centered.
-            // Offset moves the whole dialog up/down but doesn't shrink it.
-            containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp)
-        )
+            }
+        }
     }
 }
 
