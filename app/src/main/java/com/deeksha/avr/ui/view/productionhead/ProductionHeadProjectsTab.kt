@@ -419,17 +419,17 @@ fun ProductionHeadProjectsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (businessName.length > 19) businessName.take(19) + "..." else businessName,
+                    if (businessName.length > 21) businessName.take(21) + "..." else businessName,
                     fontSize = 24.sp,
                     fontFamily = IosStyleFamily,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
-                    maxLines = 2,                 // 👈 break into 2 lines if needed
+                   // maxLines = 2,                 // 👈 break into 2 lines if needed
                     softWrap = true,              // 👈 allows word wrapping
-                    overflow = TextOverflow.Ellipsis, // optional (remove if you want full text)
-                    /*modifier = Modifier
-                        //.fillMaxWidth()           // 👈 important for proper wrapping
-                        .align(Alignment.CenterStart)*/
+                    //overflow = TextOverflow.Ellipsis, // optional (remove if you want full text)
+                    modifier = Modifier
+                        .fillMaxWidth(0.6f)           // 👈 important for proper wrapping
+                       // .align(Alignment.CenterStart)
                 )
                 // Filter Dropdown
                 Box {
