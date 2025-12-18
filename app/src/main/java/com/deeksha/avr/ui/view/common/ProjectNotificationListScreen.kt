@@ -240,12 +240,12 @@ fun ProjectNotificationListScreen(
                             .padding(end = 16.dp)
                             .size(24.dp)
                     ) {
-                        Icon(
+                       /* Icon(
                             Icons.Default.Close,
                             contentDescription = "Close",
                             tint = Color.Gray,
                             modifier = Modifier.size(20.dp)
-                        )
+                        )*/
                     }
                     
                     // Centered title
