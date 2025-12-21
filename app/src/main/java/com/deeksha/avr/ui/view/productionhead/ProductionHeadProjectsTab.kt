@@ -91,14 +91,22 @@ fun ProductionHeadProjectsTab(
         unreadCount
     }
     
-    // For Production Head, badge shows declined projects + unread notifications count
-    val notificationBadge = remember(declinedProjectsCount, unreadNotificationsCount) {
-        val totalCount = declinedProjectsCount + unreadNotificationsCount
+    // Get phase requests count
+    val allPhaseRequests by projectViewModel.allPhaseRequests.collectAsState()
+    val phaseRequestsCount = remember(allPhaseRequests) {
+        val count = allPhaseRequests.size
+        Log.d("ProductionHeadProjectsTab", "📊 Phase requests count: $count")
+        count
+    }
+    
+    // For Production Head, badge shows declined projects + unread notifications + phase requests count
+    val notificationBadge = remember(declinedProjectsCount, unreadNotificationsCount, phaseRequestsCount) {
+        val totalCount = declinedProjectsCount + unreadNotificationsCount + phaseRequestsCount
         val badge = com.deeksha.avr.model.NotificationBadge(
             count = totalCount,
             hasUnread = totalCount > 0
         )
-        Log.d("ProductionHeadProjectsTab", "📊 Notification badge updated: declined=$declinedProjectsCount, unread=$unreadNotificationsCount, total=$totalCount")
+        Log.d("ProductionHeadProjectsTab", "📊 Notification badge updated: declined=$declinedProjectsCount, unread=$unreadNotificationsCount, phaseRequests=$phaseRequestsCount, total=$totalCount")
         badge
     }
     
@@ -146,6 +154,7 @@ fun ProductionHeadProjectsTab(
     
     LaunchedEffect(Unit) {
         projectViewModel.loadProjects()
+        projectViewModel.loadAllPhaseRequests() // Load phase requests for notification badge
         authViewModel.refreshUserData()
     }
     

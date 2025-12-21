@@ -286,7 +286,7 @@ fun ProjectNotificationListScreen(
                                 SectionHeader(
                                     title = "PHASE REQUESTS",
                                     badgeCount = allPhaseRequests.size,
-                                    badgeColor = Color(0xFFFF9800) // Orange
+                                    badgeColor = Color(0xFFF44336) // Red
                                 )
                             }
                             
@@ -1063,27 +1063,25 @@ private fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Gray // Gray color matching reference image
-            )
-            if (badgeCount > 0) {
-                Badge(
-                    containerColor = badgeColor,
-                    contentColor = Color.White
-                ) {
-                    Text(
-                        text = badgeCount.toString(),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        // Title on the left
+        Text(
+            text = title,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Gray // Gray color matching reference image
+        )
+        
+        // Badge on the extreme right
+        if (badgeCount > 0) {
+            Badge(
+                containerColor = badgeColor,
+                contentColor = Color.White
+            ) {
+                Text(
+                    text = badgeCount.toString(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

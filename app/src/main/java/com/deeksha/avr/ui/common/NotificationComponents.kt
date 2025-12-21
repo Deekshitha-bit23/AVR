@@ -37,7 +37,7 @@ fun NotificationBadgeComponent(
         Box(
             modifier = modifier
                 .offset(x = 6.dp, y = (-2).dp)
-                .size(20.dp)
+                .size(18.dp)
                 .background(
                     color = Color.Red,
                     shape = CircleShape
