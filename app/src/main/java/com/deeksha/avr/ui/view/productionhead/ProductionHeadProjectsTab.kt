@@ -74,11 +74,17 @@ fun ProductionHeadProjectsTab(
     )
     
     // Calculate declined projects count for Production Head
+    // Include both "DECLINED" and "REVIEW REJECTED" statuses to match the notifications screen
     val declinedProjectsCount = remember(projects) {
-        val count = projects.count { it.status == "REVIEW REJECTED" }
+        val declinedProjects = projects.filter { 
+            val status = it.status?.trim() ?: ""
+            status.equals("DECLINED", ignoreCase = true) || 
+            status.equals("REVIEW REJECTED", ignoreCase = true)
+        }
+        val count = declinedProjects.size
         Log.d("ProductionHeadProjectsTab", "📊 Declined projects count: $count (out of ${projects.size} total projects)")
-        projects.filter { it.status == "REVIEW REJECTED" }.forEach { project ->
-            Log.d("ProductionHeadProjectsTab", "   - Declined project: ${project.name} (${project.id})")
+        declinedProjects.forEach { project ->
+            Log.d("ProductionHeadProjectsTab", "   - Declined project: ${project.name} (${project.id}) - status: ${project.status}")
         }
         count
     }
