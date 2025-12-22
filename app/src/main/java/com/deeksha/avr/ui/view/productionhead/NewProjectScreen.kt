@@ -1331,10 +1331,10 @@ fun NewProjectScreen(
                                             )
                                         } else {
                                             Icon(
-                                                Icons.Default.Build,
+                                                painter = painterResource(id = R.drawable.template),
                                                 contentDescription = null,
                                                 tint = Color(0xFF007AFF),
-                                                modifier = Modifier.size(20.dp)
+                                                modifier = Modifier.size(24.dp)
                                             )
                                         }
                                     },
