@@ -169,7 +169,7 @@ fun ProjectNotificationListScreen(
     
     // Load projects, phase requests, and notifications for Production Head
     // Use both effectiveUserRole and authState.user?.role for robustness
-    LaunchedEffect(isProductionHead, currentUserId) {
+    LaunchedEffect(isProductionHead, currentUserId, authState.user) {
         if (isProductionHead) {
             Log.d("ProjectNotificationListScreen", "🔄 Loading data for Production Head")
             // Force reload projects to ensure we have the latest data including declined projects
@@ -178,8 +178,23 @@ fun ProjectNotificationListScreen(
             projectViewModel.loadAllPhaseRequests() // Load all phase requests across all projects
             // Also load notifications for Production Head
             if (currentUserId.isNotEmpty()) {
+                // For production heads, check both phone and UID to catch all notifications
+                // Notifications might be saved with either phone number or UID as recipientId
+                val alternateUserIds = mutableListOf<String>()
+                val currentUser = authState.user
+                if (currentUser != null) {
+                    // If currentUserId is phone, also check UID
+                    if (currentUserId == currentUser.phone && currentUser.uid.isNotEmpty()) {
+                        alternateUserIds.add(currentUser.uid)
+                    }
+                    // If currentUserId is UID, also check phone
+                    if (currentUserId == currentUser.uid && currentUser.phone.isNotEmpty()) {
+                        alternateUserIds.add(currentUser.phone)
+                    }
+                }
+                Log.d("ProjectNotificationListScreen", "🔄 Loading notifications for Production Head - userId: $currentUserId, alternateIds: $alternateUserIds")
                 // Load all notifications (read and unread) for Production Head to show chat messages
-                notificationViewModel.loadAllNotifications(currentUserId)
+                notificationViewModel.loadAllNotifications(currentUserId, alternateUserIds)
             }
         } else if (currentUserId.isNotEmpty()) {
             notificationViewModel.loadNotifications(currentUserId)
@@ -195,13 +210,26 @@ fun ProjectNotificationListScreen(
     }
     
     // Ensure role is refreshed from authState if not set initially (handles login timing issues)
-    LaunchedEffect(authState.user?.role) {
+    LaunchedEffect(authState.user?.role, authState.user) {
         if (authState.user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD && isProductionHead) {
             // Force reload data when role is confirmed
             projectViewModel.loadProjects(null)
             projectViewModel.loadAllPhaseRequests()
             if (currentUserId.isNotEmpty()) {
-                notificationViewModel.loadAllNotifications(currentUserId)
+                // For production heads, check both phone and UID to catch all notifications
+                val alternateUserIds = mutableListOf<String>()
+                val currentUser = authState.user
+                if (currentUser != null) {
+                    // If currentUserId is phone, also check UID
+                    if (currentUserId == currentUser.phone && currentUser.uid.isNotEmpty()) {
+                        alternateUserIds.add(currentUser.uid)
+                    }
+                    // If currentUserId is UID, also check phone
+                    if (currentUserId == currentUser.uid && currentUser.phone.isNotEmpty()) {
+                        alternateUserIds.add(currentUser.phone)
+                    }
+                }
+                notificationViewModel.loadAllNotifications(currentUserId, alternateUserIds)
             }
         }
     }

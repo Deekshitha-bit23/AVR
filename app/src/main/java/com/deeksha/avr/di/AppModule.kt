@@ -90,13 +90,24 @@ object AppModule {
     
     @Provides
     @Singleton
+    fun provideFCMPushNotificationService(
+        firestore: FirebaseFirestore,
+        messaging: FirebaseMessaging,
+        functions: FirebaseFunctions
+    ): FCMPushNotificationService {
+        return FCMPushNotificationService(firestore, messaging, functions)
+    }
+    
+    @Provides
+    @Singleton
     fun provideNotificationService(
         notificationRepository: NotificationRepository,
         authRepository: AuthRepository,
         projectRepository: ProjectRepository,
-        firestore: FirebaseFirestore
+        firestore: FirebaseFirestore,
+        fcmPushNotificationService: FCMPushNotificationService
     ): NotificationService {
-        return NotificationService(notificationRepository, authRepository, projectRepository, firestore)
+        return NotificationService(notificationRepository, authRepository, projectRepository, firestore, fcmPushNotificationService)
     }
     
     @Provides

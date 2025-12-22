@@ -41,11 +41,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.window.Dialog
 import com.deeksha.avr.R
 
@@ -72,6 +75,9 @@ fun ProductionHeadProjectsTab(
         Font(R.font.inter_extralight, FontWeight.Light),
         Font(R.font.inter_bold, FontWeight.Bold) // Use Bold file for iOS SemiBold/Bold look
     )
+    
+    // State for sign out confirmation dialog
+    var showSignOutDialog by remember { mutableStateOf(false) }
     
     // Calculate declined projects count for Production Head
     // Include both "DECLINED" and "REVIEW REJECTED" statuses to match the notifications screen
@@ -463,7 +469,7 @@ fun ProductionHeadProjectsTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFFF5F5F5))
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 8.dp, vertical = 3.dp)
         ) {
             // Left: Business Name
             /*Text(
@@ -665,19 +671,31 @@ fun ProductionHeadProjectsTab(
                 }
             }
         }
+
+            // Project Count
+            Text(
+                text = "${filteredProjects.size} projects",
+                fontSize = 18.sp,
+                fontWeight= FontWeight.Light,
+                color = Color.DarkGray,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                textAlign = TextAlign.Center
+            )
         
-        // Search Bar
+        /*// Search Bar
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             placeholder = {
                 Text(
                     text = "Search projects...",
                     color = Color.Gray,
-                    fontSize = 14.sp
+                    fontSize = 16.sp
                 )
             },
             leadingIcon = {
@@ -711,17 +729,76 @@ fun ProductionHeadProjectsTab(
                 unfocusedContainerColor = Color.White
             )
         )
-        
-        // Project Count
-        Text(
-            text = "${filteredProjects.size} projects",
-            fontSize = 16.sp,
-            color = Color.Gray,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            textAlign = TextAlign.Center
-        )
+        */
+            // Define your reduced padding here
+            val reducedPaddingValues = PaddingValues(horizontal = 1.dp, vertical = 1.dp)
+
+            BasicTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp) // External padding
+                    .height(35.dp),
+                singleLine = true,
+                decorationBox = { innerTextField ->
+                    OutlinedTextFieldDefaults.DecorationBox(
+                        value = searchQuery,
+                        innerTextField = innerTextField,
+                        enabled = true,
+                        singleLine = true,
+                        visualTransformation = VisualTransformation.None,
+                        interactionSource = remember { MutableInteractionSource() },
+                        placeholder = {
+                            Text(
+                                text = "Search projects...",
+                                color = Color.Gray.copy(alpha=0.4f),
+                                fontSize = 18.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = Color.Gray,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = Color.Gray,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        },
+                        // REDUCE PADDING HERE
+                        contentPadding = reducedPaddingValues,
+                        container = {
+                            OutlinedTextFieldDefaults.ContainerBox(
+                                enabled = true,
+                                isError = false,
+                                interactionSource = remember { MutableInteractionSource() },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    disabledBorderColor = Color.Transparent,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                focusedBorderThickness = 2.dp,
+                                unfocusedBorderThickness = 1.dp
+                            )
+                        }
+                    )
+                }
+            )
+
         
         // Projects List
         if (isLoading) {
@@ -1009,10 +1086,7 @@ fun ProductionHeadProjectsTab(
                         .padding(horizontal=14.dp)
                         .fillMaxWidth()
                         .clickable {
-                            scope.launch {
-                                authViewModel.performLogout()
-                                onLogout()
-                            }
+                            showSignOutDialog = true
                             showMenu = false
                         },
                     shape = RoundedCornerShape(14.dp),
@@ -1060,6 +1134,104 @@ fun ProductionHeadProjectsTab(
                             contentDescription = null,
                             tint = Color(0xFFE57373)
                         )
+                    }
+                }
+            }
+        }
+    }
+    
+    // Sign Out Confirmation Dialog
+    if (showSignOutDialog) {
+        Dialog(onDismissRequest = { showSignOutDialog = false }) {
+            // Use a Surface to define the background, shape, and "look" of the dialog
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                modifier = Modifier
+                    .fillMaxWidth(0.85f) // Adjust width to 85% of screen
+                    .wrapContentHeight() // This is key: it makes the height shrink to fit
+            ) {
+                Column(
+                    modifier = Modifier.padding(0.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Sign Out",
+                        modifier = Modifier.padding(top=14.dp),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Are you sure you want to sign out of your account?",
+                        modifier = Modifier.padding(horizontal=14.dp),
+                        fontSize = 18.sp,
+                        color = Color.Black,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    HorizontalDivider(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFE5E5EA),
+                        thickness = 1.dp
+                    )
+
+                    // Buttons row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp), // Fixed height for button row
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        // Cancel button
+                        TextButton(
+                            onClick = { showSignOutDialog = false },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                color = Color(0xFF007AFF),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        
+                        // Vertical divider between buttons - extends full height
+                        VerticalDivider(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(1.dp),
+                            color = Color(0xFFE5E5EA),
+                            thickness = 1.dp
+                        )
+                        
+                        // Sign Out button
+                        TextButton(
+                            onClick = {
+                                showSignOutDialog = false
+                                scope.launch {
+                                    authViewModel.performLogout()
+                                    onLogout()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            Text(
+                                text = "Sign Out",
+                                color = Color(0xFFEC5350),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -1132,10 +1304,11 @@ fun ProductionHeadProjectCardWithStatus(
     val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
         if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
             try {
-                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val dateFormatter =
+                    java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
                 dateFormatter.isLenient = false
                 val suspensionDate = dateFormatter.parse(project.suspensionDate)
-                
+
                 if (suspensionDate != null) {
                     val today = java.util.Calendar.getInstance().apply {
                         set(java.util.Calendar.HOUR_OF_DAY, 0)
@@ -1143,7 +1316,7 @@ fun ProductionHeadProjectCardWithStatus(
                         set(java.util.Calendar.SECOND, 0)
                         set(java.util.Calendar.MILLISECOND, 0)
                     }.time
-                    
+
                     val suspensionDateAtMidnight = java.util.Calendar.getInstance().apply {
                         time = suspensionDate
                         set(java.util.Calendar.HOUR_OF_DAY, 0)
@@ -1151,7 +1324,7 @@ fun ProductionHeadProjectCardWithStatus(
                         set(java.util.Calendar.SECOND, 0)
                         set(java.util.Calendar.MILLISECOND, 0)
                     }.time
-                    
+
                     if (today.time <= suspensionDateAtMidnight.time) {
                         "SUSPENDED"
                     } else {
@@ -1167,93 +1340,95 @@ fun ProductionHeadProjectCardWithStatus(
             null
         }
     }
-    
+
     // Check maintenance date
     // If project is IN REVIEW, skip maintenance check
     val isProjectInReview = project.status == "IN REVIEW"
-    
-    val maintenanceStatus = remember(project.maintenanceDate, project.handoverDate, project.status) {
-        // If project is IN REVIEW, don't check maintenance dates
-        if (isProjectInReview) {
-            return@remember null
-        }
-        
-        // Check if both handover and maintenance dates are set
-        if (project.handoverDate.isNullOrBlank() || project.maintenanceDate.isNullOrBlank()) {
-            null // Missing dates, use project status
-        } else {
-            try {
-                val dateFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-                dateFormatter.isLenient = false
-                val handoverDate = dateFormatter.parse(project.handoverDate)
-                val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
-                
-                if (handoverDate != null && maintenanceDate != null) {
-                    val today = java.util.Calendar.getInstance().apply {
-                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        set(java.util.Calendar.MINUTE, 0)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
-                        time = handoverDate
-                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        set(java.util.Calendar.MINUTE, 0)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
-                        time = maintenanceDate
-                        set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        set(java.util.Calendar.MINUTE, 0)
-                        set(java.util.Calendar.SECOND, 0)
-                        set(java.util.Calendar.MILLISECOND, 0)
-                    }.time
-                    
-                    // Check if handover date has passed
-                    val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
-                    // Check if maintenance date has passed
-                    val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
-                    
-                    // Calculate days since maintenance date passed
-                    val daysSinceMaintenance = if (isMaintenanceDatePassed) {
-                        val diffInMillis = today.time - maintenanceDateAtMidnight.time
-                        val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
-                        diffInDays
+
+    val maintenanceStatus =
+        remember(project.maintenanceDate, project.handoverDate, project.status) {
+            // If project is IN REVIEW, don't check maintenance dates
+            if (isProjectInReview) {
+                return@remember null
+            }
+
+            // Check if both handover and maintenance dates are set
+            if (project.handoverDate.isNullOrBlank() || project.maintenanceDate.isNullOrBlank()) {
+                null // Missing dates, use project status
+            } else {
+                try {
+                    val dateFormatter =
+                        java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                    dateFormatter.isLenient = false
+                    val handoverDate = dateFormatter.parse(project.handoverDate)
+                    val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
+
+                    if (handoverDate != null && maintenanceDate != null) {
+                        val today = java.util.Calendar.getInstance().apply {
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+
+                        val handoverDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = handoverDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+
+                        val maintenanceDateAtMidnight = java.util.Calendar.getInstance().apply {
+                            time = maintenanceDate
+                            set(java.util.Calendar.HOUR_OF_DAY, 0)
+                            set(java.util.Calendar.MINUTE, 0)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.time
+
+                        // Check if handover date has passed
+                        val isHandoverDatePassed = today.time >= handoverDateAtMidnight.time
+                        // Check if maintenance date has passed
+                        val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
+
+                        // Calculate days since maintenance date passed
+                        val daysSinceMaintenance = if (isMaintenanceDatePassed) {
+                            val diffInMillis = today.time - maintenanceDateAtMidnight.time
+                            val diffInDays = diffInMillis / (1000 * 60 * 60 * 24)
+                            diffInDays
+                        } else {
+                            0L
+                        }
+
+                        // Show MAINTENANCE only if handover date has passed AND maintenance date hasn't passed
+                        if (isHandoverDatePassed && !isMaintenanceDatePassed) {
+                            "MAINTENANCE"
+                        } else if (isMaintenanceDatePassed && daysSinceMaintenance >= 30) {
+                            // If 30 days have passed since maintenance date, show ARCHIVED
+                            "ARCHIVED"
+                        } else if (isMaintenanceDatePassed) {
+                            // Maintenance date has passed but less than 30 days, show COMPLETED
+                            "COMPLETED"
+                        } else {
+                            null // Use project status
+                        }
                     } else {
-                        0L
+                        null
                     }
-                    
-                    // Show MAINTENANCE only if handover date has passed AND maintenance date hasn't passed
-                    if (isHandoverDatePassed && !isMaintenanceDatePassed) {
-                        "MAINTENANCE"
-                    } else if (isMaintenanceDatePassed && daysSinceMaintenance >= 30) {
-                        // If 30 days have passed since maintenance date, show ARCHIVED
-                        "ARCHIVED"
-                    } else if (isMaintenanceDatePassed) {
-                        // Maintenance date has passed but less than 30 days, show COMPLETED
-                        "COMPLETED"
-                    } else {
-                        null // Use project status
-                    }
-                } else {
+                } catch (e: Exception) {
                     null
                 }
-            } catch (e: Exception) {
-                null
             }
         }
-    }
-    
+
     // Priority: IN REVIEW (always show) > Suspension > Maintenance > Project Status
     val displayStatus = if (isProjectInReview) {
         "IN REVIEW"
     } else {
         suspensionStatus ?: maintenanceStatus ?: project.status
     }
-    
+
     val isDraft = displayStatus == "DRAFT"
     val isLocked = displayStatus == "LOCKED"
     val isInReview = displayStatus == "IN REVIEW"
@@ -1263,13 +1438,13 @@ fun ProductionHeadProjectCardWithStatus(
     // Check if project is suspended (check both displayStatus and project.status)
     val isSuspended = displayStatus == "SUSPENDED" || project.status == "SUSPENDED"
     val isMaintenance = displayStatus == "MAINTENANCE"
-    
+
     // Check if it's standby (suspended without reason and without suspension date - no active phases)
     // Standby = project is SUSPENDED but has no suspensionDate and no suspensionReason (auto-suspended due to no active phases)
-    val isStandby = isSuspended && 
-                   project.suspensionDate.isNullOrBlank() && 
-                   project.suspensionReason.isNullOrBlank()
-    
+    val isStandby = isSuspended &&
+            project.suspensionDate.isNullOrBlank() &&
+            project.suspensionReason.isNullOrBlank()
+
     val statusColor = when {
         isDraft -> Color(0xFFFF9800) // Orange for Draft (keeping existing)
         isLocked -> Color(0xFF3F51B5) // Indigo for LOCKED
@@ -1282,7 +1457,7 @@ fun ProductionHeadProjectCardWithStatus(
         isMaintenance -> Color(0xFF9C27B0) // Purple for MAINTENANCE
         else -> Color(0xFF4CAF50) // Green for ACTIVE
     }
-    
+
     val statusBgColor = when {
         isDraft -> Color(0xFFFFF3E0) // Light orange background
         isLocked -> Color(0xFFE8EAF6) // Light indigo background
@@ -1295,21 +1470,24 @@ fun ProductionHeadProjectCardWithStatus(
         isMaintenance -> Color(0xFFF3E5F5) // Light purple background
         else -> Color(0xFFE8F5E9) // Light green background
     }
-    
+
     // Format suspension date for display (only for actual suspensions with reason, not standby)
-    val suspensionDateDisplay = if (isSuspended && !isStandby && !project.suspensionDate.isNullOrBlank()) {
-        try {
-            val inputFormatter = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
-            val outputFormatter = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
-            val date = inputFormatter.parse(project.suspensionDate)
-            date?.let { outputFormatter.format(it) }
-        } catch (e: Exception) {
-            project.suspensionDate
+    val suspensionDateDisplay =
+        if (isSuspended && !isStandby && !project.suspensionDate.isNullOrBlank()) {
+            try {
+                val inputFormatter =
+                    java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+                val outputFormatter =
+                    java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+                val date = inputFormatter.parse(project.suspensionDate)
+                date?.let { outputFormatter.format(it) }
+            } catch (e: Exception) {
+                project.suspensionDate
+            }
+        } else {
+            null
         }
-    } else {
-        null
-    }
-    
+
     val statusText = when {
         isDraft -> "Draft"
         isLocked -> "Locked"
@@ -1322,7 +1500,7 @@ fun ProductionHeadProjectCardWithStatus(
         isMaintenance -> "Maintenance"
         else -> "Active"
     }
-    
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1330,7 +1508,7 @@ fun ProductionHeadProjectCardWithStatus(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
+    ) /*{
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1346,22 +1524,23 @@ fun ProductionHeadProjectCardWithStatus(
                 // Project name (bold)
                     Text(
                         text = project.name,
+                        maxLines = 1,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
                     )
-                
+
                 // Description
                     if (project.description.isNotEmpty()) {
                         Text(
                             text = project.description,
                             fontSize = 14.sp,
                             color = Color.Gray,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                
+
                 // Budget
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -1379,7 +1558,7 @@ fun ProductionHeadProjectCardWithStatus(
                         color = Color.Gray
                     )
                 }
-                
+
                 // Team members
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -1397,7 +1576,7 @@ fun ProductionHeadProjectCardWithStatus(
                         color = Color.Gray
                     )
                 }
-                
+
                 // Suspension reason (on left side below team members) - single line
                 if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
                     Row(
@@ -1422,7 +1601,7 @@ fun ProductionHeadProjectCardWithStatus(
                     }
                 }
             }
-            
+
             // Right column: Status badge, edit icon, date range
             Column(
                 horizontalAlignment = Alignment.End,
@@ -1495,7 +1674,7 @@ fun ProductionHeadProjectCardWithStatus(
                             }
                         }
                         }
-                        
+
                         // Client name and Location below status badge (right-aligned)
                         if (!project.client.isNullOrBlank() || !project.location.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1523,7 +1702,7 @@ fun ProductionHeadProjectCardWithStatus(
                                         )
                                     }
                                 }
-                                
+
                                 // Client name
                                 if (!project.client.isNullOrBlank()) {
                                     Row(
@@ -1546,7 +1725,7 @@ fun ProductionHeadProjectCardWithStatus(
                                 }
                             }
                         }
-                        
+
                         // Date range below client/location
                         // Format date in "MMM dd, yyyy" format (e.g., "Apr 12, 2024 - Dec 30, 2026")
                         val formattedDateRange = remember(project.startDate, project.endDate) {
@@ -1580,7 +1759,7 @@ fun ProductionHeadProjectCardWithStatus(
                                 null
                             }
                         }
-                        
+
                         if (formattedDateRange != null) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
@@ -1602,7 +1781,7 @@ fun ProductionHeadProjectCardWithStatus(
                             }
                         }
                     }
-                    
+
                     // Edit button
                     IconButton(
                         onClick = { onEditClick() },
@@ -1617,7 +1796,414 @@ fun ProductionHeadProjectCardWithStatus(
                     }
                 }
             }
+        }*/{
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            // Row 1: Project name and Status badge with Edit icon
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                // Project name (bold)
+                Text(
+                    text = project.name,
+                    maxLines = 1,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Status badge and edit icon
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    //verticalAlignment = Alignment.Top
+                ) {
+                    // Status badge
+                    Surface(
+                        color = statusBgColor,
+                        modifier= Modifier.height(20.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.1f))
+                    ) {
+                        if (isSuspended && suspensionDateDisplay != null) {
+                            // For suspended projects, show status and date vertically inside badge
+                            Column(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = statusText,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = statusColor,
+                                        modifier = Modifier.offset(y = (-2).dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = suspensionDateDisplay,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFFFFC107),
+                                    modifier = Modifier.padding(start = 14.dp)
+                                )
+                            }
+                        } else {
+                            // For non-suspended projects, show status horizontally
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = statusText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = statusColor,
+                                    modifier = Modifier.offset(y = (-2).dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Edit button
+                    /*IconButton(
+                        onClick = { onEditClick() },
+                        modifier = Modifier.size(20.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Edit Project",
+                            tint = Color(0xFF4285F4),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }*/
+                    IconButton(
+                        onClick = { onEditClick() },
+                        modifier = Modifier
+                            .background(
+                                // This is a common Light Blue hex that matches your image
+                                color = Color(0xFFD3E4FF),
+                                shape = CircleShape
+                            )
+                            .size(20.dp) // Total size of the circular button
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Project",
+                            // The icon color is a deeper blue
+                            tint = Color(0xFF005FAF),
+                            modifier = Modifier.size(10.dp) // The pencil icon size
+                        )
+                    }
+                }
+            }
+
+            // Row 2: Description (if exists)
+            if (project.description.isNotEmpty()) {
+                Text(
+                    text = project.description,
+                    fontSize = 14.sp,
+                    color = Color.Gray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Row 3: Budget and Team members
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Budget
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp) // Total size of the circular background
+                            .background(
+                                color = Color(0xFFCCE8CE), // Very light green background
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center // Centers the icon inside the circle
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CurrencyRupee,
+                            contentDescription = null,
+                            tint = Color(0xFF4CAF50), // Darker green for the icon
+                            modifier = Modifier.size(8.dp) // Icon size inside the circle
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = FormatUtils.formatCurrency(project.budget),
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+
+                /*// Team members
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.People,
+                        contentDescription = null,
+                        tint = Color(0xFF9C27B0),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
+                }*/
+                // Location
+                if (!project.location.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.client),
+                            contentDescription = null,
+                            tint = Color.Gray,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = project.location,
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }
+                /*// Client name
+                if (!project.client.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Business,
+                            contentDescription = null,
+                            tint = Color.Gray,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = project.client,
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }*/
+            }
+
+            // Row 4: Suspension reason (if exists)
+            if (isSuspended && !project.suspensionReason.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFFFC107),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = project.suspensionReason,
+                        fontSize = 12.sp,
+                        color = Color.Gray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Row 5: Location and Client (if exists)
+            if (!project.location.isNullOrBlank() || !project.client.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    /*// Location
+                    if (!project.location.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = Color.Gray,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = project.location,
+                                fontSize = 12.sp,
+                                color = Color.Gray
+                            )
+                        }
+                    }*/
+                    // Team members
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp) // background size
+                                .background(
+                                    color = Color(0xFFE1BEE7), // light purple background
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.People,
+                                contentDescription = null,
+                                tint = Color(0xFF9C27B0), // icon color
+                                modifier = Modifier.size(8.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
+                            fontSize = 14.sp,
+                            color = Color.Gray
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+
+                   /* // Client name
+                    if (!project.client.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Business,
+                                contentDescription = null,
+                                tint = Color.Gray,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = project.client,
+                                fontSize = 12.sp,
+                                color = Color.Gray
+                            )
+                        }
+                    }*/
+// Client name
+                    if (!project.client.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.client1),
+                                contentDescription = null,
+                                tint = Color.Gray,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = project.client,
+                                fontSize = 12.sp,
+                                color = Color.Gray
+                            )
+                        }
+                    }
+                }
+            }
+
+
+            // Row 6: Date range
+            val formattedDateRange = remember(project.startDate, project.endDate) {
+                if (!project.startDate.isNullOrBlank()) {
+
+                    val formatter = java.text.SimpleDateFormat(
+                        "dd/MM/yyyy",
+                        java.util.Locale.getDefault()
+                    )
+
+                    try {
+                        val startDate = formatter.parse(project.startDate)
+
+                        if (!project.endDate.isNullOrBlank()) {
+                            val endDate = formatter.parse(project.endDate)
+
+                            if (startDate != null && endDate != null) {
+                                "${formatter.format(startDate)} - ${formatter.format(endDate)}"
+                            } else {
+                                "${project.startDate} - ${project.endDate}"
+                            }
+                        } else {
+                            startDate?.let { formatter.format(it) } ?: project.startDate
+                        }
+
+                    } catch (e: Exception) {
+                        if (!project.endDate.isNullOrBlank()) {
+                            "${project.startDate} - ${project.endDate}"
+                        } else {
+                            project.startDate
+                        }
+                    }
+                } else {
+                    null
+                }
+            }
+
+            if (formattedDateRange != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Icon(
+                        Icons.Default.DateRange,
+                        contentDescription = null,
+                        tint = Color(0xFF007AFF),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = formattedDateRange,
+                        fontSize = 12.sp,
+                        color = Color.Gray
+                    )
+                }
+            }
         }
+
     }
 }
+
 

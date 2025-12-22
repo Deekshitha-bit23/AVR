@@ -110,10 +110,9 @@ class FCMTokenManager @Inject constructor() {
                         
                         Log.d("FCMTokenManager", "✅ Found user by document ID: ${document.id}")
                         
-                        // Update with FCM token and isActive
+                        // Update with FCM token only (don't modify isActive)
                         val updates = mutableMapOf<String, Any>(
-                            "fcmToken" to token,
-                            "isActive" to true
+                            "fcmToken" to token
                         )
                         
                         // Update createdAt if not exists
@@ -148,10 +147,9 @@ class FCMTokenManager @Inject constructor() {
                 
                 Log.d("FCMTokenManager", "✅ Found user document: ${document.id}")
                 
-                // Update with FCM token and isActive
+                // Update with FCM token only (don't modify isActive)
                 val updates = mutableMapOf<String, Any>(
-                    "fcmToken" to token,
-                    "isActive" to true
+                    "fcmToken" to token
                 )
                 
                 // Update createdAt if not exists
@@ -175,7 +173,7 @@ class FCMTokenManager @Inject constructor() {
                 val verifyDoc = userDoc.get().await()
                 val verifyData = verifyDoc.data
                 val savedToken = verifyData?.get("fcmToken") as? String
-                Log.d("FCMTokenManager", "✅ Verification - FCM token saved: ${savedToken != null && savedToken.isNotBlank()}, isActive: ${verifyData?.get("isActive")}")
+                Log.d("FCMTokenManager", "✅ Verification - FCM token saved: ${savedToken != null && savedToken.isNotBlank()}")
                 
                 Log.d("FCMTokenManager", "✅ FCM token saved to users collection for phone: $normalizedPhone")
             } else {
@@ -260,7 +258,7 @@ class FCMTokenManager @Inject constructor() {
             
             userDoc.update("deviceInfo", deviceInfo).await()
             userDoc.update("fcmToken", null).await()
-            userDoc.update("isActive", false).await()
+            // Note: Not modifying isActive - FCM token removal should not affect user active status
             Log.d("FCMTokenManager", "FCM token removed for user: $userId")
         } catch (e: Exception) {
             Log.e("FCMTokenManager", "Error removing FCM token: ${e.message}")
@@ -311,10 +309,9 @@ class FCMTokenManager @Inject constructor() {
                         
                         Log.d("FCMTokenManager", "✅ Found user by document ID: ${document.id}")
                         
-                        // Delete fcmToken and set isActive to false
+                        // Delete fcmToken only (don't modify isActive)
                         val updates = mutableMapOf<String, Any>(
-                            "fcmToken" to FieldValue.delete(),
-                            "isActive" to false
+                            "fcmToken" to FieldValue.delete()
                         )
                         
                         // Also update deviceInfo if it exists
@@ -338,7 +335,6 @@ class FCMTokenManager @Inject constructor() {
                         userDoc.update(updates).await()
                         
                         Log.d("FCMTokenManager", "✅ FCM token deleted from users collection for phone: $normalizedPhone")
-                        Log.d("FCMTokenManager", "✅ isActive set to false for phone: $normalizedPhone")
                         return
                     }
                 } catch (e: Exception) {
@@ -354,10 +350,9 @@ class FCMTokenManager @Inject constructor() {
                 Log.d("FCMTokenManager", "✅ Found user document: ${document.id}")
                 Log.d("FCMTokenManager", "📋 Current user data - fcmToken: ${userData?.get("fcmToken")}, isActive: ${userData?.get("isActive")}")
                 
-                // Delete fcmToken and set isActive to false
+                // Delete fcmToken only (don't modify isActive)
                 val updates = mutableMapOf<String, Any>(
-                    "fcmToken" to FieldValue.delete(),
-                    "isActive" to false
+                    "fcmToken" to FieldValue.delete()
                 )
                 
                 // Also update deviceInfo if it exists
@@ -383,10 +378,9 @@ class FCMTokenManager @Inject constructor() {
                 // Verify the update by reading the document back
                 val verifyDoc = userDoc.get().await()
                 val verifyData = verifyDoc.data
-                Log.d("FCMTokenManager", "✅ Verification - fcmToken exists: ${verifyData?.containsKey("fcmToken")}, isActive: ${verifyData?.get("isActive")}")
+                Log.d("FCMTokenManager", "✅ Verification - fcmToken exists: ${verifyData?.containsKey("fcmToken")}")
                 
                 Log.d("FCMTokenManager", "✅ FCM token deleted from users collection for phone: $normalizedPhone")
-                Log.d("FCMTokenManager", "✅ isActive set to false for phone: $normalizedPhone")
             } else {
                 Log.w("FCMTokenManager", "⚠️ User not found with phone number: $normalizedPhone (tried: $phoneNumber)")
             }

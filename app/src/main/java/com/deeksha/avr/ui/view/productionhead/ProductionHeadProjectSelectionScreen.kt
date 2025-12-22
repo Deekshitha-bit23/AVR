@@ -68,6 +68,9 @@ fun ProductionHeadProjectSelectionScreen(
     // Coroutine scope for logout
     val scope = rememberCoroutineScope()
     
+    // State for sign out confirmation dialog
+    var showSignOutDialog by remember { mutableStateOf(false) }
+    
     // Search state
     var searchQuery by remember { mutableStateOf("") }
     
@@ -148,10 +151,7 @@ fun ProductionHeadProjectSelectionScreen(
                     // Logout button
                     IconButton(onClick = { 
                         println("🚪 Logout button clicked")
-                        scope.launch {
-                            authViewModel.performLogout()
-                            onLogout()
-                        }
+                        showSignOutDialog = true
                     }) {
                         Icon(
                             Icons.Default.ExitToApp,
@@ -306,6 +306,64 @@ fun ProductionHeadProjectSelectionScreen(
                 )
             }
         }
+    }
+    
+    // Sign Out Confirmation Dialog
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = {
+                Text(
+                    text = "Sign Out",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to sign out of your account?",
+                    fontSize = 16.sp,
+                    color = Color.Black
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutDialog = false
+                        scope.launch {
+                            authViewModel.performLogout()
+                            onLogout()
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = Color(0xFFEC5350) // Red color for Sign Out button
+                    )
+                ) {
+                    Text(
+                        text = "Sign Out",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSignOutDialog = false },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = Color(0xFF007AFF) // Blue color for Cancel button
+                    )
+                ) {
+                    Text(
+                        text = "Cancel",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(12.dp)
+        )
     }
 }
 

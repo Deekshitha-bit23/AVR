@@ -141,12 +141,16 @@ class NotificationLocalStorageManager(private val context: Context) {
     /**
      * Get notifications for a specific user
      * Includes notifications with empty recipientId (FCM notifications received when user wasn't logged in)
+     * For production heads, can check multiple ID formats (phone, UID, etc.)
      */
-    fun getNotificationsForUser(userId: String): List<Notification> {
-        return getAllNotifications().filter { 
-            it.recipientId == userId || 
-            it.recipientId.isEmpty() || 
-            it.recipientId.isBlank()
+    fun getNotificationsForUser(userId: String, alternateUserIds: List<String> = emptyList()): List<Notification> {
+        val allUserIds = listOf(userId) + alternateUserIds
+        return getAllNotifications().filter { notification ->
+            // Match any of the provided user IDs
+            allUserIds.contains(notification.recipientId) ||
+            // Include notifications with empty/blank recipientId (FCM notifications received when user wasn't logged in)
+            notification.recipientId.isEmpty() ||
+            notification.recipientId.isBlank()
         }
     }
     

@@ -12,6 +12,9 @@ import com.deeksha.avr.repository.TemporaryApproverRepository
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,7 +23,8 @@ class NotificationService @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val authRepository: AuthRepository,
     private val projectRepository: ProjectRepository,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val fcmPushNotificationService: FCMPushNotificationService
 ) {
     
     /**
@@ -86,10 +90,13 @@ class NotificationService @Inject constructor(
             
             val projectData = projectDoc.data ?: return Result.failure(Exception("Project data is null"))
             val projectName = projectData["name"] as? String ?: "Unknown Project"
-            val approverIds = projectData["approverIds"] as? List<String> ?: emptyList()
-            val productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val approverIds = (projectData["approverIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             val managerId = projectData["managerId"] as? String ?: ""
-            val managerIds = projectData["managerIds"] as? List<String> ?: emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val managerIds = (projectData["managerIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             
             Log.d("NotificationService", "📋 Project: $projectName")
             Log.d("NotificationService", "📋 Project approverIds: $approverIds")
@@ -209,11 +216,24 @@ class NotificationService @Inject constructor(
                         projectName = projectName,
                         relatedId = expenseId,
                         actionRequired = true,
-                        navigationTarget = "pending_approvals/$projectId"
+                        navigationTarget = "pending_approvals/$projectId",
+                        createdAt = Timestamp.now()
                     )
 
-                    // Notification creation removed - notifications are now handled by FCM only
-                    Log.d("NotificationService", "📧 Expense submission notification will be sent via FCM (not stored in Firestore)")
+                    // Save notification to Firestore and send push notification
+                    val createResult = notificationRepository.createNotification(notification)
+                    if (createResult.isSuccess) {
+                        val notificationId = createResult.getOrNull() ?: ""
+                        val notificationWithId = notification.copy(id = notificationId)
+                        
+                        // Send push notification asynchronously
+                        CoroutineScope(Dispatchers.IO).launch {
+                            fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                        }
+                        Log.d("NotificationService", "✅ Notification created and push notification queued for approver: $approverId")
+                    } else {
+                        Log.e("NotificationService", "❌ Failed to create notification for approver: $approverId")
+                    }
                 } else {
                     Log.w("NotificationService", "⚠️ Skipping notification #${index + 1} - empty approver ID")
                 }
@@ -249,11 +269,24 @@ class NotificationService @Inject constructor(
                         projectName = projectName,
                         relatedId = expenseId,
                         actionRequired = true,
-                        navigationTarget = "pending_approvals/$projectId"
+                        navigationTarget = "pending_approvals/$projectId",
+                        createdAt = Timestamp.now()
                     )
                     
-                    // Notification creation removed - notifications are now handled by FCM only
-                    Log.d("NotificationService", "📧 Production head notification will be sent via FCM (not stored in Firestore)")
+                    // Save notification to Firestore and send push notification
+                    val createResult = notificationRepository.createNotification(notification)
+                    if (createResult.isSuccess) {
+                        val notificationId = createResult.getOrNull() ?: ""
+                        val notificationWithId = notification.copy(id = notificationId)
+                        
+                        // Send push notification asynchronously
+                        CoroutineScope(Dispatchers.IO).launch {
+                            fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                        }
+                        Log.d("NotificationService", "✅ Notification created and push notification queued for production head: $productionHeadId")
+                    } else {
+                        Log.e("NotificationService", "❌ Failed to create notification for production head: $productionHeadId")
+                    }
                 } else {
                     Log.w("NotificationService", "⚠️ Skipping notification for empty production head ID")
                 }
@@ -366,11 +399,24 @@ class NotificationService @Inject constructor(
                     projectName = projectName,
                     relatedId = expenseId,
                     actionRequired = true,
-                    navigationTarget = "pending_approvals/$projectId"
+                    navigationTarget = "pending_approvals/$projectId",
+                    createdAt = Timestamp.now()
                 )
                 
-                // Notification creation removed - notifications are now handled by FCM only
-                Log.d("NotificationService", "📧 Fallback approver notification will be sent via FCM (not stored in Firestore)")
+                // Save notification to Firestore and send push notification
+                val createResult = notificationRepository.createNotification(notification)
+                if (createResult.isSuccess) {
+                    val notificationId = createResult.getOrNull() ?: ""
+                    val notificationWithId = notification.copy(id = notificationId)
+                    
+                    // Send push notification asynchronously
+                    CoroutineScope(Dispatchers.IO).launch {
+                        fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                    }
+                    Log.d("NotificationService", "✅ Fallback notification created and push notification queued for approver: $approverId")
+                } else {
+                    Log.e("NotificationService", "❌ Failed to create fallback notification for approver: $approverId")
+                }
             }
             
             // Send to production heads
@@ -389,11 +435,24 @@ class NotificationService @Inject constructor(
                     projectName = projectName,
                     relatedId = expenseId,
                     actionRequired = true,
-                    navigationTarget = "pending_approvals/$projectId"
+                    navigationTarget = "pending_approvals/$projectId",
+                    createdAt = Timestamp.now()
                 )
                 
-                // Notification creation removed - notifications are now handled by FCM only
-                Log.d("NotificationService", "📧 Fallback production head notification will be sent via FCM (not stored in Firestore)")
+                // Save notification to Firestore and send push notification
+                val createResult = notificationRepository.createNotification(notification)
+                if (createResult.isSuccess) {
+                    val notificationId = createResult.getOrNull() ?: ""
+                    val notificationWithId = notification.copy(id = notificationId)
+                    
+                    // Send push notification asynchronously
+                    CoroutineScope(Dispatchers.IO).launch {
+                        fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                    }
+                    Log.d("NotificationService", "✅ Fallback notification created and push notification queued for production head: $productionHeadId")
+                } else {
+                    Log.e("NotificationService", "❌ Failed to create fallback notification for production head: $productionHeadId")
+                }
             }
             
             Log.d("NotificationService", "✅ Fallback notifications sent successfully")
@@ -475,11 +534,24 @@ class NotificationService @Inject constructor(
                 projectName = projectName,
                 relatedId = expenseId,
                 actionRequired = false, // User doesn't need to take action, just informational
-                navigationTarget = "expense_list/$projectId" // Navigate to expense list for the specific project
+                navigationTarget = "expense_list/$projectId", // Navigate to expense list for the specific project
+                createdAt = Timestamp.now()
             )
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Expense status notification will be sent via FCM (not stored in Firestore)")
+            // Save notification to Firestore and send push notification
+            val createResult = notificationRepository.createNotification(notification)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notification.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Expense status notification created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create expense status notification")
+            }
             
             Result.success(Unit)
             
@@ -532,11 +604,24 @@ class NotificationService @Inject constructor(
                     com.deeksha.avr.model.UserRole.APPROVER -> "approver_project_dashboard/$projectId"
                     com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> "production_head_project_dashboard/$projectId"
                     else -> "project_selection"
-                }
+                },
+                createdAt = Timestamp.now()
             )
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Project assignment notification will be sent via FCM (not stored in Firestore)")
+            // Save notification to Firestore and send push notification
+            val createResult = notificationRepository.createNotification(notification)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notification.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Project assignment notification created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create project assignment notification")
+            }
             
             Result.success(Unit)
             
@@ -565,7 +650,8 @@ class NotificationService @Inject constructor(
             
             val projectData = projectDoc.data ?: return Result.failure(Exception("Project data is null"))
             val projectName = projectData["name"] as? String ?: "Unknown Project"
-            val productionHeadIds = projectData["productionHeadIds"] as? List<String> ?: emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             
             // Get all users to find production heads
             val allUsers = authRepository.getAllUsers()
@@ -583,11 +669,24 @@ class NotificationService @Inject constructor(
                         projectId = projectId,
                         projectName = projectName,
                         actionRequired = true,
-                        navigationTarget = "pending_approvals/$projectId"
+                        navigationTarget = "pending_approvals/$projectId",
+                        createdAt = Timestamp.now()
                     )
                     
-                    // Notification creation removed - notifications are now handled by FCM only
-                    Log.d("NotificationService", "📧 Pending approval notification will be sent via FCM (not stored in Firestore)")
+                    // Save notification to Firestore and send push notification
+                    val createResult = notificationRepository.createNotification(notification)
+                    if (createResult.isSuccess) {
+                        val notificationId = createResult.getOrNull() ?: ""
+                        val notificationWithId = notification.copy(id = notificationId)
+                        
+                        // Send push notification asynchronously
+                        CoroutineScope(Dispatchers.IO).launch {
+                            fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                        }
+                        Log.d("NotificationService", "✅ Pending approval notification created and push notification queued")
+                    } else {
+                        Log.e("NotificationService", "❌ Failed to create pending approval notification")
+                    }
                 }
             }
             
@@ -611,9 +710,29 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - type: ${notification.type}")
             Log.d("NotificationService", "   - projectId: ${notification.projectId}")
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Generic notification will be sent via FCM (not stored in Firestore)")
-            Result.success(Unit)
+            // Ensure createdAt is set
+            val notificationWithTimestamp = if (notification.createdAt.seconds == 0L) {
+                notification.copy(createdAt = Timestamp.now())
+            } else {
+                notification
+            }
+            
+            // Save notification to Firestore and send push notification
+            val createResult = notificationRepository.createNotification(notificationWithTimestamp)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notificationWithTimestamp.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Generic notification created and push notification queued")
+                Result.success(Unit)
+            } else {
+                Log.e("NotificationService", "❌ Failed to create generic notification")
+                Result.failure(createResult.exceptionOrNull() ?: Exception("Failed to create notification"))
+            }
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending notification: ${e.message}")
             Result.failure(e)
@@ -634,8 +753,34 @@ class NotificationService @Inject constructor(
         return try {
             Log.d("NotificationService", "🔄 Sending delegation change notification to: $approverPhone")
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Delegation change notification will be sent via FCM (not stored in Firestore)")
+            val notification = Notification(
+                recipientId = approverPhone,
+                recipientRole = "APPROVER",
+                title = "Delegation Change",
+                message = changeDescription,
+                type = NotificationType.DELEGATION_CHANGED,
+                projectId = projectId,
+                projectName = projectName,
+                relatedId = approverId,
+                actionRequired = false,
+                navigationTarget = "approver_project_dashboard/$projectId",
+                createdAt = Timestamp.now()
+            )
+            
+            // Save notification to Firestore and send push notification
+            val createResult = notificationRepository.createNotification(notification)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notification.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Delegation change notification created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create delegation change notification")
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation change notification: ${e.message}")
@@ -695,8 +840,21 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Message: ${notification.message}")
             Log.d("NotificationService", "   - Action Required: ${notification.actionRequired}")
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Temporary approver assignment notification will be sent via FCM (not stored in Firestore)")
+            // Save notification to Firestore and send push notification
+            val notificationWithTimestamp = notification.copy(createdAt = Timestamp.now())
+            val createResult = notificationRepository.createNotification(notificationWithTimestamp)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notificationWithTimestamp.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Temporary approver assignment notification created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create temporary approver assignment notification")
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending temporary approver assignment notification: ${e.message}")
@@ -738,8 +896,21 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Title: ${notification.title}")
             Log.d("NotificationService", "   - Message: ${notification.message}")
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Delegation expiry notification will be sent via FCM (not stored in Firestore)")
+            // Save notification to Firestore and send push notification
+            val notificationWithTimestamp = notification.copy(createdAt = Timestamp.now())
+            val createResult = notificationRepository.createNotification(notificationWithTimestamp)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notificationWithTimestamp.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Delegation expiry notification created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create delegation expiry notification")
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation expiry notification: ${e.message}")
@@ -780,8 +951,21 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Title: ${notification.title}")
             Log.d("NotificationService", "   - Message: ${notification.message}")
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Delegation removal notification will be sent via FCM (not stored in Firestore)")
+            // Save notification to Firestore and send push notification
+            val notificationWithTimestamp = notification.copy(createdAt = Timestamp.now())
+            val createResult = notificationRepository.createNotification(notificationWithTimestamp)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notificationWithTimestamp.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Delegation removal notification created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create delegation removal notification")
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation removal notification: ${e.message}")
@@ -833,8 +1017,21 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "   - Title: ${notification.title}")
             Log.d("NotificationService", "   - Message: ${notification.message}")
             
-            // Notification creation removed - notifications are now handled by FCM only
-            Log.d("NotificationService", "📧 Delegation response confirmation will be sent via FCM (not stored in Firestore)")
+            // Save notification to Firestore and send push notification
+            val notificationWithTimestamp = notification.copy(createdAt = Timestamp.now())
+            val createResult = notificationRepository.createNotification(notificationWithTimestamp)
+            if (createResult.isSuccess) {
+                val notificationId = createResult.getOrNull() ?: ""
+                val notificationWithId = notificationWithTimestamp.copy(id = notificationId)
+                
+                // Send push notification asynchronously
+                CoroutineScope(Dispatchers.IO).launch {
+                    fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
+                }
+                Log.d("NotificationService", "✅ Delegation response confirmation created and push notification queued")
+            } else {
+                Log.e("NotificationService", "❌ Failed to create delegation response confirmation")
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("NotificationService", "❌ Error sending delegation response confirmation: ${e.message}")

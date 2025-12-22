@@ -633,6 +633,42 @@ class NotificationRepository @Inject constructor(
         }
     }
 
-
+    // Create a new notification in Firestore
+    suspend fun createNotification(notification: Notification): Result<String> {
+        return try {
+            Log.d("NotificationRepository", "➕ Creating notification: ${notification.title}")
+            Log.d("NotificationRepository", "   - Recipient: ${notification.recipientId}")
+            Log.d("NotificationRepository", "   - Role: ${notification.recipientRole}")
+            Log.d("NotificationRepository", "   - Project: ${notification.projectName} (${notification.projectId})")
+            
+            // Generate ID if not provided
+            val notificationId = if (notification.id.isNotEmpty()) {
+                notification.id
+            } else {
+                notificationsCollection.document().id
+            }
+            
+            // Create notification with ID
+            val notificationWithId = notification.copy(id = notificationId)
+            
+            // Set createdAt if not set
+            val finalNotification = if (notificationWithId.createdAt.seconds == 0L) {
+                notificationWithId.copy(createdAt = Timestamp.now())
+            } else {
+                notificationWithId
+            }
+            
+            // Save to Firestore
+            notificationsCollection.document(notificationId)
+                .set(finalNotification)
+                .await()
+            
+            Log.d("NotificationRepository", "✅ Notification created successfully with ID: $notificationId")
+            Result.success(notificationId)
+        } catch (e: Exception) {
+            Log.e("NotificationRepository", "❌ Error creating notification: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
 
 } 

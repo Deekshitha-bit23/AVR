@@ -23,6 +23,64 @@ import kotlinx.coroutines.launch
 
 class AVRFirebaseMessagingService : FirebaseMessagingService() {
     
+    // Track processed message IDs to prevent duplicate notifications
+    private val processedMessageIds = mutableSetOf<String>()
+    
+    /**
+     * Check if a message has already been processed
+     * Uses both in-memory cache and SharedPreferences for persistence
+     */
+    private fun isMessageProcessed(messageId: String?): Boolean {
+        if (messageId == null) return false
+        
+        // Check in-memory cache first (fast)
+        if (processedMessageIds.contains(messageId)) {
+            return true
+        }
+        
+        // Check SharedPreferences (persistent across app restarts)
+        val prefs = getSharedPreferences("fcm_processed_messages", Context.MODE_PRIVATE)
+        val isProcessed = prefs.getBoolean("msg_$messageId", false)
+        
+        if (isProcessed) {
+            // Add to in-memory cache
+            processedMessageIds.add(messageId)
+            return true
+        }
+        
+        return false
+    }
+    
+    /**
+     * Mark a message as processed
+     */
+    private fun markMessageAsProcessed(messageId: String?) {
+        if (messageId == null) return
+        
+        // Add to in-memory cache
+        processedMessageIds.add(messageId)
+        
+        // Keep only last 100 message IDs in memory
+        if (processedMessageIds.size > 100) {
+            val oldestId = processedMessageIds.first()
+            processedMessageIds.remove(oldestId)
+        }
+        
+        // Save to SharedPreferences (persistent)
+        val prefs = getSharedPreferences("fcm_processed_messages", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("msg_$messageId", true).apply()
+        
+        // Clean up old entries (keep only last 200)
+        val allKeys = prefs.all.keys.filter { it.startsWith("msg_") }
+        if (allKeys.size > 200) {
+            val sortedKeys = allKeys.sorted()
+            val keysToRemove = sortedKeys.take(allKeys.size - 200)
+            val editor = prefs.edit()
+            keysToRemove.forEach { editor.remove(it) }
+            editor.apply()
+        }
+    }
+    
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
         
@@ -31,35 +89,98 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
         android.util.Log.d("AVRFirebaseMessagingService", "📬 Message ID: ${remoteMessage.messageId}")
         android.util.Log.d("AVRFirebaseMessagingService", "📬 Data: ${remoteMessage.data}")
         android.util.Log.d("AVRFirebaseMessagingService", "📬 Notification: ${remoteMessage.notification}")
+        android.util.Log.d("AVRFirebaseMessagingService", "📬 Message Type: ${remoteMessage.messageType}")
+        android.util.Log.d("AVRFirebaseMessagingService", "📬 Collapse Key: ${remoteMessage.collapseKey}")
         
-        // Handle notification payload (when app is in foreground, this is null)
-        remoteMessage.notification?.let { notification ->
-            android.util.Log.d("AVRFirebaseMessagingService", "📬 Notification payload received")
-            showNotification(
-                title = notification.title ?: "New Notification",
-                message = notification.body ?: "",
-                data = remoteMessage.data
-            )
+        // Check for duplicate messages using messageId
+        val messageId = remoteMessage.messageId
+        if (isMessageProcessed(messageId)) {
+            android.util.Log.w("AVRFirebaseMessagingService", "⚠️ Duplicate message detected (ID: $messageId) - skipping")
             return
         }
         
-        // Handle data payload (preferred method - works in all app states)
+        // Mark message as processed immediately to prevent race conditions
+        markMessageAsProcessed(messageId)
+        
         val data = remoteMessage.data
-        if (data.isNotEmpty()) {
-            android.util.Log.d("AVRFirebaseMessagingService", "📬 Data payload received")
-            val title = data["title"] ?: data["notificationTitle"] ?: "New Notification"
-            val message = data["message"] ?: data["body"] ?: data["notificationBody"] ?: ""
+        val notificationPayload = remoteMessage.notification
+        
+        // IMPORTANT FCM BEHAVIOR:
+        // 1. If server sends "notification" payload AND app is in BACKGROUND:
+        //    → Android displays automatically, onMessageReceived is NOT called
+        // 2. If server sends "notification" payload AND app is in FOREGROUND:
+        //    → onMessageReceived IS called, remoteMessage.notification is NOT null
+        //    → We must display manually
+        // 3. If server sends "data-only" payload (no "notification" field):
+        //    → onMessageReceived IS always called, remoteMessage.notification is null
+        //    → We must display manually
+        
+        // Determine title and message from available sources
+        // Priority: notification payload > data payload
+        val title = notificationPayload?.title 
+            ?: data["title"] 
+            ?: data["notificationTitle"] 
+            ?: "New Notification"
+        
+        val message = notificationPayload?.body 
+            ?: data["message"] 
+            ?: data["body"] 
+            ?: data["notificationBody"] 
+            ?: ""
+        
+        // Check if we have valid title and message to display
+        if (title.isBlank() && message.isBlank()) {
+            android.util.Log.w("AVRFirebaseMessagingService", "⚠️ Both title and message are empty - skipping notification")
+            return
+        }
+        
+        // Extract navigation data from data payload
+        val projectId = data["projectId"] ?: ""
+        val chatId = data["chatId"] ?: data["relatedId"] ?: ""
+        val expenseId = data["expenseId"] ?: ""
+        val navigationTarget = data["screen"] ?: data["navigationTarget"] ?: ""
+        val customerId = data["customerId"] ?: ""
+        
+        if (notificationPayload != null) {
+            // Server sent notification payload (Firebase Console style: {"notification": {"title": "...", "body": "..."}})
+            // onMessageReceived is only called when app is in FOREGROUND for notification payloads
+            // So we must display manually
+            android.util.Log.d("AVRFirebaseMessagingService", "📬 Notification payload received (server sent notification field)")
+            android.util.Log.d("AVRFirebaseMessagingService", "📱 App is in FOREGROUND - displaying notification manually")
+            
+            // Save to local storage for in-app notification list
+            saveNotificationToLocalStorage(
+                title, message, data, 
+                projectId, chatId, expenseId, 
+                navigationTarget, customerId
+            )
+            
+            // Display notification manually (required when app is in foreground)
             showNotification(title, message, data)
+            
+        } else if (data.isNotEmpty()) {
+            // Server sent data-only payload (custom server style: {"data": {"title": "...", "message": "..."}})
+            // onMessageReceived is always called for data-only payloads
+            // We must always display manually
+            android.util.Log.d("AVRFirebaseMessagingService", "📬 Data-only payload received (custom server - no notification field)")
+            android.util.Log.d("AVRFirebaseMessagingService", "📱 Displaying notification manually from data payload")
+            
+            // Display notification manually (required for data-only payloads)
+            showNotification(title, message, data)
+            
         } else {
-            android.util.Log.w("AVRFirebaseMessagingService", "⚠️ Empty data payload")
+            android.util.Log.w("AVRFirebaseMessagingService", "⚠️ No notification or data payload - nothing to display")
         }
     }
     
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        android.util.Log.d("AVRFirebaseMessagingService", "🔄 New FCM token received: ${token.take(20)}...")
+        android.util.Log.d("AVRFirebaseMessagingService", "🔄 ========== NEW FCM TOKEN RECEIVED ==========")
+        android.util.Log.d("AVRFirebaseMessagingService", "🔄 New FCM token: ${token.take(20)}...")
+        android.util.Log.d("AVRFirebaseMessagingService", "🔄 Token length: ${token.length}")
         
         // Automatically save the new token if user is logged in
+        // This ensures push notifications continue to work after token refresh
         saveNewTokenToFirestore(token)
     }
     
@@ -137,7 +258,8 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
             val navigationTarget = data["screen"] ?: data["navigationTarget"] ?: ""
             val customerId = data["customerId"] ?: ""
             
-            // Save notification to local storage
+            // Save notification to local storage only (NOT to Firestore documents)
+            // This allows offline access to notification history without storing in server documents
             saveNotificationToLocalStorage(title, message, data, projectId, chatId, expenseId, navigationTarget, customerId)
             
             // Create intent for notification tap
@@ -179,9 +301,24 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
             
             val notification = notificationBuilder.build()
             
+            // Generate unique notification ID based on message content to prevent duplicates
+            // Use a combination of projectId, expenseId, chatId, title, and message hash
+            // Also include notificationId from data if available for better deduplication
+            val notificationIdFromData = data["notificationId"] ?: ""
+            val notificationIdSource = if (notificationIdFromData.isNotEmpty()) {
+                notificationIdFromData
+            } else {
+                "${projectId}_${expenseId}_${chatId}_${title}_${message}"
+            }
+            val notificationId = notificationIdSource.hashCode()
+            
             // Show notification
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val notificationId = System.currentTimeMillis().toInt()
+            
+            // Cancel any existing notification with the same ID to prevent duplicates
+            notificationManager.cancel(notificationId)
+            
+            // Show the new notification
             notificationManager.notify(notificationId, notification)
             
             android.util.Log.d("AVRFirebaseMessagingService", "✅ Notification shown successfully (ID: $notificationId)")
@@ -195,6 +332,8 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
     
     /**
      * Save notification to local storage for offline access
+     * NOTE: This does NOT save to Firestore documents - only local device storage
+     * Push notifications from server are displayed immediately without creating Firestore documents
      */
     private fun saveNotificationToLocalStorage(
         title: String,
@@ -257,11 +396,12 @@ class AVRFirebaseMessagingService : FirebaseMessagingService() {
                 navigationTarget = navigationTarget
             )
             
-            // Save to local storage
+            // Save to local storage only (NOT to Firestore documents)
+            // This allows users to see notification history offline without creating server documents
             val storageManager = NotificationLocalStorageManager(this)
             storageManager.saveNotification(notification)
             
-            android.util.Log.d("AVRFirebaseMessagingService", "💾 Saved notification to local storage: $title")
+            android.util.Log.d("AVRFirebaseMessagingService", "💾 Saved notification to local storage (NOT Firestore): $title")
             android.util.Log.d("AVRFirebaseMessagingService", "💾 Notification details - ID: ${notification.id}, recipientId: '${notification.recipientId}', projectId: '${notification.projectId}'")
             
         } catch (e: Exception) {

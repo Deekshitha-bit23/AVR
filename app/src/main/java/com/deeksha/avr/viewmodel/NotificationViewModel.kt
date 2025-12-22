@@ -39,7 +39,7 @@ class NotificationViewModel @Inject constructor(
     private var currentUserId: String? = null
     private var notificationListener: kotlinx.coroutines.Job? = null
 
-    fun loadNotifications(userId: String) {
+    fun loadNotifications(userId: String, alternateUserIds: List<String> = emptyList()) {
         // Cancel any existing listener
         notificationListener?.cancel()
         
@@ -50,9 +50,17 @@ class NotificationViewModel @Inject constructor(
             
             try {
                 Log.d("NotificationViewModel", "🔄 Loading notifications for user: $userId (LOCAL STORAGE ONLY)")
+                if (alternateUserIds.isNotEmpty()) {
+                    Log.d("NotificationViewModel", "🔄 Also checking alternate user IDs: $alternateUserIds")
+                }
                 
                 // Load notifications from local storage only (no Firestore fetching)
-                val localNotifications = localStorageManager.getNotificationsForUser(userId)
+                // For production heads, check both phone and UID to catch all notifications
+                val localNotifications = if (alternateUserIds.isNotEmpty()) {
+                    localStorageManager.getNotificationsForUser(userId, alternateUserIds)
+                } else {
+                    localStorageManager.getNotificationsForUser(userId)
+                }
                 Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} total notifications from local storage")
                 
                 // Filter out read notifications - only show unread ones
@@ -84,7 +92,7 @@ class NotificationViewModel @Inject constructor(
 
     // Load all notifications (only unread) - for approver notification screen
     // Read notifications are filtered out so they don't display
-    fun loadAllNotifications(userId: String) {
+    fun loadAllNotifications(userId: String, alternateUserIds: List<String> = emptyList()) {
         // Cancel any existing listener
         notificationListener?.cancel()
         
@@ -95,9 +103,17 @@ class NotificationViewModel @Inject constructor(
             
             try {
                 Log.d("NotificationViewModel", "🔄 Loading unread notifications for user: $userId (LOCAL STORAGE ONLY)")
+                if (alternateUserIds.isNotEmpty()) {
+                    Log.d("NotificationViewModel", "🔄 Also checking alternate user IDs: $alternateUserIds")
+                }
                 
                 // Load notifications from local storage only (no Firestore fetching)
-                val localNotifications = localStorageManager.getNotificationsForUser(userId)
+                // For production heads, check both phone and UID to catch all notifications
+                val localNotifications = if (alternateUserIds.isNotEmpty()) {
+                    localStorageManager.getNotificationsForUser(userId, alternateUserIds)
+                } else {
+                    localStorageManager.getNotificationsForUser(userId)
+                }
                 Log.d("NotificationViewModel", "💾 Loaded ${localNotifications.size} total notifications from local storage")
                 
                 // Filter out read notifications - only show unread ones

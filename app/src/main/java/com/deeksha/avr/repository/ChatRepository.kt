@@ -429,6 +429,125 @@ class ChatRepository @Inject constructor(
             userId
         }
     }
+    
+    /**
+     * Get user phone number and role for chat document ID generation
+     */
+    private suspend fun getUserPhoneAndRole(userId: String): Pair<String, String> {
+        return try {
+            // Try to get user by document ID first
+            var userDoc = usersCollection.document(userId).get().await()
+            var userData = userDoc.data
+            
+            // If not found, try by phone number
+            if (userData == null || !userDoc.exists()) {
+                val phoneQuery = usersCollection
+                    .whereEqualTo("phoneNumber", userId)
+                    .limit(1)
+                    .get()
+                    .await()
+                
+                if (!phoneQuery.isEmpty) {
+                    userDoc = phoneQuery.documents.first()
+                    userData = userDoc.data
+                } else {
+                    // Try phone field
+                    val phoneFieldQuery = usersCollection
+                        .whereEqualTo("phone", userId)
+                        .limit(1)
+                        .get()
+                        .await()
+                    
+                    if (!phoneFieldQuery.isEmpty) {
+                        userDoc = phoneFieldQuery.documents.first()
+                        userData = userDoc.data
+                    }
+                }
+            }
+            
+            if (userData != null && userDoc.exists()) {
+                val phoneNumber = (userData["phoneNumber"] as? String ?: userData["phone"] as? String ?: userId).replace("+91", "").trim()
+                val role = (userData["role"] as? String ?: "USER").uppercase()
+                return Pair(phoneNumber, role)
+            }
+            
+            // Fallback: assume userId is phone number
+            Pair(userId.replace("+91", "").trim(), "USER")
+        } catch (e: Exception) {
+            Log.e("ChatRepository", "Error getting user phone and role: ${e.message}")
+            // Fallback: assume userId is phone number
+            Pair(userId.replace("+91", "").trim(), "USER")
+        }
+    }
+    
+    /**
+     * Generate chat document ID based on user roles and phone numbers
+     * Format (as per screenshot):
+     * - phoneNumber_productionHead - for chats between user and production head
+     * - phoneNumber_Admin - for chats between user and admin
+     * - phoneNumber_phoneNumber - for chats between two users
+     * - group_<uniqueId> - for group chats
+     */
+    private suspend fun generateChatDocumentId(
+        currentUserId: String,
+        otherUserId: String,
+        isGroupChat: Boolean = false
+    ): String {
+        return try {
+            if (isGroupChat) {
+                // For group chats, use format: group_<uniqueId>
+                // Generate unique alphanumeric ID (similar to screenshot: group_dc95v6I4SIDiuGTU2veh)
+                val chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+                val uniqueId = (1..20).map { chars.random() }.joinToString("")
+                return "group_$uniqueId"
+            }
+            
+            // Get phone numbers and roles for both users
+            val (currentPhone, currentRole) = getUserPhoneAndRole(currentUserId)
+            val (otherPhone, otherRole) = getUserPhoneAndRole(otherUserId)
+            
+            Log.d("ChatRepository", "Generating chat ID - Current: $currentPhone ($currentRole), Other: $otherPhone ($otherRole)")
+            
+            // Determine which user is the regular user and which is production head/admin
+            val isCurrentUserPH = currentRole == "PRODUCTION_HEAD"
+            val isCurrentUserAdmin = currentRole == "ADMIN"
+            val isOtherUserPH = otherRole == "PRODUCTION_HEAD"
+            val isOtherUserAdmin = otherRole == "ADMIN"
+            
+            // Check if either user is Production Head or Admin
+            if (isCurrentUserPH || isCurrentUserAdmin || isOtherUserPH || isOtherUserAdmin) {
+                // Format: phoneNumber_productionHead or phoneNumber_Admin
+                // Always put the regular user's phone first, then the role suffix
+                val (userPhone, roleSuffix) = when {
+                    isCurrentUserPH -> Pair(otherPhone, "productionHead")
+                    isOtherUserPH -> Pair(currentPhone, "productionHead")
+                    isCurrentUserAdmin -> Pair(otherPhone, "Admin")
+                    isOtherUserAdmin -> Pair(currentPhone, "Admin")
+                    else -> {
+                        // Fallback (shouldn't happen)
+                        val sortedPhones = listOf(currentPhone, otherPhone).sorted()
+                        Pair(sortedPhones[0], "productionHead")
+                    }
+                }
+                
+                val chatId = "${userPhone}_$roleSuffix"
+                Log.d("ChatRepository", "Generated chat ID (user with PH/Admin): $chatId")
+                return chatId
+            } else {
+                // Format: phoneNumber_phoneNumber (for two regular users)
+                // Sort phone numbers to ensure consistent chat ID regardless of who initiates
+                val sortedPhones = listOf(currentPhone, otherPhone).sorted()
+                val chatId = "${sortedPhones[0]}_${sortedPhones[1]}"
+                Log.d("ChatRepository", "Generated chat ID (user to user): $chatId")
+                return chatId
+            }
+        } catch (e: Exception) {
+            Log.e("ChatRepository", "Error generating chat document ID: ${e.message}", e)
+            // Fallback: use sorted phone numbers
+            val sortedPhones = listOf(currentUserId, otherUserId).sorted()
+            "${sortedPhones[0]}_${sortedPhones[1]}"
+        }
+    }
 
     // Get expense details from chat ID (for expense approval chats)
     private suspend fun getExpenseFromChatId(projectId: String, chatId: String): com.deeksha.avr.model.Expense? {
@@ -770,15 +889,34 @@ class ChatRepository @Inject constructor(
     suspend fun getOrCreateGroupChat(projectId: String, currentUserId: String): String {
         return try {
             val chatsCollection = getChatsCollection(projectId)
-            val groupChatId = "group_chat_$projectId"
+            
+            // Generate group chat document ID in format: group_<uniqueId>
+            // Generate unique alphanumeric ID (similar to screenshot: group_dc95v6I4SIDiuGTU2veh)
+            // Use lowercase letters and numbers for Firebase-like appearance
+            val chars = "abcdefghijklmnopqrstuvwxyz0123456789"
+            val uniqueId = (1..20).map { chars.random() }.joinToString("")
+            val groupChatId = "group_$uniqueId"
             
             Log.d("ChatRepository", "🔷 Getting or creating group chat for project: $projectId")
+            Log.d("ChatRepository", "🔷 Generated group chat document ID: $groupChatId")
             
-            // Check if group chat already exists
-            val existingGroupChat = chatsCollection.document(groupChatId).get().await()
+            // Check if group chat already exists for this project
+            // Look for existing group chats for this project
+            val existingGroupChats = chatsCollection
+                .whereEqualTo("isGroupChat", true)
+                .get()
+                .await()
             
-            if (existingGroupChat.exists()) {
-                Log.d("ChatRepository", "✅ Group chat already exists: $groupChatId")
+            // Find group chat that contains current user and is for this project
+            val existingGroupChat = existingGroupChats.documents.firstOrNull { doc ->
+                val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                val currentChatUserId = getChatUserId(currentUserId)
+                members.contains(currentChatUserId)
+            }
+            
+            if (existingGroupChat != null) {
+                val existingChatId = existingGroupChat.id
+                Log.d("ChatRepository", "✅ Group chat already exists: $existingChatId")
                 
                 // Update members list to ensure all current project members are included
                 val currentMembers = (existingGroupChat.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() ?: mutableSetOf()
@@ -788,7 +926,7 @@ class ChatRepository @Inject constructor(
                 val membersUpdated = allMemberIds.any { !currentMembers.contains(it) }
                 if (membersUpdated) {
                     val updatedMembers = (currentMembers + allMemberIds).toList()
-                    chatsCollection.document(groupChatId).update(
+                    chatsCollection.document(existingChatId).update(
                         mapOf(
                             "members" to updatedMembers,
                             "updatedAt" to Timestamp.now()
@@ -797,7 +935,18 @@ class ChatRepository @Inject constructor(
                     Log.d("ChatRepository", "✅ Updated group chat members: ${updatedMembers.size} total")
                 }
                 
-                return groupChatId
+                // If existing chat doesn't follow new format, migrate it
+                if (!existingChatId.startsWith("group_")) {
+                    Log.d("ChatRepository", "🔄 Migrating group chat from old format $existingChatId to new format $groupChatId")
+                    val chatData = existingGroupChat.data?.toMutableMap() ?: mutableMapOf()
+                    chatsCollection.document(groupChatId).set(chatData).await()
+                    // Optionally delete old document (commented out for safety)
+                    // existingGroupChat.reference.delete().await()
+                    Log.d("ChatRepository", "✅ Migrated group chat to new format: $groupChatId")
+                    return groupChatId
+                }
+                
+                return existingChatId
             }
             
             // Create new group chat
@@ -823,6 +972,7 @@ class ChatRepository @Inject constructor(
                 "lastMessageSenderId" to "",
                 "unreadCount" to initialUnreadCount,
                 "isGroupChat" to true, // Flag to identify group chats
+                "projectId" to projectId, // Store projectId for reference
                 "createdAt" to Timestamp.now(),
                 "updatedAt" to Timestamp.now()
             )
@@ -846,20 +996,42 @@ class ChatRepository @Inject constructor(
             val currentChatUserId = getChatUserId(currentUserId)
             val otherChatUserId = getChatUserId(otherUserId)
             
-            Log.d("ChatRepository", "🔍 Looking for existing PRIVATE chat between $currentUserId ($currentChatUserId) and $otherUserId ($otherChatUserId)")
+            // Generate chat document ID based on format: phoneNumber_productionHead, phoneNumber_phoneNumber, etc.
+            val chatDocumentId = generateChatDocumentId(currentUserId, otherUserId, isGroupChat = false)
             
-            // Check if chat already exists - look for any chat containing both users
-            // IMPORTANT: Exclude group chats - only look for private chats (exactly 2 members)
+            Log.d("ChatRepository", "🔍 Looking for existing PRIVATE chat between $currentUserId ($currentChatUserId) and $otherUserId ($otherChatUserId)")
+            Log.d("ChatRepository", "🔍 Generated chat document ID: $chatDocumentId")
+            
+            // Check if chat already exists with the generated document ID
+            val existingChatDoc = chatsCollection.document(chatDocumentId).get().await()
+            
+            if (existingChatDoc.exists()) {
+                Log.d("ChatRepository", "✅ Found existing private chat with document ID: $chatDocumentId")
+                
+                // Verify it contains both users
+                val members = (existingChatDoc.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                val containsBothUsers = members.contains(currentChatUserId) && members.contains(otherChatUserId)
+                
+                if (containsBothUsers) {
+                    Log.d("ChatRepository", "✅ Existing chat contains both users, using: $chatDocumentId")
+                    return chatDocumentId
+                } else {
+                    Log.w("ChatRepository", "⚠️ Chat document exists but doesn't contain both users. Members: $members")
+                }
+            }
+            
+            // Also check for existing chats using old format (backward compatibility)
             val existingChats = chatsCollection
                 .whereArrayContains("members", currentChatUserId)
                 .get()
                 .await()
             
-            Log.d("ChatRepository", "🔍 Found ${existingChats.documents.size} chats containing current user")
+            Log.d("ChatRepository", "🔍 Found ${existingChats.documents.size} chats containing current user (checking for backward compatibility)")
             
             val existingChat = existingChats.documents.firstOrNull { doc ->
                 val chatId = doc.id
-                val isGroupChat = chatId == "group_chat_$projectId" || 
+                val isGroupChat = chatId.startsWith("group_") || 
+                                 chatId == "group_chat_$projectId" ||
                                  (doc.get("isGroupChat") as? Boolean) == true
                 
                 // Skip group chats
@@ -879,26 +1051,36 @@ class ChatRepository @Inject constructor(
             }
             
             if (existingChat != null) {
-                Log.d("ChatRepository", "✅ Found existing private chat: ${existingChat.id}")
-                existingChat.id
-            } else {
-                Log.d("ChatRepository", "🆕 No existing private chat found, creating new one")
-                // Create new PRIVATE chat with exactly 2 members
-                val chatData = hashMapOf(
-                    "members" to listOf(currentChatUserId, otherChatUserId),
-                    "lastMessage" to "",
-                    "lastMessageTime" to Timestamp.now(),
-                    "lastMessageSenderId" to "",
-                    "unreadCount" to mapOf(currentChatUserId to 0, otherChatUserId to 0),
-                    "isGroupChat" to false, // Explicitly mark as NOT a group chat
-                    "createdAt" to Timestamp.now(),
-                    "updatedAt" to Timestamp.now()
-                )
-                
-                val chatRef = chatsCollection.add(chatData).await()
-                Log.d("ChatRepository", "✅ Created new private chat: ${chatRef.id} with 2 members: [$currentChatUserId, $otherChatUserId]")
-                chatRef.id
+                Log.d("ChatRepository", "✅ Found existing private chat (old format): ${existingChat.id}")
+                // Migrate to new format if needed
+                if (existingChat.id != chatDocumentId) {
+                    Log.d("ChatRepository", "🔄 Migrating chat from old format ${existingChat.id} to new format $chatDocumentId")
+                    // Copy data to new document ID
+                    val chatData = existingChat.data?.toMutableMap() ?: mutableMapOf()
+                    chatsCollection.document(chatDocumentId).set(chatData).await()
+                    // Optionally delete old document (commented out for safety)
+                    // existingChat.reference.delete().await()
+                    Log.d("ChatRepository", "✅ Migrated chat to new format: $chatDocumentId")
+                }
+                return chatDocumentId
             }
+            
+            Log.d("ChatRepository", "🆕 No existing private chat found, creating new one with document ID: $chatDocumentId")
+            // Create new PRIVATE chat with exactly 2 members using the generated document ID
+            val chatData = hashMapOf(
+                "members" to listOf(currentChatUserId, otherChatUserId),
+                "lastMessage" to "",
+                "lastMessageTime" to Timestamp.now(),
+                "lastMessageSenderId" to "",
+                "unreadCount" to mapOf(currentChatUserId to 0, otherChatUserId to 0),
+                "isGroupChat" to false, // Explicitly mark as NOT a group chat
+                "createdAt" to Timestamp.now(),
+                "updatedAt" to Timestamp.now()
+            )
+            
+            chatsCollection.document(chatDocumentId).set(chatData).await()
+            Log.d("ChatRepository", "✅ Created new private chat with document ID: $chatDocumentId with 2 members: [$currentChatUserId, $otherChatUserId]")
+            chatDocumentId
         } catch (e: Exception) {
             Log.e("ChatRepository", "❌ Error creating chat: ${e.message}", e)
             ""
