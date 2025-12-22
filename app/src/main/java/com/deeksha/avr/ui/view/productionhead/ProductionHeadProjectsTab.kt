@@ -1860,7 +1860,7 @@ fun ProductionHeadProjectCardWithStatus(
                     // Status badge
                     Surface(
                         color = statusBgColor,
-                        modifier = Modifier.height(20.dp),
+                        modifier = Modifier.height(25.dp),
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.1f))
                     ) {
@@ -1875,23 +1875,23 @@ fun ProductionHeadProjectCardWithStatus(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
+                                            .size(10.dp)
                                             .clip(CircleShape)
                                             .background(statusColor)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = statusText,
-                                        fontSize = 8.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = statusColor,
-                                        modifier = Modifier.offset(y = (-2).dp)
+                                        modifier = Modifier.offset(y = (-1).dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = suspensionDateDisplay,
-                                    fontSize = 8.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFFFFC107),
                                     modifier = Modifier.padding(start = 14.dp)
@@ -1905,17 +1905,17 @@ fun ProductionHeadProjectCardWithStatus(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(10.dp)
                                         .clip(CircleShape)
                                         .background(statusColor)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = statusText,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = statusColor,
-                                    modifier = Modifier.offset(y = (-2).dp)
+                                    modifier = Modifier.offset(y = (-1).dp)
                                 )
                             }
                         }
@@ -1941,14 +1941,14 @@ fun ProductionHeadProjectCardWithStatus(
                                 color = Color(0xFFD3E4FF),
                                 shape = CircleShape
                             )
-                            .size(20.dp) // Total size of the circular button
+                            .size(24.dp) // Total size of the circular button
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit Project",
                             // The icon color is a deeper blue
                             tint = Color(0xFF005FAF),
-                            modifier = Modifier.size(10.dp) // The pencil icon size
+                            modifier = Modifier.size(12.dp) // The pencil icon size
                         )
                     }
                 }
@@ -1958,7 +1958,7 @@ fun ProductionHeadProjectCardWithStatus(
             if (project.description.isNotEmpty()) {
                 Text(
                     text = project.description,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     color = Color.Gray,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1980,7 +1980,7 @@ fun ProductionHeadProjectCardWithStatus(
                         modifier = Modifier
                             .size(14.dp) // Total size of the circular background
                             .background(
-                                color = Color(0xFFCCE8CE), // Very light green background
+                                color = Color(0xFFCEFFD0), // Very light green background
                                 shape = CircleShape
                             ),
                         contentAlignment = Alignment.Center // Centers the icon inside the circle
@@ -1989,13 +1989,13 @@ fun ProductionHeadProjectCardWithStatus(
                             imageVector = Icons.Default.CurrencyRupee,
                             contentDescription = null,
                             tint = Color(0xFF4CAF50), // Darker green for the icon
-                            modifier = Modifier.size(8.dp) // Icon size inside the circle
+                            modifier = Modifier.size(10.dp) // Icon size inside the circle
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = FormatUtils.formatCurrency(project.budget),
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         color = Color.Gray
                     )
                 }
@@ -2027,12 +2027,12 @@ fun ProductionHeadProjectCardWithStatus(
                             painter = painterResource(id = R.drawable.client),
                             contentDescription = null,
                             tint = Color.Gray,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
                             text = project.location,
-                            fontSize = 12.sp,
+                            fontSize = 14.sp,
                             color = Color.Gray
                         )
                     }
@@ -2114,9 +2114,9 @@ fun ProductionHeadProjectCardWithStatus(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(14.dp) // background size
+                                .size(16.dp) // background size
                                 .background(
-                                    color = Color(0xFFE1BEE7), // light purple background
+                                    color = Color(0xFFE1C3E7), // light purple background
                                     shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -2125,13 +2125,13 @@ fun ProductionHeadProjectCardWithStatus(
                                 imageVector = Icons.Default.People,
                                 contentDescription = null,
                                 tint = Color(0xFF9C27B0), // icon color
-                                modifier = Modifier.size(8.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${project.teamMembers.size} member${if (project.teamMembers.size != 1) "s" else ""}",
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             color = Color.Gray
                         )
                     }
@@ -2165,12 +2165,12 @@ fun ProductionHeadProjectCardWithStatus(
                                 painter = painterResource(id = R.drawable.client1),
                                 contentDescription = null,
                                 tint = Color.Gray,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = project.client,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 color = Color.Gray
                             )
                         }
@@ -2229,7 +2229,7 @@ fun ProductionHeadProjectCardWithStatus(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = formattedDateRange,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         color = Color.Gray
                     )
                 }
