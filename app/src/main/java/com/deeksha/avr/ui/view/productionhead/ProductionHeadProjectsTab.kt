@@ -1495,16 +1495,16 @@ fun ProductionHeadProjectCardWithStatus(
         }
 
     val statusText = when {
-        isDraft -> "Draft"
-        isLocked -> "Locked"
+        isDraft -> "DRAFT"
+        isLocked -> "LOCKED"
         isInReview -> "IN REVIEW"
         isReviewRejected -> "DECLINED"
         isStandby -> "STANDBY"
         isSuspended -> "SUSPENDED"
-        isCompleted -> "Completed"
-        isArchived -> "Archived"
-        isMaintenance -> "Maintenance"
-        else -> "Active"
+        isCompleted -> "COMPLETED"
+        isArchived -> "ARCHIVED"
+        isMaintenance -> "MAINTENANCE"
+        else -> "ACTIVE"
     }
 
     Card(

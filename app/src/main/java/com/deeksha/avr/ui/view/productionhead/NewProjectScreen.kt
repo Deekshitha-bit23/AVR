@@ -2538,46 +2538,47 @@ fun NewProjectScreen(
                                     )
                                 }
                             }
-
-                            //Spacer(modifier = Modifier.height(4.dp))
+                            
+                            // Divider after departments (only if there are departments)
                             Divider(
                                 color = Color(0xFFE5E5EA),
                                 thickness = 1.dp,
-                                modifier = Modifier.padding(2.dp)
+                                modifier = Modifier.padding(vertical = 8.dp)
                             )
-                            
-                            // Add Department Button (after all departments)
-                            //Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showAddDeptDialog = true },
-                                horizontalArrangement = Arrangement.Start,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .background(
-                                            Color(0xFF007AFF),
-                                            CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
+                        }
+                        
+                        // Add Department Button (always visible, even when no departments)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAddDeptDialog = true }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(12.dp),
-                                        tint = Color.White
-                                    )
-                                }
-                            Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Add Department",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF007AFF)
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .background(
+                                        Color(0xFF007AFF),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = Color.White
                                 )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Add Department",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF007AFF)
+                            )
                         }
                         
                         // Department Creation Bottom Sheet
@@ -3295,8 +3296,8 @@ fun NewProjectScreen(
             title = "Select End Date"
         )
     }
-    }
 }
+
 
 @Composable
 fun SectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String) {
