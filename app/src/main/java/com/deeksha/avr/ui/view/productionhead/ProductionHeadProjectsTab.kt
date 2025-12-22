@@ -1300,6 +1300,8 @@ fun ProductionHeadProjectCardWithStatus(
     onClick: () -> Unit,
     onEditClick: () -> Unit = {}
 ) {
+    // State for project name dialog
+    var showProjectNameDialog by remember { mutableStateOf(false) }
     // Check suspension status from backend
     val suspensionStatus = remember(project.isSuspended, project.suspensionDate) {
         if (project.isSuspended == true && !project.suspensionDate.isNullOrBlank()) {
@@ -1521,14 +1523,26 @@ fun ProductionHeadProjectCardWithStatus(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Project name (bold)
-                    Text(
-                        text = project.name,
-                        maxLines = 1,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
+                // Project name (bold) - truncate if > 14 characters
+                val truncatedName = if (project.name.length > 14) {
+                    project.name.take(14) + "..."
+                } else {
+                    project.name
+                }
+                val isTruncated = project.name.length > 14
+                
+                Text(
+                    text = truncatedName,
+                    maxLines = 1,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = if (isTruncated) {
+                        Modifier.clickable { showProjectNameDialog = true }
+                    } else {
+                        Modifier
+                    }
+                )
 
                 // Description
                     if (project.description.isNotEmpty()) {
@@ -1809,14 +1823,29 @@ fun ProductionHeadProjectCardWithStatus(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Project name (bold)
+                // Project name (bold) - truncate if > 14 characters
+                val truncatedName = if (project.name.length > 14) {
+                    project.name.take(14) + "..."
+                } else {
+                    project.name
+                }
+                val isTruncated = project.name.length > 14
+
                 Text(
-                    text = project.name,
+                    text = truncatedName,
                     maxLines = 1,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = Color.Black,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (isTruncated) {
+                                Modifier.clickable { showProjectNameDialog = true }
+                            } else {
+                                Modifier
+                            }
+                        )
                 )
 
                 // Status badge and edit icon
@@ -1827,7 +1856,7 @@ fun ProductionHeadProjectCardWithStatus(
                     // Status badge
                     Surface(
                         color = statusBgColor,
-                        modifier= Modifier.height(20.dp),
+                        modifier = Modifier.height(20.dp),
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, statusColor.copy(alpha = 0.1f))
                     ) {
@@ -2104,7 +2133,7 @@ fun ProductionHeadProjectCardWithStatus(
                     }
                     Spacer(modifier = Modifier.weight(1f))
 
-                   /* // Client name
+                    /* // Client name
                     if (!project.client.isNullOrBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically
@@ -2203,7 +2232,70 @@ fun ProductionHeadProjectCardWithStatus(
             }
         }
 
+        // Project Name Dialog
+        if (showProjectNameDialog) {
+            Dialog(onDismissRequest = { showProjectNameDialog = false }) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth(0.85f)
+                        .wrapContentHeight()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        // Status with dot (e.g., MAINTENANCE with purple dot)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor)
+                            )
+                            Text(
+                                text = statusText.uppercase(),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        HorizontalDivider(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFFE5E5EA),
+                            thickness = 1.dp
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // Project Name label
+                        Text(
+                            text = "Project Name",
+                            fontSize = 14.sp,
+                            color = Color.Gray,
+                            fontWeight = FontWeight.Normal
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        // Full project name
+                        Text(
+                            text = project.name,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                    }
+                }
+            }
+        }
     }
 }
-
 
