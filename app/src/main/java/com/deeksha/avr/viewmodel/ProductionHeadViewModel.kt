@@ -88,6 +88,10 @@ class ProductionHeadViewModel @Inject constructor(
     private val _allExistingPhases = MutableStateFlow<List<Phase>>(emptyList())
     val allExistingPhases: StateFlow<List<Phase>> = _allExistingPhases.asStateFlow()
     
+    // Business type for filtering templates
+    private val _businessType = MutableStateFlow<String?>(null)
+    val businessType: StateFlow<String?> = _businessType.asStateFlow()
+    
     fun setReviewData(
         projectName: String,
         description: String,
@@ -785,6 +789,20 @@ class ProductionHeadViewModel @Inject constructor(
         } catch (e: Exception) {
             android.util.Log.e("ProductionHeadViewModel", "❌ Error getting phases with departments: ${e.message}")
             emptyList()
+        }
+    }
+    
+    // Load customer business type
+    fun loadBusinessType() {
+        viewModelScope.launch {
+            try {
+                val businessType = projectRepository.getCustomerBusinessType()
+                _businessType.value = businessType
+                android.util.Log.d("ProductionHeadViewModel", "✅ Business type loaded: $businessType")
+            } catch (e: Exception) {
+                android.util.Log.e("ProductionHeadViewModel", "❌ Error loading business type: ${e.message}")
+                _businessType.value = null
+            }
         }
     }
     

@@ -77,6 +77,7 @@ import com.deeksha.avr.ui.common.DepartmentLineItemsSection
 import com.deeksha.avr.ui.common.AddDepartmentModalSheet
 import com.deeksha.avr.ui.common.AddLineItemModalSheet
 import com.deeksha.avr.model.ProjectTemplate
+import com.deeksha.avr.model.ProjectTemplates
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -278,6 +279,7 @@ fun NewProjectScreen(
     val availableUsers by viewModel.availableUsers.collectAsState()
     val reviewData by viewModel.reviewData.collectAsState()
     val allExistingPhases by viewModel.allExistingPhases.collectAsState()
+    val businessType by viewModel.businessType.collectAsState()
     val phases = remember { mutableStateListOf(PhaseDraft()) }
     var activePhaseIndexForStart by remember { mutableStateOf<Int?>(null) }
     var activePhaseIndexForEnd by remember { mutableStateOf<Int?>(null) }
@@ -288,19 +290,49 @@ fun NewProjectScreen(
     // Track if template has been loaded to prevent overwriting
     var isTemplateLoaded by remember { mutableStateOf(false) }
     
+    // Internal template selection state (for dropdown)
+    var selectedTemplateInternal by remember { mutableStateOf<ProjectTemplate?>(null) }
+    var templateDropdownExpanded by remember { mutableStateOf(false) }
+    
+    // Load business type on screen initialization
+    LaunchedEffect(Unit) {
+        viewModel.loadBusinessType()
+    }
+    
+    // Filter templates based on business type
+    val availableTemplates = remember(ProjectTemplates.templates, businessType) {
+        if (businessType != null) {
+            val filtered = ProjectTemplates.templates.filter { 
+                it.businessType == businessType 
+            }
+            android.util.Log.d("NewProjectScreen", "✅ Filtered ${filtered.size} templates for business type: $businessType")
+            filtered.forEach { template ->
+                android.util.Log.d("NewProjectScreen", "  - ${template.name} (${template.id})")
+            }
+            filtered
+        } else {
+            // If businessType is null, show all templates as fallback
+            android.util.Log.d("NewProjectScreen", "⚠️ Business type is null, showing all templates")
+            ProjectTemplates.templates
+        }
+    }
+    
+    // Use internal template if available, otherwise use parameter template
+    val activeTemplate = selectedTemplateInternal ?: selectedTemplate
+    
     // Load template data if provided (moved after phases declaration)
     // This LaunchedEffect should run FIRST and with highest priority
-    LaunchedEffect(selectedTemplate?.id) {
-        if (selectedTemplate != null && !isTemplateLoaded) {
-            android.util.Log.d("NewProjectScreen", "📥 Loading template: ${selectedTemplate.name}")
-            android.util.Log.d("NewProjectScreen", "📥 Template has ${selectedTemplate.phases.size} phases")
+    LaunchedEffect(activeTemplate?.id) {
+        if (activeTemplate != null && !isTemplateLoaded) {
+            android.util.Log.d("NewProjectScreen", "📥 Loading template: ${activeTemplate.name}")
+            android.util.Log.d("NewProjectScreen", "📥 Template has ${activeTemplate.phases.size} phases")
             
             // Description remains empty for user to fill (project name and client name also remain empty)
             // description = "" // Already empty, user can type their own description
             
             // Clear existing phases and pre-fill from template
             phases.clear()
-            selectedTemplate.phases.forEachIndexed { index, phase ->
+            activeTemplate.phases.forEachIndexed { index, phase ->
                 android.util.Log.d("NewProjectScreen", "  Phase ${index + 1}: ${phase.phaseName}, Departments: ${phase.departments.size}")
                 phases.add(
                     PhaseDraft(
@@ -325,7 +357,7 @@ fun NewProjectScreen(
             // Mark template as loaded BEFORE other effects can interfere
             isTemplateLoaded = true
             android.util.Log.d("NewProjectScreen", "✅ Loaded template with ${phases.size} phases")
-        } else if (selectedTemplate == null) {
+        } else if (activeTemplate == null) {
             // Reset flag when template is cleared
             isTemplateLoaded = false
         }
@@ -681,7 +713,7 @@ fun NewProjectScreen(
         // Wait a bit to ensure selectedDraftId is processed first
         kotlinx.coroutines.delay(300) // Increased delay to ensure draft loading happens first
         // Don't load autosave if we have a selected draft ID to load or if template is loaded
-        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null && selectedTemplate == null) {
+        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null && activeTemplate == null) {
             android.util.Log.d("NewProjectScreen", "📥 Loading autosave draft (no selected draft ID)")
             val draft = draftManager.loadDraft()
             if (draft != null) {
@@ -785,7 +817,7 @@ fun NewProjectScreen(
         
         // Load if we have reviewData and haven't loaded this specific data yet
         // Don't load if template is already loaded
-        if (reviewData.projectName.isNotEmpty() && loadedReviewDataKey != reviewDataKey && selectedTemplate == null) {
+        if (reviewData.projectName.isNotEmpty() && loadedReviewDataKey != reviewDataKey && activeTemplate == null) {
             android.util.Log.d("NewProjectScreen", "Loading data from reviewData: ${reviewData.projectName}")
             
             // Populate all form fields from reviewData
@@ -1257,15 +1289,180 @@ fun NewProjectScreen(
                     enter = fadeIn() + slideInVertically(),
                     exit = fadeOut() + slideOutVertically()
                 ) {
-                    Text(
-                        text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 16.dp, bottom = 24.dp)
-                    )
+                    ) {
+                        Text(
+                            text = if (projectIdForResubmission != null) "Edit Project" else "New Project",
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        
+                        // Template Selection Dropdown
+                        Spacer(modifier = Modifier.height(16.dp))
+                        ExposedDropdownMenuBox(
+                            expanded = templateDropdownExpanded,
+                            onExpandedChange = { templateDropdownExpanded = it }
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = activeTemplate?.name ?: "",
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    placeholder = {
+                                        Text(
+                                            "Select a template (optional)",
+                                            color = Color(0xFF8E8E93)
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        if (activeTemplate != null) {
+                                            Icon(
+                                                activeTemplate.icon,
+                                                contentDescription = null,
+                                                tint = Color(0xFF007AFF),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Default.Build,
+                                                contentDescription = null,
+                                                tint = Color(0xFF007AFF),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(end = 4.dp)
+                                        ) {
+                                            if (activeTemplate != null) {
+                                                IconButton(
+                                                    onClick = {
+                                                        selectedTemplateInternal = null
+                                                        templateDropdownExpanded = false
+                                                        // Clear template loaded flag to allow re-selection
+                                                        isTemplateLoaded = false
+                                                        // Clear phases
+                                                        phases.clear()
+                                                        phases.add(PhaseDraft())
+                                                    },
+                                                    modifier = Modifier.size(24.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Close,
+                                                        contentDescription = "Clear Template",
+                                                        tint = Color(0xFF8E8E93),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                Icons.Default.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                tint = Color.Gray,
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .rotate(if (templateDropdownExpanded) 180f else 0f)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor()
+                                        .padding(start = 70.dp)
+                                        .clickable { templateDropdownExpanded = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Color.White,
+                                        unfocusedContainerColor = Color.White,
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        focusedTextColor = if (activeTemplate != null) Color.Black else Color(0xFF8E8E93),
+                                        unfocusedTextColor = if (activeTemplate != null) Color.Black else Color(0xFF8E8E93)
+                                    )
+                                )
+                            }
+                            ExposedDropdownMenu(
+                                expanded = templateDropdownExpanded,
+                                onDismissRequest = { templateDropdownExpanded = false },
+                                modifier = Modifier.background(Color.White)
+                            ) {
+                                if (availableTemplates.isEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("No templates available") },
+                                        onClick = { }
+                                    )
+                                } else {
+                                    availableTemplates.forEachIndexed { index, template ->
+                                        val isSelected = activeTemplate?.id == template.id
+                                        DropdownMenuItem(
+                                            text = { 
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Icon(
+                                                            template.icon,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFF007AFF),
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                        Text(
+                                                            text = template.name,
+                                                            color = if (isSelected) Color(0xFF007AFF) else Color.Black,
+                                                            fontSize = 17.sp,
+                                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
+                                                        )
+                                                    }
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            Icons.Default.Check,
+                                                            contentDescription = "Selected",
+                                                            tint = Color(0xFF007AFF),
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedTemplateInternal = template
+                                                templateDropdownExpanded = false
+                                                // Reset template loaded flag to allow loading
+                                                isTemplateLoaded = false
+                                                android.util.Log.d("NewProjectScreen", "✅ Template selected: ${template.name}")
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                            colors = MenuDefaults.itemColors(
+                                                textColor = if (isSelected) Color(0xFF007AFF) else Color.Black
+                                            )
+                                        )
+                                        if (index < availableTemplates.size - 1) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 0.dp),
+                                                color = Color(0xFFE5E5EA),
+                                                thickness = 1.dp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 
                 // View Draft Project Creations Banner
@@ -1357,7 +1554,7 @@ fun NewProjectScreen(
                         }
                         
                         // Template description (if template is selected)
-                        selectedTemplate?.let { template ->
+                        activeTemplate?.let { template ->
                             val templateDescription = getTemplateDescription(template.name)
                             Text(
                                 text = templateDescription,
@@ -3114,7 +3311,7 @@ fun NewProjectScreen(
                 
                 // Categories section removed as per user request
                 
-                // Review Button - iOS Style
+                // Review Button - iOS Style (matching search field padding)
                 Button(
                     onClick = {
                         // Always allow clicking - validation will handle missing fields
@@ -3160,19 +3357,33 @@ fun NewProjectScreen(
                     enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .height(56.dp)
+                    .padding(horizontal=16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isLoading) Color(0xFF8E8E93) else Color(0xFF007AFF),
                         disabledContainerColor = Color(0xFF8E8E93)
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(
-                        text = "Review",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.reviewproject),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Review Project",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
                 }
                 
                 // Error Message
