@@ -44,12 +44,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.deeksha.avr.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2233,7 +2237,7 @@ fun ProductionHeadProjectCardWithStatus(
         }
 
         // Project Name Dialog
-        if (showProjectNameDialog) {
+        /*if (showProjectNameDialog) {
             Dialog(onDismissRequest = { showProjectNameDialog = false }) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -2291,6 +2295,69 @@ fun ProductionHeadProjectCardWithStatus(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
+                        )
+                    }
+                }
+            }
+        }*/
+        if (showProjectNameDialog) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, 120), // Adjust Y to move it above or below
+                onDismissRequest = { showProjectNameDialog = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                // The actual Popover UI (ProjectNamePopoverView equivalent)
+                Box(
+                    modifier = Modifier
+                        .width(IntrinsicSize.Max) // Ensures children define the width
+                        .shadow(8.dp, RoundedCornerShape(12.dp))
+                        .background(Color.White, RoundedCornerShape(12.dp))
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.width(IntrinsicSize.Max)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor)
+                                    //.padding(bottom=8.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = statusText.uppercase(),
+                                color = Color.Black,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                /*modifier = Modifier.padding(bottom = 4.dp)*/
+                            )
+                        }
+
+                        // REMOVED .fillMaxWidth() here
+                        HorizontalDivider(
+                            color = Color(0xFFE5E5EA),
+                            thickness = 1.dp
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Project Name",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color.Gray,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                        Text(
+                            text = project.name,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
