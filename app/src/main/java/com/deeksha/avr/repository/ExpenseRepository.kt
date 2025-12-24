@@ -85,7 +85,8 @@ class ExpenseRepository @Inject constructor(
             awaitClose { }
             return@callbackFlow
         }
-        
+        val userId = projectRepository.getCurrentUserIdentifier()
+        Log.w("ExpenseRepository", "getting expenses for $userId")
         val listener = firestore.collection("customers")
             .document(customerId)
             .collection("projects")

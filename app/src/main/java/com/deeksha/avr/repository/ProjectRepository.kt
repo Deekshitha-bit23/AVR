@@ -690,6 +690,46 @@ class ProjectRepository @Inject constructor(
         }
     }
     
+   /**
+     * Get current user's identifier
+     * - Fetches current user from Firebase Authentication
+     * - IF phone number exists: returns it starting from index 3 (removes first 3 chars like "+91")
+     * - ELSE returns the User UID
+     */
+    fun getCurrentUserIdentifier(): String? {
+        return try {
+            val firebaseUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            
+            if (firebaseUser == null) {
+                android.util.Log.w("ProjectRepository", "⚠️ No Firebase user found")
+                return null
+            }
+
+            val phoneNumber = firebaseUser.phoneNumber
+
+            if (!phoneNumber.isNullOrBlank()) {
+                // Safety check: Ensure string is long enough before slicing
+                if (phoneNumber.length > 3) {
+                    val slicedNumber = phoneNumber.substring(3)
+                    android.util.Log.d("ProjectRepository", "✅ User identified by Phone (sliced): $slicedNumber")
+                    return slicedNumber
+                } else {
+                    // Fallback if number is unusually short (e.g. just "+91")
+                    android.util.Log.w("ProjectRepository", "⚠️ Phone number too short to slice, returning original: $phoneNumber")
+                    return phoneNumber
+                }
+            } else {
+                // Return UID if phone is null
+                val uid = firebaseUser.uid
+                android.util.Log.d("ProjectRepository", "✅ User identified by UID: $uid")
+                return uid
+            }
+
+        } catch (e: Exception) {
+            android.util.Log.e("ProjectRepository", "❌ Error getting user identifier: ${e.message}", e)
+            null
+        }
+    }
     /**
      * Add a phase override request to Firebase
      * Path: customers/{customerId}/Projects/{projectId}/phases/{phaseId}/requests/{requestId}
