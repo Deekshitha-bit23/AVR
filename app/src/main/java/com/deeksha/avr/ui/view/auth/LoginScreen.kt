@@ -170,7 +170,7 @@ fun LoginScreen(
 //                                when (authState.user?.role) {
 //                                    com.deeksha.avr.model.UserRole.USER -> onNavigateToRole(com.deeksha.avr.model.UserRole.USER)
 //                                    com.deeksha.avr.model.UserRole.APPROVER -> onNavigateToRole(com.deeksha.avr.model.UserRole.APPROVER)
-//                                    com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> onNavigateToRole(com.deeksha.avr.model.UserRole.PRODUCTION_HEAD)
+//                                    com.deeksha.avr.model.UserRole.BUSINESS_HEAD -> onNavigateToRole(com.deeksha.avr.model.UserRole.BUSINESS_HEAD)
 //                                    com.deeksha.avr.model.UserRole.ADMIN -> onNavigateToRole(com.deeksha.avr.model.UserRole.ADMIN)
 //                                    else -> {}
 //                                }

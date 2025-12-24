@@ -65,24 +65,24 @@ import com.deeksha.avr.ui.view.user.AllExpensesScreen
 import com.deeksha.avr.ui.view.user.TrackSubmissionsScreen
 import com.deeksha.avr.ui.view.user.UserDashboardScreen
 import com.deeksha.avr.ui.view.user.UserExpenseChatScreen
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadProjectSelectionScreen
-import com.deeksha.avr.ui.view.productionhead.CreateUserScreen
-import com.deeksha.avr.ui.view.productionhead.NewProjectScreen
-import com.deeksha.avr.ui.view.productionhead.ReviewProjectScreen
-import com.deeksha.avr.ui.view.productionhead.DraftProjectsScreen
-import com.deeksha.avr.ui.view.productionhead.EditProjectScreen
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadMainScreen
-import com.deeksha.avr.ui.view.productionhead.ViewAllUsersScreen
-import com.deeksha.avr.ui.view.productionhead.RoleManagementScreen
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadDashboard
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadPendingApprovals
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadProjectDashboard
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadReports
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadAnalytics
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadOverallReports
-import com.deeksha.avr.ui.view.productionhead.ProductionHeadCategoryDetail
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
-import com.deeksha.avr.ui.view.productionhead.DelegationScreen
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadProjectSelectionScreen
+import com.deeksha.avr.ui.view.businesshead.CreateUserScreen
+import com.deeksha.avr.ui.view.businesshead.NewProjectScreen
+import com.deeksha.avr.ui.view.businesshead.ReviewProjectScreen
+import com.deeksha.avr.ui.view.businesshead.DraftProjectsScreen
+import com.deeksha.avr.ui.view.businesshead.EditProjectScreen
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadMainScreen
+import com.deeksha.avr.ui.view.businesshead.ViewAllUsersScreen
+import com.deeksha.avr.ui.view.businesshead.RoleManagementScreen
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadDashboard
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadPendingApprovals
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadProjectDashboard
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadReports
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadAnalytics
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadOverallReports
+import com.deeksha.avr.ui.view.businesshead.BusinessHeadCategoryDetail
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
+import com.deeksha.avr.ui.view.businesshead.DelegationScreen
 import com.deeksha.avr.viewmodel.AuthViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.repository.ProjectRepository
@@ -171,7 +171,7 @@ fun AppNavHost(
                         launchSingleTop = true
                         restoreState = true
                     }
-                    UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
+                    UserRole.BUSINESS_HEAD -> navController.navigate(Screen.BusinessHeadDashboard.route) {
                         popUpTo(navController.graph.startDestinationId) { inclusive = false }
                         launchSingleTop = true
                         restoreState = true
@@ -233,7 +233,7 @@ fun AppNavHost(
                             launchSingleTop = true
                             restoreState = true
                         }
-                        UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
+                        UserRole.BUSINESS_HEAD -> navController.navigate(Screen.BusinessHeadDashboard.route) {
                             popUpTo(navController.graph.startDestinationId) { inclusive = false }
                             launchSingleTop = true
                             restoreState = true
@@ -317,7 +317,7 @@ fun AppNavHost(
                                 launchSingleTop = true
                                 restoreState = true
                             }
-                            UserRole.PRODUCTION_HEAD -> navController.navigate(Screen.ProductionHeadDashboard.route) {
+                            UserRole.BUSINESS_HEAD -> navController.navigate(Screen.BusinessHeadDashboard.route) {
                                 popUpTo(navController.graph.startDestinationId) { inclusive = false }
                                 launchSingleTop = true
                                 restoreState = true
@@ -387,19 +387,19 @@ fun AppNavHost(
             val userRole = currentUser?.role?.name ?: ""
             val currentUserId = currentUser?.phone ?: currentUser?.uid ?: ""
             
-            // Check if user is Production Head - use both enum name and string comparison for robustness
-            val isProductionHead = userRole == "PRODUCTION_HEAD" || 
-                                  currentUser?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD
+            // Check if user is Business Head - use both enum name and string comparison for robustness
+            val isBusinessHead = userRole == "BUSINESS_HEAD" || 
+                                  currentUser?.role == com.deeksha.avr.model.UserRole.BUSINESS_HEAD
             
-            // For Production Head, ALWAYS show ProjectNotificationListScreen with three sections
-            if (isProductionHead) {
+            // For Business Head, ALWAYS show ProjectNotificationListScreen with three sections
+            if (isBusinessHead) {
                 ProjectNotificationListScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToProject = { projectId ->
-                        navController.navigate(Screen.ProductionHeadProjectDashboard.createRoute(projectId))
+                        navController.navigate(Screen.BusinessHeadProjectDashboard.createRoute(projectId))
                     },
                     onNavigateToPendingApprovals = { projectId ->
-                        navController.navigate(Screen.ProductionHeadProjectPendingApprovals.createRoute(projectId))
+                        navController.navigate(Screen.BusinessHeadProjectPendingApprovals.createRoute(projectId))
                     },
                     onNavigateToNewProjectForResubmission = { projectId ->
                         navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
@@ -408,7 +408,7 @@ fun AppNavHost(
                         // Not used - bottom sheet is shown instead
                     },
                     currentUserId = currentUserId,
-                    userRole = userRole.ifEmpty { "PRODUCTION_HEAD" }, // Fallback to ensure role is set
+                    userRole = userRole.ifEmpty { "BUSINESS_HEAD" }, // Fallback to ensure role is set
                     authViewModel = authViewModel
                 )
             } else {
@@ -1250,11 +1250,11 @@ fun AppNavHost(
             )
         }
         
-        // Production Head Flow - Complete with all Approver functionality
-        composable(Screen.ProductionHeadProjectSelection.route) {
-            ProductionHeadProjectSelectionScreen(
+        // Business Head Flow - Complete with all Approver functionality
+        composable(Screen.BusinessHeadProjectSelection.route) {
+            BusinessHeadProjectSelectionScreen(
                 onProjectSelected = { projectId ->
-                    navController.navigate(Screen.ProductionHeadProjectDashboard.createRoute(projectId))
+                    navController.navigate(Screen.BusinessHeadProjectDashboard.createRoute(projectId))
                 },
                 onCreateUser = {
                     navController.navigate(Screen.CreateUser.route)
@@ -1271,10 +1271,10 @@ fun AppNavHost(
                     navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
                 },
                 onNavigateToDashboard = {
-                    navController.navigate(Screen.ProductionHeadDashboard.route)
+                    navController.navigate(Screen.BusinessHeadDashboard.route)
                 },
                 onNavigateToOverallReports = {
-                    navController.navigate(Screen.ProductionHeadOverallReports.route)
+                    navController.navigate(Screen.BusinessHeadOverallReports.route)
                 },
                 onNavigateToNotifications = {
                     navController.navigate(Screen.NotificationList.route)
@@ -1299,10 +1299,10 @@ fun AppNavHost(
             )
         }
         
-        composable(Screen.ProductionHeadDashboard.route) {
-            ProductionHeadMainScreen(
+        composable(Screen.BusinessHeadDashboard.route) {
+            BusinessHeadMainScreen(
                 onNavigateToProject = { projectId ->
-                    navController.navigate(Screen.ProductionHeadProjectDashboard.createRoute(projectId))
+                    navController.navigate(Screen.BusinessHeadProjectDashboard.createRoute(projectId))
                 },
                 onNavigateToCreateUser = {
                     navController.navigate(Screen.CreateUser.route)
@@ -1323,7 +1323,7 @@ fun AppNavHost(
                     navController.navigate(Screen.NewProjectWithId.createRoute(projectId))
                 },
                 onNavigateToOverallReports = {
-                    navController.navigate(Screen.ProductionHeadOverallReports.route)
+                    navController.navigate(Screen.BusinessHeadOverallReports.route)
                 },
                 onNavigateToNotifications = {
                     navController.navigate(Screen.NotificationList.route)
@@ -1340,24 +1340,24 @@ fun AppNavHost(
         }
         
         composable(
-            route = Screen.ProductionHeadProjectDashboard.route,
+            route = Screen.BusinessHeadProjectDashboard.route,
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
-            ProductionHeadProjectDashboard(
+            BusinessHeadProjectDashboard(
                 projectId = projectId,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToPendingApprovals = {
-                    navController.navigate(Screen.ProductionHeadProjectPendingApprovals.createRoute(projectId))
+                    navController.navigate(Screen.BusinessHeadProjectPendingApprovals.createRoute(projectId))
                 },
                 onNavigateToAddExpense = { projectId ->
                     navController.navigate(Screen.AddExpense.createRoute(projectId))
                 },
                 onNavigateToReports = { 
-                    navController.navigate(Screen.ProductionHeadReports.createRoute(projectId))
+                    navController.navigate(Screen.BusinessHeadReports.createRoute(projectId))
                 },
                 onNavigateToAnalytics = {
-                    navController.navigate(Screen.ProductionHeadAnalytics.createRoute(projectId))
+                    navController.navigate(Screen.BusinessHeadAnalytics.createRoute(projectId))
                 },
                 onNavigateToProjectNotifications = { projectId ->
                     navController.navigate(Screen.ProjectNotifications.createRoute(projectId))
@@ -1388,12 +1388,12 @@ fun AppNavHost(
             )
         }
         
-        composable(Screen.ProductionHeadPendingApprovals.route) {
-            ProductionHeadPendingApprovals(
+        composable(Screen.BusinessHeadPendingApprovals.route) {
+            BusinessHeadPendingApprovals(
                 projectId = null, // Overall pending approvals
                 onNavigateBack = { navController.popBackStack() },
                 onReviewExpense = { expenseId ->
-                    navController.navigate(Screen.ProductionHeadReviewExpense.createRoute(expenseId))
+                    navController.navigate(Screen.BusinessHeadReviewExpense.createRoute(expenseId))
                 },
                 onNavigateToExpenseChat = { expenseId ->
                     navController.navigate(Screen.ApproverExpenseChat.createRoute(expenseId))
@@ -1402,15 +1402,15 @@ fun AppNavHost(
         }
         
         composable(
-            route = Screen.ProductionHeadProjectPendingApprovals.route,
+            route = Screen.BusinessHeadProjectPendingApprovals.route,
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
-            ProductionHeadPendingApprovals(
+            BusinessHeadPendingApprovals(
                 projectId = projectId, // Project-specific pending approvals
                 onNavigateBack = { navController.popBackStack() },
                 onReviewExpense = { expenseId ->
-                    navController.navigate(Screen.ProductionHeadReviewExpense.createRoute(expenseId))
+                    navController.navigate(Screen.BusinessHeadReviewExpense.createRoute(expenseId))
                 },
                 onNavigateToExpenseChat = { expenseId ->
                     navController.navigate(Screen.ApproverExpenseChat.createRoute(expenseId))
@@ -1419,7 +1419,7 @@ fun AppNavHost(
         }
         
         composable(
-            route = Screen.ProductionHeadReviewExpense.route,
+            route = Screen.BusinessHeadReviewExpense.route,
             arguments = listOf(navArgument("expenseId") { type = NavType.StringType })
         ) { backStackEntry ->
             val expenseId = backStackEntry.arguments?.getString("expenseId") ?: ""
@@ -1430,29 +1430,29 @@ fun AppNavHost(
         }
         
         composable(
-            route = Screen.ProductionHeadReports.route,
+            route = Screen.BusinessHeadReports.route,
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
-            ProductionHeadReports(
+            BusinessHeadReports(
                 projectId = projectId,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
         
         composable(
-            route = Screen.ProductionHeadAnalytics.route,
+            route = Screen.BusinessHeadAnalytics.route,
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
-            ProductionHeadAnalytics(
+            BusinessHeadAnalytics(
                 projectId = projectId,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
         
         composable(
-            route = Screen.ProductionHeadCategoryDetail.route,
+            route = Screen.BusinessHeadCategoryDetail.route,
             arguments = listOf(
                 navArgument("projectId") { type = NavType.StringType },
                 navArgument("categoryName") { type = NavType.StringType }
@@ -1460,18 +1460,18 @@ fun AppNavHost(
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
             val categoryName = backStackEntry.arguments?.getString("categoryName") ?: ""
-            ProductionHeadCategoryDetail(
+            BusinessHeadCategoryDetail(
                 projectId = projectId,
                 categoryName = categoryName,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
         
-        composable(Screen.ProductionHeadOverallReports.route) {
-            ProductionHeadOverallReports(
+        composable(Screen.BusinessHeadOverallReports.route) {
+            BusinessHeadOverallReports(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToProject = { projectId ->
-                    navController.navigate(Screen.ProductionHeadProjectDashboard.createRoute(projectId))
+                    navController.navigate(Screen.BusinessHeadProjectDashboard.createRoute(projectId))
                 }
             )
         }
@@ -1483,9 +1483,9 @@ fun AppNavHost(
                     navController.popBackStack()
                 },
                 onUserCreated = { 
-                    // Navigate back to Production Head Dashboard after creating user
-                    navController.navigate(Screen.ProductionHeadDashboard.route) {
-                        popUpTo(Screen.ProductionHeadDashboard.route) { inclusive = false }
+                    // Navigate back to Business Head Dashboard after creating user
+                    navController.navigate(Screen.BusinessHeadDashboard.route) {
+                        popUpTo(Screen.BusinessHeadDashboard.route) { inclusive = false }
                     }
                 }
             )
@@ -1517,7 +1517,7 @@ fun AppNavHost(
         ) { backStackEntry ->
             android.util.Log.d("AppNavHost", "🎯 NewProjectWithDraft composable called!")
             val draftId = backStackEntry.arguments?.getString("draftId")
-            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            val viewModel: BusinessHeadViewModel = hiltViewModel()
             
             android.util.Log.d("AppNavHost", "📥 Loading NewProject with draft ID: $draftId")
             android.util.Log.d("AppNavHost", "📥 Route: ${backStackEntry.destination.route}")
@@ -1553,7 +1553,7 @@ fun AppNavHost(
             arguments = listOf(navArgument("projectId") { type = NavType.StringType })
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId") ?: ""
-            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            val viewModel: BusinessHeadViewModel = hiltViewModel()
             
             // Set projectIdForResubmission in ViewModel
             LaunchedEffect(projectId) {
@@ -1589,7 +1589,7 @@ fun AppNavHost(
         composable(Screen.NewProject.route) { backStackEntry ->
             android.util.Log.d("AppNavHost", "⚠️ Regular NewProject route called (not draft route)")
             // This ViewModel instance will be the source of truth for review data.
-            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            val viewModel: BusinessHeadViewModel = hiltViewModel()
             val savedStateHandle = backStackEntry.savedStateHandle
             
             // Observe loadDraftId from savedStateHandle - use a key to force recomposition
@@ -1662,7 +1662,7 @@ fun AppNavHost(
         // Select Template Screen
         composable(Screen.SelectTemplate.route) {
             val projectViewModel: ProjectViewModel = hiltViewModel()
-            com.deeksha.avr.ui.view.productionhead.SelectTemplateScreen(
+            com.deeksha.avr.ui.view.businesshead.SelectTemplateScreen(
                 onDismiss = { navController.popBackStack() },
                 onTemplateSelected = { template ->
                     // Navigate to NewProject with template ID
@@ -1685,7 +1685,7 @@ fun AppNavHost(
             arguments = listOf(navArgument("templateId") { type = NavType.StringType })
         ) { backStackEntry ->
             val templateId = backStackEntry.arguments?.getString("templateId") ?: ""
-            val viewModel: ProductionHeadViewModel = hiltViewModel()
+            val viewModel: BusinessHeadViewModel = hiltViewModel()
             
             // Find template and pre-fill NewProjectScreen
             val template = com.deeksha.avr.model.ProjectTemplates.templates.find { it.id == templateId }
@@ -1731,7 +1731,7 @@ fun AppNavHost(
                     }
                 }
             }
-            val viewModel: ProductionHeadViewModel = hiltViewModel(parentEntry)
+            val viewModel: BusinessHeadViewModel = hiltViewModel(parentEntry)
             val reviewData by viewModel.reviewData.collectAsState()
             val projectIdForResubmission = viewModel.projectIdForResubmission
             

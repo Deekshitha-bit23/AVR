@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +42,7 @@ import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadPendingApprovals(
+fun BusinessHeadPendingApprovals(
     projectId: String? = null, // Optional project ID for project-specific approvals
     onNavigateBack: () -> Unit,
     onReviewExpense: (String) -> Unit,

@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import android.R.attr.onClick
 import android.R.attr.shape
@@ -69,7 +69,7 @@ import com.deeksha.avr.model.ContractorMode
 import com.deeksha.avr.model.LineItem
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.PhaseDraft
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.utils.ProjectDraftManager
 import com.deeksha.avr.model.ProjectDraft
@@ -133,7 +133,7 @@ fun NewProjectScreen(
     selectedDraftId: String? = null,
     projectIdForResubmission: String? = null, // For resubmitting REVIEW REJECTED projects
     selectedTemplate: ProjectTemplate? = null, // For loading from template
-    viewModel: ProductionHeadViewModel = hiltViewModel()
+    viewModel: BusinessHeadViewModel = hiltViewModel()
 ) {
     var projectName by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }

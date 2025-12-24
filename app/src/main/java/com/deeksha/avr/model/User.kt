@@ -13,12 +13,12 @@ data class User(
     @PropertyName("assignedProjects") val assignedProjects: List<String> = emptyList(),
     @PropertyName("deviceInfo") val deviceInfo: DeviceInfo = DeviceInfo(),
     @PropertyName("notificationPreferences") val notificationPreferences: NotificationPreferences = NotificationPreferences(),
-    @PropertyName("customerId") val customerId: String? = null // Customer ID (Production Head's UID) who created this user
+    @PropertyName("customerId") val customerId: String? = null // Customer ID (Business Head's UID) who created this user
 )
 
 enum class UserRole {
     USER,
     APPROVER, 
     ADMIN,
-    PRODUCTION_HEAD
+    BUSINESS_HEAD
 } 

@@ -84,8 +84,8 @@ sealed class Screen(val route: String) {
     object ManageProjects : Screen("manage_projects")
     object Reports : Screen("reports")
     
-    // Production Head Flow Screens
-    object ProductionHeadProjectSelection : Screen("production_head_project_selection")
+    // Business Head Flow Screens
+    object BusinessHeadProjectSelection : Screen("business_head_project_selection")
     object CreateUser : Screen("create_user")
     object ViewAllUsers : Screen("view_all_users")
     object RoleManagement : Screen("role_management")
@@ -106,28 +106,28 @@ sealed class Screen(val route: String) {
         fun createRoute(projectId: String) = "edit_project/$projectId"
     }
     
-    // Production Head Approval Flow (same functionality as Approver)
-    object ProductionHeadDashboard : Screen("production_head_dashboard")
-    object ProductionHeadPendingApprovals : Screen("production_head_pending_approvals")
-    object ProductionHeadProjectPendingApprovals : Screen("production_head_project_pending_approvals/{projectId}") {
-        fun createRoute(projectId: String) = "production_head_project_pending_approvals/$projectId"
+    // Business Head Approval Flow (same functionality as Approver)
+    object BusinessHeadDashboard : Screen("business_head_dashboard")
+    object BusinessHeadPendingApprovals : Screen("business_head_pending_approvals")
+    object BusinessHeadProjectPendingApprovals : Screen("business_head_project_pending_approvals/{projectId}") {
+        fun createRoute(projectId: String) = "business_head_project_pending_approvals/$projectId"
     }
-    object ProductionHeadReviewExpense : Screen("production_head_review_expense/{expenseId}") {
-        fun createRoute(expenseId: String) = "production_head_review_expense/$expenseId"
+    object BusinessHeadReviewExpense : Screen("business_head_review_expense/{expenseId}") {
+        fun createRoute(expenseId: String) = "business_head_review_expense/$expenseId"
     }
-    object ProductionHeadProjectDashboard : Screen("production_head_project_dashboard/{projectId}") {
-        fun createRoute(projectId: String) = "production_head_project_dashboard/$projectId"
+    object BusinessHeadProjectDashboard : Screen("business_head_project_dashboard/{projectId}") {
+        fun createRoute(projectId: String) = "business_head_project_dashboard/$projectId"
     }
-    object ProductionHeadReports : Screen("production_head_reports/{projectId}") {
-        fun createRoute(projectId: String) = "production_head_reports/$projectId"
+    object BusinessHeadReports : Screen("business_head_reports/{projectId}") {
+        fun createRoute(projectId: String) = "business_head_reports/$projectId"
     }
-    object ProductionHeadAnalytics : Screen("production_head_analytics/{projectId}") {
-        fun createRoute(projectId: String) = "production_head_analytics/$projectId"
+    object BusinessHeadAnalytics : Screen("business_head_analytics/{projectId}") {
+        fun createRoute(projectId: String) = "business_head_analytics/$projectId"
     }
-    object ProductionHeadCategoryDetail : Screen("production_head_category_detail/{projectId}/{categoryName}") {
-        fun createRoute(projectId: String, categoryName: String) = "production_head_category_detail/$projectId/$categoryName"
+    object BusinessHeadCategoryDetail : Screen("business_head_category_detail/{projectId}/{categoryName}") {
+        fun createRoute(projectId: String, categoryName: String) = "business_head_category_detail/$projectId/$categoryName"
     }
-    object ProductionHeadOverallReports : Screen("production_head_overall_reports")
+    object BusinessHeadOverallReports : Screen("business_head_overall_reports")
     object Delegation : Screen("delegation/{projectId}") {
         fun createRoute(projectId: String) = "delegation/$projectId"
     }
@@ -139,4 +139,4 @@ sealed class Screen(val route: String) {
     object Chat : Screen("chat/{projectId}/{chatId}/{otherUserName}") {
         fun createRoute(projectId: String, chatId: String, otherUserName: String) = "chat/$projectId/$chatId/$otherUserName"
     }
-} 
+}

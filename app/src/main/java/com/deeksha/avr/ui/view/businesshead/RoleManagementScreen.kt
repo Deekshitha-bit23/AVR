@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -59,7 +59,7 @@ fun RoleManagementScreen(
             )
         ),
         RoleInfo(
-            role = UserRole.PRODUCTION_HEAD,
+            role = UserRole.BUSINESS_HEAD,
             name = "Production Head",
             icon = Icons.Default.Star,
             iconColor = Color(0xFF9C27B0),

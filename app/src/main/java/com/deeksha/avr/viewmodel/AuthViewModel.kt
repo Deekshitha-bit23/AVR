@@ -155,7 +155,7 @@ class AuthViewModel @Inject constructor(
                     setAuthenticatedUser(user, isDevelopmentSkip = false)
                     
                     // Save FCM token for cached user
-                    if (user.role == UserRole.PRODUCTION_HEAD) {
+                    if (user.role == UserRole.BUSINESS_HEAD) {
                         // For production heads, use customerId if available, otherwise fallback to uid
                         val customerId = user.customerId ?: user.uid
                         if (customerId.isNotBlank()) {
@@ -534,7 +534,7 @@ class AuthViewModel @Inject constructor(
                     viewModelScope.launch {
                         try {
                             // For production head, save FCM token to customers collection FCMlist
-                            if (user.role == UserRole.PRODUCTION_HEAD) {
+                            if (user.role == UserRole.BUSINESS_HEAD) {
                                 // Use customerId if available, otherwise fallback to uid
                                 val customerId = user.customerId ?: user.uid
                                 if (customerId.isNotBlank()) {
@@ -605,7 +605,7 @@ class AuthViewModel @Inject constructor(
         // This is important to prevent receiving notifications after logout
         try {
             // For production head, remove from customers FCMlist first
-            if (userRole == UserRole.PRODUCTION_HEAD) {
+            if (userRole == UserRole.BUSINESS_HEAD) {
                 // Use customerId if available, otherwise fallback to uid
                 val customerId = currentUser?.customerId ?: userUid
                 if (customerId.isNotBlank()) {
@@ -727,7 +727,7 @@ class AuthViewModel @Inject constructor(
                     viewModelScope.launch {
                         try {
                             // For production head, save FCM token to customers collection FCMlist
-                            if (user.role == UserRole.PRODUCTION_HEAD) {
+                            if (user.role == UserRole.BUSINESS_HEAD) {
                                 // Use customerId if available, otherwise fallback to uid
                                 val customerId = user.customerId ?: user.uid
                                 if (customerId.isNotBlank()) {
@@ -913,7 +913,7 @@ class AuthViewModel @Inject constructor(
                 viewModelScope.launch {
                     try {
                         // For production head, save FCM token to customers collection FCMlist
-                        if (testUser.role == UserRole.PRODUCTION_HEAD) {
+                        if (testUser.role == UserRole.BUSINESS_HEAD) {
                             // Use customerId if available, otherwise fallback to uid
                             val customerId = testUser.customerId ?: testUser.uid
                             if (customerId.isNotBlank()) {

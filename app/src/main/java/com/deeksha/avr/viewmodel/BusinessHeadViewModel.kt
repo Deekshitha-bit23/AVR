@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class ProductionHeadViewModel @Inject constructor(
+class BusinessHeadViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val projectRepository: ProjectRepository,
     private val notificationRepository: NotificationRepository
@@ -132,7 +132,7 @@ class ProductionHeadViewModel @Inject constructor(
             teamMembers = teamMembers
         )
         
-        android.util.Log.d("ProductionHeadViewModel", "✅ Review data set successfully")
+        android.util.Log.d("BusinessHeadViewModel", "✅ Review data set successfully")
     }
     
     init {
@@ -150,7 +150,7 @@ class ProductionHeadViewModel @Inject constructor(
                 val currentCustomerId = firebaseUser?.uid
                 
                 if (currentCustomerId == null) {
-                    android.util.Log.e("ProductionHeadViewModel", "❌ No current user found for loading phases")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ No current user found for loading phases")
                     _allExistingPhases.value = emptyList()
                     return@launch
                 }
@@ -165,14 +165,14 @@ class ProductionHeadViewModel @Inject constructor(
                         val phases = projectRepository.getPhasesForProject(project.id ?: "")
                         allPhases.addAll(phases)
                     } catch (e: Exception) {
-                        android.util.Log.e("ProductionHeadViewModel", "Error loading phases for project ${project.id}")
+                        android.util.Log.e("BusinessHeadViewModel", "Error loading phases for project ${project.id}")
                     }
                 }
                 
                 _allExistingPhases.value = allPhases
-                android.util.Log.d("ProductionHeadViewModel", "✅ Loaded ${allPhases.size} phases from ${allProjects.size} projects")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Loaded ${allPhases.size} phases from ${allProjects.size} projects")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error loading all existing phases: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error loading all existing phases: ${e.message}", e)
                 _allExistingPhases.value = emptyList()
             }
         }
@@ -189,7 +189,7 @@ class ProductionHeadViewModel @Inject constructor(
                 val currentCustomerId = firebaseUser?.uid
                 
                 if (currentCustomerId == null) {
-                    android.util.Log.e("ProductionHeadViewModel", "❌ No current user found")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ No current user found")
                     _availableUsers.value = emptyList()
                     _availableApprovers.value = emptyList()
                     _allUsersForManagement.value = emptyList()
@@ -197,29 +197,29 @@ class ProductionHeadViewModel @Inject constructor(
                     return@launch
                 }
                 
-                android.util.Log.d("ProductionHeadViewModel", "🔄 Loading users for customer: $currentCustomerId")
+                android.util.Log.d("BusinessHeadViewModel", "🔄 Loading users for customer: $currentCustomerId")
                 val users = authRepository.getAllUsers()
-                android.util.Log.d("ProductionHeadViewModel", "📊 Found ${users.size} total users")
+                android.util.Log.d("BusinessHeadViewModel", "📊 Found ${users.size} total users")
                 
                 // Filter users by current customer ID - only show users/approvers belonging to this customer
                 val customerUsers = users.filter { user ->
                     user.customerId == currentCustomerId || (user.customerId == null && user.uid == currentCustomerId)
                 }
-                android.util.Log.d("ProductionHeadViewModel", "📋 Filtered to ${customerUsers.size} users for customer: $currentCustomerId")
+                android.util.Log.d("BusinessHeadViewModel", "📋 Filtered to ${customerUsers.size} users for customer: $currentCustomerId")
                 
                 // Only expose ACTIVE users to the UI for selection
                 val regularUsers = customerUsers.filter { it.role == UserRole.USER && (it.isActive == true || it.isActive) }
                 val approvers = customerUsers.filter { it.role == UserRole.APPROVER && (it.isActive == true || it.isActive) }
                 
-                android.util.Log.d("ProductionHeadViewModel", "👥 Regular users: ${regularUsers.size}")
-                android.util.Log.d("ProductionHeadViewModel", "✅ Approvers: ${approvers.size}")
+                android.util.Log.d("BusinessHeadViewModel", "👥 Regular users: ${regularUsers.size}")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Approvers: ${approvers.size}")
                 
                 regularUsers.forEach { user ->
-                    android.util.Log.d("ProductionHeadViewModel", "  👤 User: ${user.name} (${user.uid}) - customerId: ${user.customerId}")
+                    android.util.Log.d("BusinessHeadViewModel", "  👤 User: ${user.name} (${user.uid}) - customerId: ${user.customerId}")
                 }
                 
                 approvers.forEach { approver ->
-                    android.util.Log.d("ProductionHeadViewModel", "  ✅ Approver: ${approver.name} (${approver.uid}) - customerId: ${approver.customerId}")
+                    android.util.Log.d("BusinessHeadViewModel", "  ✅ Approver: ${approver.name} (${approver.uid}) - customerId: ${approver.customerId}")
                 }
                 
                 _availableUsers.value = regularUsers
@@ -230,9 +230,9 @@ class ProductionHeadViewModel @Inject constructor(
                 val allApprovers = customerUsers.filter { it.role == UserRole.APPROVER }
                 _allUsersForManagement.value = allRegularUsers + allApprovers
                 
-                android.util.Log.d("ProductionHeadViewModel", "✅ Successfully loaded users")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Successfully loaded users")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error loading users: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error loading users: ${e.message}", e)
                 _error.value = "Failed to load users: ${e.message}"
             } finally {
                 if (showLoading) {
@@ -246,7 +246,7 @@ class ProductionHeadViewModel @Inject constructor(
         viewModelScope.launch {
             // Update local state immediately without showing loading
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🔄 Updating user active status: $phoneNumber to $isActive")
+                android.util.Log.d("BusinessHeadViewModel", "🔄 Updating user active status: $phoneNumber to $isActive")
                 
                 // Get user's UID before updating
                 val userToUpdate = _allUsersForManagement.value.find { it.phone == phoneNumber }
@@ -270,29 +270,29 @@ class ProductionHeadViewModel @Inject constructor(
                 // Update Firebase in the background
                 val result = authRepository.updateUserActiveStatus(phoneNumber, isActive)
                 if (result.isSuccess) {
-                    android.util.Log.d("ProductionHeadViewModel", "✅ User active status updated successfully in Firebase")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ User active status updated successfully in Firebase")
                     
                     // If disabling the user, remove them from all projects
                     if (!isActive && userId.isNotEmpty()) {
-                        android.util.Log.d("ProductionHeadViewModel", "🔄 Removing user from all projects")
+                        android.util.Log.d("BusinessHeadViewModel", "🔄 Removing user from all projects")
                         val removeResult = projectRepository.removeUserFromAllProjects(userId)
                         if (removeResult.isSuccess) {
                             val removedCount = removeResult.getOrNull() ?: 0
-                            android.util.Log.d("ProductionHeadViewModel", "✅ Successfully removed user from $removedCount project(s)")
+                            android.util.Log.d("BusinessHeadViewModel", "✅ Successfully removed user from $removedCount project(s)")
                         } else {
-                            android.util.Log.e("ProductionHeadViewModel", "❌ Failed to remove user from projects")
+                            android.util.Log.e("BusinessHeadViewModel", "❌ Failed to remove user from projects")
                         }
                     }
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Failed to update user status"
-                    android.util.Log.e("ProductionHeadViewModel", "❌ User active status update failed: $errorMsg")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ User active status update failed: $errorMsg")
                     
                     // Revert the local changes on error
                     loadUsers()
                     _error.value = errorMsg
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error updating user active status: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error updating user active status: ${e.message}", e)
                 // Revert the local changes on error
                 loadUsers()
                 _error.value = "Error updating user status: ${e.message}"
@@ -366,7 +366,7 @@ class ProductionHeadViewModel @Inject constructor(
             _error.value = null
             
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🚀 Creating project with PhaseDrafts: $projectName")
+                android.util.Log.d("BusinessHeadViewModel", "🚀 Creating project with PhaseDrafts: $projectName")
                 
                 // Validate inputs
                 if (projectName.isBlank()) {
@@ -411,9 +411,9 @@ class ProductionHeadViewModel @Inject constructor(
                 )
                 
                 if (customerResult.isFailure) {
-                    android.util.Log.w("ProductionHeadViewModel", "⚠️ Customer creation failed: ${customerResult.exceptionOrNull()?.message}, but continuing with UID")
+                    android.util.Log.w("BusinessHeadViewModel", "⚠️ Customer creation failed: ${customerResult.exceptionOrNull()?.message}, but continuing with UID")
                 } else {
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Customer document ensured with UID: $customerId")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Customer document ensured with UID: $customerId")
                 }
                 
                 // Format dates as "dd/MM/yyyy" strings
@@ -443,18 +443,18 @@ class ProductionHeadViewModel @Inject constructor(
                     updatedAt = Timestamp.now()
                 )
                 
-                android.util.Log.d("ProductionHeadViewModel", "📦 Project object created, sending to repository")
+                android.util.Log.d("BusinessHeadViewModel", "📦 Project object created, sending to repository")
                 
                 val result = projectRepository.createProject(project, customerId)
                 if (result.isSuccess) {
                     val createdProjectId = result.getOrNull()
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Project created successfully with ID: $createdProjectId")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Project created successfully with ID: $createdProjectId")
                     
                     val projectWithId = project.copy(id = createdProjectId)
                     
                     // Save phases with departments as separate documents
                     if (!phaseDrafts.isNullOrEmpty() && !createdProjectId.isNullOrEmpty()) {
-                        android.util.Log.d("ProductionHeadViewModel", "📋 Saving ${phaseDrafts.size} phases with departments to project: $createdProjectId")
+                        android.util.Log.d("BusinessHeadViewModel", "📋 Saving ${phaseDrafts.size} phases with departments to project: $createdProjectId")
                         
                         val phaseResult = projectRepository.addPhasesWithDepartmentsToProject(
                             customerId, 
@@ -462,13 +462,13 @@ class ProductionHeadViewModel @Inject constructor(
                             phaseDrafts
                         )
                         if (phaseResult.isSuccess) {
-                            android.util.Log.d("ProductionHeadViewModel", "✅ Successfully saved ${phaseDrafts.size} phases with departments")
+                            android.util.Log.d("BusinessHeadViewModel", "✅ Successfully saved ${phaseDrafts.size} phases with departments")
                         } else {
-                            android.util.Log.e("ProductionHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
+                            android.util.Log.e("BusinessHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
                             _error.value = "Project created but failed to save phases: ${phaseResult.exceptionOrNull()?.message}"
                         }
                     } else {
-                        android.util.Log.w("ProductionHeadViewModel", "⚠️ No phases to save or project ID is null")
+                        android.util.Log.w("BusinessHeadViewModel", "⚠️ No phases to save or project ID is null")
                     }
                     
                     // Send notifications
@@ -481,11 +481,11 @@ class ProductionHeadViewModel @Inject constructor(
                     clearProjectForm()
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Failed to create project"
-                    android.util.Log.e("ProductionHeadViewModel", "❌ Project creation failed: $errorMsg")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ Project creation failed: $errorMsg")
                     _error.value = errorMsg
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error creating project: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error creating project: ${e.message}", e)
                 _error.value = "Error creating project: ${e.message}"
             } finally {
                 _isLoading.value = false
@@ -515,7 +515,7 @@ class ProductionHeadViewModel @Inject constructor(
             _error.value = null
             
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🚀 Creating project: $projectName with ${teamMemberIds.size} members")
+                android.util.Log.d("BusinessHeadViewModel", "🚀 Creating project: $projectName with ${teamMemberIds.size} members")
                 
                 // Validate inputs
                 if (projectName.isBlank()) {
@@ -548,7 +548,7 @@ class ProductionHeadViewModel @Inject constructor(
                 
                 // Use current user's UID as customerId (as per user requirement)
                 val customerId = firebaseUser.uid
-                android.util.Log.d("ProductionHeadViewModel", "✅ Using customer ID (current user UID): $customerId")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Using customer ID (current user UID): $customerId")
                 
                 // Ensure customer document exists with this UID
                 val userEmail = if (currentUser.email.isNotBlank()) {
@@ -568,9 +568,9 @@ class ProductionHeadViewModel @Inject constructor(
                 )
                 
                 if (customerResult.isFailure) {
-                    android.util.Log.w("ProductionHeadViewModel", "⚠️ Customer creation failed: ${customerResult.exceptionOrNull()?.message}, but continuing with UID")
+                    android.util.Log.w("BusinessHeadViewModel", "⚠️ Customer creation failed: ${customerResult.exceptionOrNull()?.message}, but continuing with UID")
                 } else {
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Customer document ensured with UID: $customerId")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Customer document ensured with UID: $customerId")
                 }
                 
                 // Format dates as "dd/MM/yyyy" strings to match iOS model
@@ -600,12 +600,12 @@ class ProductionHeadViewModel @Inject constructor(
                     updatedAt = Timestamp.now()
                 )
                 
-                android.util.Log.d("ProductionHeadViewModel", "📦 Project object created, sending to repository")
+                android.util.Log.d("BusinessHeadViewModel", "📦 Project object created, sending to repository")
                 
                 val result = projectRepository.createProject(project, customerId)
                 if (result.isSuccess) {
                     val createdProjectId = result.getOrNull()
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Project created successfully with ID: $createdProjectId")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Project created successfully with ID: $createdProjectId")
                     
                     // Create project object with the generated ID for notifications
                     val projectWithId = project.copy(id = createdProjectId)
@@ -613,24 +613,24 @@ class ProductionHeadViewModel @Inject constructor(
                     // Save phases if provided - Note: phases parameter is List<Phase> for backward compatibility
                     // But we'll need to handle PhaseDraft separately if needed
                     if (!phases.isNullOrEmpty() && !createdProjectId.isNullOrEmpty()) {
-                        android.util.Log.d("ProductionHeadViewModel", "📋 Saving ${phases.size} phases to project: $createdProjectId")
+                        android.util.Log.d("BusinessHeadViewModel", "📋 Saving ${phases.size} phases to project: $createdProjectId")
                         phases.forEachIndexed { idx, phase ->
                             val phaseBudget = phase.departments.values.sum()
-                            android.util.Log.d("ProductionHeadViewModel", "  Phase ${idx + 1}: ${phase.phaseName} (Budget: $phaseBudget)")
+                            android.util.Log.d("BusinessHeadViewModel", "  Phase ${idx + 1}: ${phase.phaseName} (Budget: $phaseBudget)")
                             phase.departments.forEach { (dept, budget) ->
-                                android.util.Log.d("ProductionHeadViewModel", "    - $dept: $budget")
+                                android.util.Log.d("BusinessHeadViewModel", "    - $dept: $budget")
                             }
                         }
                         
                         val phaseResult = projectRepository.addPhasesToProject(customerId, createdProjectId, phases)
                         if (phaseResult.isSuccess) {
-                            android.util.Log.d("ProductionHeadViewModel", "✅ Successfully saved ${phases.size} phases")
+                            android.util.Log.d("BusinessHeadViewModel", "✅ Successfully saved ${phases.size} phases")
                         } else {
-                            android.util.Log.e("ProductionHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
+                            android.util.Log.e("BusinessHeadViewModel", "❌ Failed to add phases: ${phaseResult.exceptionOrNull()?.message}")
                             _error.value = "Project created but failed to save phases: ${phaseResult.exceptionOrNull()?.message}"
                         }
                     } else {
-                        android.util.Log.w("ProductionHeadViewModel", "⚠️ No phases to save or project ID is null")
+                        android.util.Log.w("BusinessHeadViewModel", "⚠️ No phases to save or project ID is null")
                     }
                     
                     // Send notifications to approvers about the new project
@@ -645,11 +645,11 @@ class ProductionHeadViewModel @Inject constructor(
                     clearProjectForm()
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Failed to create project"
-                    android.util.Log.e("ProductionHeadViewModel", "❌ Project creation failed: $errorMsg")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ Project creation failed: $errorMsg")
                     _error.value = errorMsg
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error creating project: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error creating project: ${e.message}", e)
                 _error.value = "Error creating project: ${e.message}"
             } finally {
                 _isLoading.value = false
@@ -730,14 +730,14 @@ class ProductionHeadViewModel @Inject constructor(
         _departmentBudgets.value = deptBudgets
         calculateTotalAllocated()
         
-        android.util.Log.d("ProductionHeadViewModel", "✅ Preloaded project for editing: ${project.name}")
+        android.util.Log.d("BusinessHeadViewModel", "✅ Preloaded project for editing: ${project.name}")
     }
     
     // Project Edit Methods
     fun loadProjectForEdit(projectId: String) {
         // If project is already loaded and matches, don't reload
         if (_editingProject.value?.id == projectId) {
-            android.util.Log.d("ProductionHeadViewModel", "✅ Project already loaded, skipping reload")
+            android.util.Log.d("BusinessHeadViewModel", "✅ Project already loaded, skipping reload")
             return
         }
         
@@ -759,12 +759,12 @@ class ProductionHeadViewModel @Inject constructor(
                     _departmentBudgets.value = deptBudgets
                     calculateTotalAllocated()
                     
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Loaded project for editing: ${project.name}")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Loaded project for editing: ${project.name}")
                 } else {
                     _error.value = "Project not found"
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error loading project for edit: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error loading project for edit: ${e.message}")
                 _error.value = "Error loading project: ${e.message}"
             } finally {
                 _isLoading.value = false
@@ -777,7 +777,7 @@ class ProductionHeadViewModel @Inject constructor(
         return try {
             projectRepository.getPhasesForProject(projectId)
         } catch (e: Exception) {
-            android.util.Log.e("ProductionHeadViewModel", "❌ Error getting phases: ${e.message}")
+            android.util.Log.e("BusinessHeadViewModel", "❌ Error getting phases: ${e.message}")
             emptyList()
         }
     }
@@ -787,7 +787,7 @@ class ProductionHeadViewModel @Inject constructor(
         return try {
             projectRepository.getPhasesWithDepartmentsForProject(projectId)
         } catch (e: Exception) {
-            android.util.Log.e("ProductionHeadViewModel", "❌ Error getting phases with departments: ${e.message}")
+            android.util.Log.e("BusinessHeadViewModel", "❌ Error getting phases with departments: ${e.message}")
             emptyList()
         }
     }
@@ -798,9 +798,9 @@ class ProductionHeadViewModel @Inject constructor(
             try {
                 val businessType = projectRepository.getCustomerBusinessType()
                 _businessType.value = businessType
-                android.util.Log.d("ProductionHeadViewModel", "✅ Business type loaded: $businessType")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Business type loaded: $businessType")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error loading business type: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error loading business type: ${e.message}")
                 _businessType.value = null
             }
         }
@@ -833,7 +833,7 @@ class ProductionHeadViewModel @Inject constructor(
             _error.value = null
             
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🔄 Updating project: $projectName")
+                android.util.Log.d("BusinessHeadViewModel", "🔄 Updating project: $projectName")
                 
                 // Store original project data for comparison
                 val originalProject = _editingProject.value
@@ -972,17 +972,17 @@ class ProductionHeadViewModel @Inject constructor(
                                     
                                     if (startDateParsed != null && startDateAtMidnight.after(today)) {
                                         startDateString = todayString
-                                        android.util.Log.d("ProductionHeadViewModel", "📅 Updated plannedDate to current date for ACTIVE status: $todayString")
+                                        android.util.Log.d("BusinessHeadViewModel", "📅 Updated plannedDate to current date for ACTIVE status: $todayString")
                                     }
                                 } catch (e: Exception) {
-                                    android.util.Log.e("ProductionHeadViewModel", "❌ Error parsing startDate: ${e.message}", e)
+                                    android.util.Log.e("BusinessHeadViewModel", "❌ Error parsing startDate: ${e.message}", e)
                                 }
                             }
                         }
                         "MAINTENANCE" -> {
                             // Always set handoverDate to today's date when status is MAINTENANCE
                             finalHandoverDate = todayString
-                            android.util.Log.d("ProductionHeadViewModel", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
+                            android.util.Log.d("BusinessHeadViewModel", "📅 Updated handoverDate to current date for MAINTENANCE status: $todayString")
                             
                             // If changing from COMPLETED to MAINTENANCE, set maintenance date to 1 month from now
                             if (originalProjectStatus == "COMPLETED") {
@@ -991,19 +991,19 @@ class ProductionHeadViewModel @Inject constructor(
                                 calendar.add(java.util.Calendar.MONTH, 1) // Add 1 month
                                 val oneMonthFromNow = calendar.time
                                 finalMaintenanceDate = dateFormatter.format(oneMonthFromNow)
-                                android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to 1 month from now (COMPLETED -> MAINTENANCE): ${finalMaintenanceDate}")
+                                android.util.Log.d("BusinessHeadViewModel", "📅 Updated maintenanceDate to 1 month from now (COMPLETED -> MAINTENANCE): ${finalMaintenanceDate}")
                             }
                         }
                         "COMPLETED" -> {
                             // Always set maintenanceDate to today's date when status is COMPLETED
                             // Handover Date should remain unchanged (fixed according to latest phase's end date)
                             finalMaintenanceDate = todayString
-                            android.util.Log.d("ProductionHeadViewModel", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
+                            android.util.Log.d("BusinessHeadViewModel", "📅 Updated maintenanceDate to current date for COMPLETED status: $todayString")
                         }
                     }
                 }
                 
-                android.util.Log.d("ProductionHeadViewModel", "📦 Suspension logic: isSuspended=$isSuspended, finalIsSuspended=$finalIsSuspended, finalStatus=$finalStatus")
+                android.util.Log.d("BusinessHeadViewModel", "📦 Suspension logic: isSuspended=$isSuspended, finalIsSuspended=$finalIsSuspended, finalStatus=$finalStatus")
                 
                 val updatedProject = Project(
                     id = projectId,
@@ -1028,7 +1028,7 @@ class ProductionHeadViewModel @Inject constructor(
                     spent = _editingProject.value?.spent ?: 0.0,
                     managerId = managerId,
                     approverIds = _editingProject.value?.approverIds,
-                    productionHeadIds = _editingProject.value?.productionHeadIds,
+                    BusinessHeadIds = _editingProject.value?.BusinessHeadIds,
                     code = _editingProject.value?.code ?: generateProjectCode(projectName),
                     departmentBudgets = budgetMap,
                     categories = categories,
@@ -1039,11 +1039,11 @@ class ProductionHeadViewModel @Inject constructor(
                     suspensionReason = finalSuspensionReason
                 )
                 
-                android.util.Log.d("ProductionHeadViewModel", "📦 Updated project object created, sending to repository")
+                android.util.Log.d("BusinessHeadViewModel", "📦 Updated project object created, sending to repository")
                 
                 val result = projectRepository.updateProject(projectId, updatedProject)
                 if (result.isSuccess) {
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Project updated successfully")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Project updated successfully")
                     
                     // Send notifications for project changes
                     if (originalProject != null) {
@@ -1054,17 +1054,17 @@ class ProductionHeadViewModel @Inject constructor(
                     val reloadedProject = projectRepository.getProjectById(projectId)
                     if (reloadedProject != null) {
                         _editingProject.value = reloadedProject
-                        android.util.Log.d("ProductionHeadViewModel", "🔄 Reloaded project after update - status: ${reloadedProject.status}, startDate: ${reloadedProject.startDate}, handoverDate: ${reloadedProject.handoverDate}, maintenanceDate: ${reloadedProject.maintenanceDate}, isSuspended: ${reloadedProject.isSuspended}, suspensionDate: ${reloadedProject.suspensionDate}, suspensionReason: ${reloadedProject.suspensionReason}")
+                        android.util.Log.d("BusinessHeadViewModel", "🔄 Reloaded project after update - status: ${reloadedProject.status}, startDate: ${reloadedProject.startDate}, handoverDate: ${reloadedProject.handoverDate}, maintenanceDate: ${reloadedProject.maintenanceDate}, isSuspended: ${reloadedProject.isSuspended}, suspensionDate: ${reloadedProject.suspensionDate}, suspensionReason: ${reloadedProject.suspensionReason}")
                     }
                     
                     _successMessage.value = "Project updated successfully!"
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Failed to update project"
-                    android.util.Log.e("ProductionHeadViewModel", "❌ Project update failed: $errorMsg")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ Project update failed: $errorMsg")
                     _error.value = errorMsg
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error updating project: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error updating project: ${e.message}", e)
                 _error.value = "Error updating project: ${e.message}"
             } finally {
                 _isLoading.value = false
@@ -1078,11 +1078,11 @@ class ProductionHeadViewModel @Inject constructor(
             _error.value = null
             
             try {
-                android.util.Log.d("ProductionHeadViewModel", "🔄 Updating project status: $projectId to $newStatus")
+                android.util.Log.d("BusinessHeadViewModel", "🔄 Updating project status: $projectId to $newStatus")
                 
                 val result = projectRepository.updateProjectStatus(projectId, newStatus)
                 if (result.isSuccess) {
-                    android.util.Log.d("ProductionHeadViewModel", "✅ Project status updated successfully")
+                    android.util.Log.d("BusinessHeadViewModel", "✅ Project status updated successfully")
                     
                     // Send status change notifications
                     sendProjectStatusChangeNotifications(projectId, newStatus)
@@ -1090,11 +1090,11 @@ class ProductionHeadViewModel @Inject constructor(
                     _successMessage.value = "Project status updated to $newStatus!"
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Failed to update project status"
-                    android.util.Log.e("ProductionHeadViewModel", "❌ Project status update failed: $errorMsg")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ Project status update failed: $errorMsg")
                     _error.value = errorMsg
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error updating project status: ${e.message}", e)
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error updating project status: ${e.message}", e)
                 _error.value = "Error updating project status: ${e.message}"
             } finally {
                 _isLoading.value = false
@@ -1108,7 +1108,7 @@ class ProductionHeadViewModel @Inject constructor(
                 // Get project details
                 val project = projectRepository.getProjectById(projectId)
                 if (project == null) {
-                    android.util.Log.e("ProductionHeadViewModel", "❌ Project not found for status notifications: $projectId")
+                    android.util.Log.e("BusinessHeadViewModel", "❌ Project not found for status notifications: $projectId")
                     return@launch
                 }
                 
@@ -1126,11 +1126,11 @@ class ProductionHeadViewModel @Inject constructor(
                 }
                 
                 // Notification creation removed - notifications are now handled by FCM only
-                android.util.Log.d("ProductionHeadViewModel", "📧 Status change notifications will be sent via FCM (not stored in Firestore)")
+                android.util.Log.d("BusinessHeadViewModel", "📧 Status change notifications will be sent via FCM (not stored in Firestore)")
                 
-                android.util.Log.d("ProductionHeadViewModel", "✅ Sent status change notifications for project: ${project.name}")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Sent status change notifications for project: ${project.name}")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error sending status change notifications: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error sending status change notifications: ${e.message}")
             }
         }
     }
@@ -1148,11 +1148,11 @@ class ProductionHeadViewModel @Inject constructor(
                 val allUsers = authRepository.getAllUsers()
                 
                 // Notification creation removed - notifications are now handled by FCM only
-                android.util.Log.d("ProductionHeadViewModel", "📧 New project notifications will be sent via FCM (not stored in Firestore)")
+                android.util.Log.d("BusinessHeadViewModel", "📧 New project notifications will be sent via FCM (not stored in Firestore)")
                 
-                android.util.Log.d("ProductionHeadViewModel", "✅ Sent new project notifications for project: ${project.name}")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Sent new project notifications for project: ${project.name}")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error sending new project notifications: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error sending new project notifications: ${e.message}")
             }
         }
     }
@@ -1204,7 +1204,7 @@ class ProductionHeadViewModel @Inject constructor(
                 
                 // If no changes detected, don't send notifications
                 if (changes.isEmpty()) {
-                    android.util.Log.d("ProductionHeadViewModel", "ℹ️ No significant changes detected, skipping notifications")
+                    android.util.Log.d("BusinessHeadViewModel", "ℹ️ No significant changes detected, skipping notifications")
                     return@launch
                 }
                 
@@ -1213,17 +1213,17 @@ class ProductionHeadViewModel @Inject constructor(
                 val changedBy = currentUser?.name ?: "Production Head"
                 
                 // Notification creation removed - notifications are now handled by FCM only
-                android.util.Log.d("ProductionHeadViewModel", "📧 Project change notifications will be sent via FCM (not stored in Firestore)")
+                android.util.Log.d("BusinessHeadViewModel", "📧 Project change notifications will be sent via FCM (not stored in Firestore)")
                 
                 // Send special budget change notifications to approvers if budget was modified
                 if (originalProject.budget != updatedProject.budget) {
                     sendBudgetChangeNotifications(updatedProject, originalProject.budget, updatedProject.budget, changedBy)
                 }
                 
-                android.util.Log.d("ProductionHeadViewModel", "✅ Sent change notifications for project: ${updatedProject.name}")
-                android.util.Log.d("ProductionHeadViewModel", "📝 Changes detected: $changeDescription")
+                android.util.Log.d("BusinessHeadViewModel", "✅ Sent change notifications for project: ${updatedProject.name}")
+                android.util.Log.d("BusinessHeadViewModel", "📝 Changes detected: $changeDescription")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error sending change notifications: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error sending change notifications: ${e.message}")
             }
         }
     }
@@ -1240,11 +1240,11 @@ class ProductionHeadViewModel @Inject constructor(
                 val budgetChangeMessage = "Budget changed from ₹$oldBudget to ₹$newBudget"
                 
                 // Notification creation removed - notifications are now handled by FCM only
-                android.util.Log.d("ProductionHeadViewModel", "📧 Budget change notifications will be sent via FCM (not stored in Firestore)")
+                android.util.Log.d("BusinessHeadViewModel", "📧 Budget change notifications will be sent via FCM (not stored in Firestore)")
                 
-                android.util.Log.d("ProductionHeadViewModel", "💰 Sent budget change notifications for project: ${project.name}")
+                android.util.Log.d("BusinessHeadViewModel", "💰 Sent budget change notifications for project: ${project.name}")
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "❌ Error sending budget change notifications: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "❌ Error sending budget change notifications: ${e.message}")
             }
         }
     }
@@ -1268,7 +1268,7 @@ class ProductionHeadViewModel @Inject constructor(
                 val canDelete = projectRepository.canDeleteProject(projectId)
                 _canDeleteProject.value = canDelete
             } catch (e: Exception) {
-                android.util.Log.e("ProductionHeadViewModel", "Error checking if project can be deleted: ${e.message}")
+                android.util.Log.e("BusinessHeadViewModel", "Error checking if project can be deleted: ${e.message}")
                 _canDeleteProject.value = false
             }
         }

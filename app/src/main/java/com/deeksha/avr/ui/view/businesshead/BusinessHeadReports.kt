@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -38,7 +38,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadReports(
+fun BusinessHeadReports(
     projectId: String,
     onNavigateBack: () -> Unit,
     reportsViewModel: ReportsViewModel = hiltViewModel()

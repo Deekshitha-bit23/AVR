@@ -103,9 +103,9 @@ class AuthRepository @Inject constructor(
                         Log.d("AuthRepository", "✅ Detected USER role")
                         UserRole.USER
                     }
-                    "PRODUCTION_HEAD" -> {
-                        Log.d("AuthRepository", "✅ Detected PRODUCTION_HEAD role")
-                        UserRole.PRODUCTION_HEAD
+                    "BUSINESS_HEAD" -> {
+                        Log.d("AuthRepository", "✅ Detected BUSINESS_HEAD role")
+                        UserRole.BUSINESS_HEAD
                     }
                     else -> {
                         Log.w("AuthRepository", "⚠️ Unknown role: '$roleString', defaulting to USER")
@@ -206,9 +206,9 @@ class AuthRepository @Inject constructor(
                             Log.d("AuthRepository", "✅ Detected USER role (fallback)")
                             UserRole.USER
                         }
-                        "PRODUCTION_HEAD" -> {
-                            Log.d("AuthRepository", "✅ Detected PRODUCTION_HEAD role (fallback)")
-                            UserRole.PRODUCTION_HEAD
+                        "BUSINESS_HEAD" -> {
+                            Log.d("AuthRepository", "✅ Detected BUSINESS_HEAD role (fallback)")
+                            UserRole.BUSINESS_HEAD
                         }
                         else -> {
                             Log.w("AuthRepository", "⚠️ Unknown role (fallback): '$roleString', defaulting to USER")
@@ -348,7 +348,7 @@ class AuthRepository @Inject constructor(
                     }
                 }
                 
-                // If phone lookup failed, try by email (for PRODUCTION_HEAD role)
+                // If phone lookup failed, try by email (for BUSINESS_HEAD role)
                 val email = firebaseUser.email
                 if (email != null && email.isNotBlank()) {
                     Log.d("AuthRepository", "🔍 Trying to get user by email: $email")
@@ -391,8 +391,8 @@ class AuthRepository @Inject constructor(
                 
                 Log.d("AuthRepository", "✅ Found customer by email: ${customerData["name"]}")
                 
-                // Email-based login is always PRODUCTION_HEAD
-                val userRole = UserRole.PRODUCTION_HEAD
+                // Email-based login is always BUSINESS_HEAD
+                val userRole = UserRole.BUSINESS_HEAD
                 
                 // Parse customer data
                 val customerName = customerData["name"] as? String ?: ""
@@ -491,7 +491,7 @@ class AuthRepository @Inject constructor(
                         "APPROVER" -> UserRole.APPROVER
                         "ADMIN" -> UserRole.ADMIN
                         "USER" -> UserRole.USER
-                        "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
+                        "BUSINESS_HEAD" -> UserRole.BUSINESS_HEAD
                         else -> UserRole.USER
                     }
                     
@@ -615,7 +615,7 @@ class AuthRepository @Inject constructor(
                         "APPROVER" -> UserRole.APPROVER
                         "ADMIN" -> UserRole.ADMIN
                         "USER" -> UserRole.USER
-                        "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
+                        "BUSINESS_HEAD" -> UserRole.BUSINESS_HEAD
                         else -> UserRole.USER
                     }
                     
@@ -689,7 +689,7 @@ class AuthRepository @Inject constructor(
                     "APPROVER" -> UserRole.APPROVER
                     "ADMIN" -> UserRole.ADMIN
                     "USER" -> UserRole.USER
-                    "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
+                    "BUSINESS_HEAD" -> UserRole.BUSINESS_HEAD
                     else -> UserRole.USER
                 }
                 
@@ -849,7 +849,7 @@ class AuthRepository @Inject constructor(
                     name = name,
                     email = email,
                     phone = phoneNumber ?: "",
-                    role = UserRole.PRODUCTION_HEAD,
+                    role = UserRole.BUSINESS_HEAD,
                     createdAt = System.currentTimeMillis(),
                     isActive = true,
                     assignedProjects = emptyList(),
@@ -945,8 +945,8 @@ class AuthRepository @Inject constructor(
             
             Log.d("AuthRepository", "✅ Firebase Auth successful. UID: ${firebaseUser.uid}")
             
-            // Email login = always PRODUCTION_HEAD (as per user requirement)
-            val userRole = UserRole.PRODUCTION_HEAD
+            // Email login = always BUSINESS_HEAD (as per user requirement)
+            val userRole = UserRole.BUSINESS_HEAD
             
             // Parse customer data
             val customerName = customerData["name"] as? String ?: ""

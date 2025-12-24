@@ -381,8 +381,8 @@ onNavigateToPendingApprovals(notification.projectId)
                     val projectId = notification.navigationTarget.substringAfter("approver_project_dashboard/")
                     onNavigateToProject(projectId)
                 }
-                notification.navigationTarget.startsWith("production_head_project_dashboard/") -> {
-                    val projectId = notification.navigationTarget.substringAfter("production_head_project_dashboard/")
+                notification.navigationTarget.startsWith("BUSINESS_HEAD_project_dashboard/") -> {
+                    val projectId = notification.navigationTarget.substringAfter("BUSINESS_HEAD_project_dashboard/")
                     onNavigateToProject(projectId)
                 }
                 else -> {

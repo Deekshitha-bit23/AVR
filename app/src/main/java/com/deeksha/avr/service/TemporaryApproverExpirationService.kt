@@ -208,7 +208,7 @@ class TemporaryApproverExpirationWorker(
                         spent = (projectData["spent"] as? Number)?.toDouble(),
                         managerId = projectData["managerId"] as? String,
                         approverIds = (projectData["approverIds"] as? List<*>)?.mapNotNull { it as? String },
-                        productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String },
+                        BusinessHeadIds = (projectData["BusinessHeadIds"] as? List<*>)?.mapNotNull { it as? String },
                         code = projectData["code"] as? String,
                         departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { 
                             (it.value as? Number)?.toDouble() ?: 0.0 

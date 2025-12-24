@@ -90,7 +90,7 @@ fun NotificationPopupDialog(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // Section 1: PHASE REQUESTS (for Production Head)
-                    if (userRole == "PRODUCTION_HEAD" && (phaseRequests.isNotEmpty() || isLoadingPhaseRequests)) {
+                    if (userRole == "BUSINESS_HEAD" && (phaseRequests.isNotEmpty() || isLoadingPhaseRequests)) {
                         item {
                             SectionHeader(
                                 title = "PHASE REQUESTS",
@@ -129,7 +129,7 @@ fun NotificationPopupDialog(
                     }
                     
                     // Section 2: DECLINED PROJECTS (for Production Head)
-                    if (userRole == "PRODUCTION_HEAD" && declinedProjects.isNotEmpty()) {
+                    if (userRole == "BUSINESS_HEAD" && declinedProjects.isNotEmpty()) {
                         item {
                             SectionHeader(
                                 title = "DECLINED PROJECTS",

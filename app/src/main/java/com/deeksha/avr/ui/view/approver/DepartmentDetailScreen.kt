@@ -1075,7 +1075,7 @@ fun DepartmentDetailScreen(
         }
         
         // Skip loading screen for Production Head users - show content directly
-        if (isLoading && authState.user?.role != UserRole.PRODUCTION_HEAD) {
+        if (isLoading && authState.user?.role != UserRole.BUSINESS_HEAD) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center

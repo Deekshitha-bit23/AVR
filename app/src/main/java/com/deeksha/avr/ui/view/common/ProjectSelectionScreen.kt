@@ -76,7 +76,7 @@ fun ProjectSelectionScreen(
 
     // For Production Head: Get declined projects and phase requests
     val declinedProjects = remember(projects, userRole) {
-        if (userRole == "PRODUCTION_HEAD") {
+        if (userRole == "BUSINESS_HEAD") {
             projects.filter {
                 val status = it.status?.trim() ?: ""
                 status.equals("DECLINED", ignoreCase = true) ||
@@ -121,7 +121,7 @@ fun ProjectSelectionScreen(
 
     // Load phase requests for Production Head when popup is shown
     LaunchedEffect(showNotificationPopup, userRole) {
-        if (showNotificationPopup && userRole == "PRODUCTION_HEAD") {
+        if (showNotificationPopup && userRole == "BUSINESS_HEAD") {
             projectViewModel.loadAllPhaseRequests()
         }
     }

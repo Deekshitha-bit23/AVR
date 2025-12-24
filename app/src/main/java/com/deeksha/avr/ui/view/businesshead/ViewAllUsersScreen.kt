@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,13 +23,13 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.UserRole
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewAllUsersScreen(
     onNavigateBack: () -> Unit,
-    viewModel: ProductionHeadViewModel = hiltViewModel()
+    viewModel: BusinessHeadViewModel = hiltViewModel()
 ) {
     val allUsersForManagement by viewModel.allUsersForManagement.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -263,7 +263,7 @@ private fun UserCard(
                     color = when (user.role) {
                         UserRole.USER -> Color(0xFFD4F4DD)  // Light green background
                         UserRole.APPROVER -> Color(0xFFD6EBFF)  // Light blue background
-                        UserRole.PRODUCTION_HEAD -> Color(0xFFE1D4F4)  // Light purple background
+                        UserRole.BUSINESS_HEAD -> Color(0xFFE1D4F4)  // Light purple background
                         UserRole.ADMIN -> Color(0xFFFFE0E0)  // Light red background
                     },
                     shape = RoundedCornerShape(6.dp)
@@ -272,7 +272,7 @@ private fun UserCard(
                         text = when (user.role) {
                             UserRole.USER -> "User"
                             UserRole.APPROVER -> "Approver"
-                            UserRole.PRODUCTION_HEAD -> "Production Head"
+                            UserRole.BUSINESS_HEAD -> "Production Head"
                             UserRole.ADMIN -> "Admin"
                         },
                         fontSize = 12.sp,
@@ -280,7 +280,7 @@ private fun UserCard(
                         color = when (user.role) {
                             UserRole.USER -> Color(0xFF34A853)  // Darker green text
                             UserRole.APPROVER -> Color(0xFF1976D2)  // Darker blue text
-                            UserRole.PRODUCTION_HEAD -> Color(0xFF7B1FA2)  // Darker purple text
+                            UserRole.BUSINESS_HEAD -> Color(0xFF7B1FA2)  // Darker purple text
                             UserRole.ADMIN -> Color(0xFFD32F2F)  // Darker red text
                         },
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

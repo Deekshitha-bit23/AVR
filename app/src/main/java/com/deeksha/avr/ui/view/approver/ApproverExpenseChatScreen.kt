@@ -682,7 +682,7 @@ fun MessageBubble(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = formatMessageTime(message.timestamp?.toDate()),
+                        text = formatMessageTime(message.timestampTimestamp?.toDate()),
                         fontSize = 11.sp,
                         color = Color.Gray
                     )

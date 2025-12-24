@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import android.util.Log
 import android.widget.Toast
@@ -29,7 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.PhaseDraft
 import com.deeksha.avr.utils.FormatUtils
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -50,7 +50,7 @@ fun ReviewProjectScreen(
     onNavigateBack: () -> Unit,
     onProjectCreated: () -> Unit,
     projectIdForResubmission: String? = null, // For resubmitting REVIEW REJECTED projects
-    viewModel: ProductionHeadViewModel = hiltViewModel()
+    viewModel: BusinessHeadViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val isLoading by viewModel.isLoading.collectAsState()

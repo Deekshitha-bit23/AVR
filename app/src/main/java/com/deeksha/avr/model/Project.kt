@@ -45,7 +45,7 @@ data class Project(
     @PropertyName("spent") val spent: Double? = null,
     @PropertyName("managerId") val managerId: String? = null,
     @PropertyName("approverIds") val approverIds: List<String>? = null,
-    @PropertyName("productionHeadIds") val productionHeadIds: List<String>? = null,
+    @PropertyName("BusinessHeadIds") val BusinessHeadIds: List<String>? = null,
     @PropertyName("code") val code: String? = null,
     @PropertyName("departmentBudgets") val departmentBudgets: Map<String, Double>? = null,
     @PropertyName("categories") val categories: List<String>? = null,

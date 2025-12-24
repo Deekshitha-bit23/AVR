@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadUserManagementTab(
+fun BusinessHeadUserManagementTab(
     onNavigateToCreateUser: () -> Unit,
     onNavigateToViewAllUsers: () -> Unit,
     onNavigateToRoleManagement: () -> Unit,

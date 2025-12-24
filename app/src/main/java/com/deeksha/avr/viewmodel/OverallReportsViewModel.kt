@@ -160,7 +160,7 @@ class OverallReportsViewModel @Inject constructor(
                             emptyList()
                         }
                     }
-                    "PRODUCTION_HEAD" -> {
+                    "BUSINESS_HEAD" -> {
                         android.util.Log.d("OverallReportsViewModel", "🏭 Loading all projects for production head...")
                         projectRepository.getAllProjects()
                     }

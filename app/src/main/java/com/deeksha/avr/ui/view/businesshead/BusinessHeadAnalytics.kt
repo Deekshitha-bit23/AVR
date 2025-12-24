@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,7 +32,7 @@ import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadAnalytics(
+fun BusinessHeadAnalytics(
     projectId: String,
     onNavigateBack: () -> Unit,
     reportsViewModel: ReportsViewModel = hiltViewModel()

@@ -48,7 +48,7 @@ fun AnalyticsScreen(
     val tabs = listOf("Forecast", "Variance", "Trends")
     
     // Check if user has access to Analytics (only Production Head)
-    val hasAccess = authState.user?.role?.name == "PRODUCTION_HEAD"
+    val hasAccess = authState.user?.role?.name == "BUSINESS_HEAD"
     
     // Load reports when screen starts
     LaunchedEffect(projectId) {

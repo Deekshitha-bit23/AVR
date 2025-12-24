@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.Project
 import com.deeksha.avr.viewmodel.ProjectViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 import com.deeksha.avr.viewmodel.NotificationViewModel
 import com.deeksha.avr.ui.common.NotificationBadgeComponent
 import com.deeksha.avr.model.NotificationBadge
@@ -58,7 +58,7 @@ import com.deeksha.avr.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadProjectsTab(
+fun BusinessHeadProjectsTab(
     onNavigateToProject: (String) -> Unit,
     onNavigateToNewProject: () -> Unit,
     onNavigateToEditProject: (String) -> Unit,
@@ -68,7 +68,7 @@ fun ProductionHeadProjectsTab(
     onLogout: () -> Unit,
     projectViewModel: ProjectViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
-    productionHeadViewModel: ProductionHeadViewModel = hiltViewModel(),
+    BusinessHeadViewModel: BusinessHeadViewModel = hiltViewModel(),
     notificationViewModel: NotificationViewModel = hiltViewModel()
 ) {
     val projects by projectViewModel.projects.collectAsState()
@@ -92,9 +92,9 @@ fun ProductionHeadProjectsTab(
             status.equals("REVIEW REJECTED", ignoreCase = true)
         }
         val count = declinedProjects.size
-        Log.d("ProductionHeadProjectsTab", "📊 Declined projects count: $count (out of ${projects.size} total projects)")
+        Log.d("BusinessHeadProjectsTab", "📊 Declined projects count: $count (out of ${projects.size} total projects)")
         declinedProjects.forEach { project ->
-            Log.d("ProductionHeadProjectsTab", "   - Declined project: ${project.name} (${project.id}) - status: ${project.status}")
+            Log.d("BusinessHeadProjectsTab", "   - Declined project: ${project.name} (${project.id}) - status: ${project.status}")
         }
         count
     }
@@ -103,7 +103,7 @@ fun ProductionHeadProjectsTab(
     val notifications by notificationViewModel.notifications.collectAsState()
     val unreadNotificationsCount = remember(notifications) {
         val unreadCount = notifications.count { !it.isRead }
-        Log.d("ProductionHeadProjectsTab", "📊 Unread notifications count: $unreadCount (out of ${notifications.size} total notifications)")
+        Log.d("BusinessHeadProjectsTab", "📊 Unread notifications count: $unreadCount (out of ${notifications.size} total notifications)")
         unreadCount
     }
     
@@ -111,7 +111,7 @@ fun ProductionHeadProjectsTab(
     val allPhaseRequests by projectViewModel.allPhaseRequests.collectAsState()
     val phaseRequestsCount = remember(allPhaseRequests) {
         val count = allPhaseRequests.size
-        Log.d("ProductionHeadProjectsTab", "📊 Phase requests count: $count")
+        Log.d("BusinessHeadProjectsTab", "📊 Phase requests count: $count")
         count
     }
     
@@ -122,7 +122,7 @@ fun ProductionHeadProjectsTab(
             count = totalCount,
             hasUnread = totalCount > 0
         )
-        Log.d("ProductionHeadProjectsTab", "📊 Notification badge updated: declined=$declinedProjectsCount, unread=$unreadNotificationsCount, phaseRequests=$phaseRequestsCount, total=$totalCount")
+        Log.d("BusinessHeadProjectsTab", "📊 Notification badge updated: declined=$declinedProjectsCount, unread=$unreadNotificationsCount, phaseRequests=$phaseRequestsCount, total=$totalCount")
         badge
     }
     
@@ -152,7 +152,7 @@ fun ProductionHeadProjectsTab(
                     }
                 }
             } catch (e: Exception) {
-                Log.e("ProductionHeadProjectsTab", "Error fetching business name: ${e.message}")
+                Log.e("BusinessHeadProjectsTab", "Error fetching business name: ${e.message}")
             }
         }
     }
@@ -844,7 +844,7 @@ fun ProductionHeadProjectsTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filteredProjects) { project ->
-                    ProductionHeadProjectCardWithStatus(
+                    BusinessHeadProjectCardWithStatus(
                         project = project,
                         onClick = {
                             project.id?.let { projectId ->
@@ -858,7 +858,7 @@ fun ProductionHeadProjectsTab(
                         onEditClick = { 
                             project.id?.let { projectId ->
                                 // Preload project data instantly for smooth navigation
-                                productionHeadViewModel.preloadProjectForEdit(project)
+                                BusinessHeadViewModel.preloadProjectForEdit(project)
                                 // Navigate immediately - state will propagate during navigation
                                 onNavigateToEditProject(projectId)
                             }
@@ -1299,7 +1299,7 @@ fun ProductionHeadProjectsTab(
 }
 
 @Composable
-fun ProductionHeadProjectCardWithStatus(
+fun BusinessHeadProjectCardWithStatus(
     project: Project,
     onClick: () -> Unit,
     onEditClick: () -> Unit = {}

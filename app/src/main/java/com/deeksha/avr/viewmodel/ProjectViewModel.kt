@@ -250,13 +250,13 @@ class ProjectViewModel @Inject constructor(
     fun assignProjectMembers(
         projectId: String,
         approverIds: List<String>,
-        productionHeadIds: List<String>
+        BusinessHeadIds: List<String>
     ) {
         viewModelScope.launch {
             try {
                 Log.d("ProjectViewModel", "🔄 Assigning project members to project: $projectId")
                 
-                val result = projectRepository.updateProjectAssignments(projectId, approverIds, productionHeadIds)
+                val result = projectRepository.updateProjectAssignments(projectId, approverIds, BusinessHeadIds)
                 
                 if (result.isSuccess) {
                     Log.d("ProjectViewModel", "✅ Successfully assigned project members")

@@ -142,7 +142,7 @@ class ProjectRepository @Inject constructor(
                 spent = (projectData["spent"] as? Number)?.toDouble(),
                 managerId = projectData["managerId"] as? String,
                 approverIds = (projectData["approverIds"] as? List<*>)?.mapNotNull { it as? String },
-                productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String },
+                BusinessHeadIds = (projectData["BusinessHeadIds"] as? List<*>)?.mapNotNull { it as? String },
                 code = projectData["code"] as? String,
                 departmentBudgets = (projectData["departmentBudgets"] as? Map<String, Any>)?.mapValues { 
                     (it.value as? Number)?.toDouble() ?: 0.0 
@@ -614,7 +614,7 @@ class ProjectRepository @Inject constructor(
             }
             
             // Check if user is Production Head
-            if (currentUser.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD) {
+            if (currentUser.role == com.deeksha.avr.model.UserRole.BUSINESS_HEAD) {
                 // For Production Head: Use their UID as customerId and ensure customer document exists
                 val customerId = firebaseUser.uid
                 Log.d("ProjectRepository", "📧 Production Head - Using UID as customer ID: $customerId")
@@ -639,7 +639,7 @@ class ProjectRepository @Inject constructor(
             } else {
                 // For Users/Approvers: ownerID is the Production Head's UID who created them
                 // This ownerID should be used as customerId to query projects
-                // Projects are stored under customers/{productionHeadUID}/projects
+                // Projects are stored under customers/{BusinessHeadUID}/projects
                 var customerId = currentUser.customerId
                 
                 // Always try to get ownerID directly from user document (most reliable)
@@ -2732,18 +2732,18 @@ class ProjectRepository @Inject constructor(
     suspend fun updateProjectAssignments(
         projectId: String,
         approverIds: List<String>,
-        productionHeadIds: List<String>
+        BusinessHeadIds: List<String>
     ): Result<Unit> {
         return try {
             Log.d("ProjectRepository", "🔄 Updating project assignments for project: $projectId")
             Log.d("ProjectRepository", "📋 Approvers: $approverIds")
-            Log.d("ProjectRepository", "📋 Production Heads: $productionHeadIds")
+            Log.d("ProjectRepository", "📋 Production Heads: $BusinessHeadIds")
             
             val projectRef = firestore.collection("Project1").document(projectId)
             projectRef.update(
                 mapOf(
                     "approverIds" to approverIds,
-                    "productionHeadIds" to productionHeadIds,
+                    "BusinessHeadIds" to BusinessHeadIds,
                     "updatedAt" to com.google.firebase.Timestamp.now()
                 )
             ).await()

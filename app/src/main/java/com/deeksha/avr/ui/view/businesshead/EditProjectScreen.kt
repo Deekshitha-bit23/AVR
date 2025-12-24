@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -33,7 +33,7 @@ import com.deeksha.avr.model.Project
 import com.deeksha.avr.model.User
 import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.model.TemporaryApprover
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 import com.deeksha.avr.viewmodel.TemporaryApproverViewModel
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
@@ -47,7 +47,7 @@ import androidx.compose.material3.DatePickerDefaults
 fun EditProjectScreen(
     projectId: String,
     onNavigateBack: () -> Unit,
-    viewModel: ProductionHeadViewModel = hiltViewModel(),
+    viewModel: BusinessHeadViewModel = hiltViewModel(),
     tempApproverViewModel: TemporaryApproverViewModel = hiltViewModel()
 ) {
     val isLoading by viewModel.isLoading.collectAsState()

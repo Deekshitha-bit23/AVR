@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import android.Manifest
 import android.content.Intent
@@ -28,7 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.utils.ContactHelper
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.PermissionStatus
 import com.google.accompanist.permissions.rememberPermissionState
@@ -39,7 +39,7 @@ import kotlinx.coroutines.delay
 fun CreateUserScreen(
     onNavigateBack: () -> Unit,
     onUserCreated: () -> Unit,
-    viewModel: ProductionHeadViewModel = hiltViewModel()
+    viewModel: BusinessHeadViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     
@@ -401,7 +401,7 @@ fun CreateUserScreen(
                         UserRole.USER -> "User"
                         UserRole.APPROVER -> "Approver"
                         UserRole.ADMIN -> "Admin"
-                        UserRole.PRODUCTION_HEAD -> "Production Head"
+                        UserRole.BUSINESS_HEAD -> "Production Head"
                     },
                     onValueChange = { },
                     readOnly = true,
@@ -510,7 +510,7 @@ fun CreateUserScreen(
                                 UserRole.USER -> "User"
                                 UserRole.APPROVER -> "Approver"
                                 UserRole.ADMIN -> "Admin"
-                                UserRole.PRODUCTION_HEAD -> "Production Head"
+                                UserRole.BUSINESS_HEAD -> "Production Head"
                             },
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
@@ -521,7 +521,7 @@ fun CreateUserScreen(
                                 UserRole.USER -> "Can submit expenses and view project details"
                                 UserRole.APPROVER -> "Can approve/reject expenses and manage budgets"
                                 UserRole.ADMIN -> "Full system access and user management"
-                                UserRole.PRODUCTION_HEAD -> "Can manage projects and oversee operations"
+                                UserRole.BUSINESS_HEAD -> "Can manage projects and oversee operations"
                             },
                             fontSize = 14.sp,
                             color = Color.Gray,

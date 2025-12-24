@@ -116,8 +116,8 @@ import java.util.Date
 import androidx.compose.foundation.rememberScrollState
 import com.deeksha.avr.model.ExpenseStatus
 import com.deeksha.avr.model.Expense
-import com.deeksha.avr.ui.view.productionhead.ViewAllTeamMembersSheet
-import com.deeksha.avr.ui.view.productionhead.AddTeamMemberSheet
+import com.deeksha.avr.ui.view.businesshead.ViewAllTeamMembersSheet
+import com.deeksha.avr.ui.view.businesshead.AddTeamMemberSheet
 import com.google.firebase.Timestamp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -329,7 +329,7 @@ fun ApproverProjectDashboardScreen(
     LaunchedEffect(projectId) {
         approverProjectViewModel.loadProjectBudgetSummary(projectId)
         temporaryApproverViewModel.loadTemporaryApprovers(projectId)
-        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+        if (authState.user?.role == UserRole.BUSINESS_HEAD) {
             approverProjectViewModel.loadPhaseRequestCount(projectId)
         }
     }
@@ -615,8 +615,8 @@ fun ApproverProjectDashboardScreen(
                             }
                         }
                         
-                        // Edit project button only for Production Head role
-                        if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                        // Edit project button only for Business Head role
+                        if (authState.user?.role == UserRole.BUSINESS_HEAD) {
                             IconButton(onClick = { onNavigateToEditProject(projectId) }) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
@@ -845,7 +845,7 @@ fun ApproverProjectDashboardScreen(
                                             userRole = authState.user?.role,
                                             projectId = projectId,
                                             expenseRepository = null, // Using ViewModel's expense data instead
-                                            showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
+                                            showEditButton = authState.user?.role == UserRole.BUSINESS_HEAD,
                                             onEditClick = { /* Not used in Project Overview, but required parameter */ },
                                             approverProjectViewModel = approverProjectViewModel,
                                             plannedStartDate = selectedProject?.startDate // Pass project's planned start date
@@ -970,8 +970,8 @@ fun ApproverProjectDashboardScreen(
                                                 textAlign = TextAlign.Center
                                             )
                                             
-                                            // Add Phase button (only for Production Head) - improved styling
-                                            if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                                            // Add Phase button (only for Business Head) - improved styling
+                                            if (authState.user?.role == UserRole.BUSINESS_HEAD) {
                                                 IconButton(
                                                     onClick = { showAddPhaseSheet = true },
                                                     modifier = Modifier.size(48.dp)
@@ -1099,7 +1099,7 @@ fun ApproverProjectDashboardScreen(
                                                 userRole = authState.user?.role,
                                                 projectId = projectId,
                                                 expenseRepository = null, // Using ViewModel's expense data instead
-                                                showEditButton = authState.user?.role == UserRole.PRODUCTION_HEAD,
+                                                showEditButton = authState.user?.role == UserRole.BUSINESS_HEAD,
                                                 onEditClick = { showEditPhaseSheet = true },
                                                 showDaysRemaining = false,
                                                 approverProjectViewModel = approverProjectViewModel,
@@ -1222,7 +1222,7 @@ fun ApproverProjectDashboardScreen(
             onDismiss = { 
                 showPhaseRequestsModal = false
                 // Refresh count when modal closes
-                if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                if (authState.user?.role == UserRole.BUSINESS_HEAD) {
                     approverProjectViewModel.loadPhaseRequestCount(projectId)
                 }
             },
@@ -1234,7 +1234,7 @@ fun ApproverProjectDashboardScreen(
             authViewModel = authViewModel,
             onRequestProcessed = {
                 // Refresh count when request is processed
-                if (authState.user?.role == UserRole.PRODUCTION_HEAD) {
+                if (authState.user?.role == UserRole.BUSINESS_HEAD) {
                     approverProjectViewModel.loadPhaseRequestCount(projectId)
                 }
             }
@@ -1296,7 +1296,7 @@ private fun ApproverNavigationDrawer(
             )
             
             // Menu Items with colorful circular backgrounds
-            if (userRole == "PRODUCTION_HEAD") {
+            if (userRole == "BUSINESS_HEAD") {
                 ColorfulDrawerMenuItem(
                     icon = Icons.Default.Person,
                     iconColor = Color.White,
@@ -1333,8 +1333,8 @@ private fun ApproverNavigationDrawer(
                 enabled = !isAddExpenseDisabled
             )
             
-            // Analytics - Only show for Production Head users
-            if (userRole == "PRODUCTION_HEAD") {
+            // Analytics - Only show for Business Head users
+            if (userRole == "BUSINESS_HEAD") {
                 ColorfulDrawerMenuItem(
                     icon = Icons.Default.CheckCircle,
                     iconColor = Color.White,
@@ -2392,11 +2392,11 @@ modifier = Modifier.fillMaxSize(),
                 teamMembers = teamMembersList,
                 onDismiss = { showTeamMembersDialog = false },
                 onDeleteMember = { phone ->
-                    // Check if current user is Production Head
+                    // Check if current user is Business Head
                     // Get current auth state value from viewModel
                     val currentUserRole = authViewModel.authState.value.user?.role
-                    if (currentUserRole == UserRole.PRODUCTION_HEAD) {
-                        // Production Head can delete members - handle deletion
+                    if (currentUserRole == UserRole.BUSINESS_HEAD) {
+                        // Business Head can delete members - handle deletion
                         coroutineScope.launch {
                             try {
                                 // Get current project
@@ -2457,10 +2457,10 @@ modifier = Modifier.fillMaxSize(),
                             }
                         }
                     } else {
-                        // For non-Production Head users, show message
+                        // For non-Business Head users, show message
                         android.widget.Toast.makeText(
                             context,
-                            "Only Production Head can manage team members",
+                            "Only Business Head can manage team members",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -3334,7 +3334,7 @@ private fun PhaseBudgetsSection(
                         }
                         
                         // Row: Toggle on left, Column (Three dots above Plus icon) on right
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                        if (userRole == UserRole.BUSINESS_HEAD) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -3368,9 +3368,9 @@ private fun PhaseBudgetsSection(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    // Three dots menu - show if phase start date is in the future OR for Production Head
+                                    // Three dots menu - show if phase start date is in the future OR for Business Head
                                     // Hide three dots menu if phase is completed
-                                    if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
+                                    if ((showStartNowOption || (userRole == UserRole.BUSINESS_HEAD && showEditButton)) && !isPhaseCompleted) {
                                         var showMenu by remember { mutableStateOf(false) }
                                         Box {
                                             IconButton(
@@ -3401,9 +3401,9 @@ private fun PhaseBudgetsSection(
                                                     )
                                                 }
                                                 
-                                                // Complete Phase option - only for Production Head
+                                                // Complete Phase option - only for Business Head
                                                 // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
-                                                if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                                if (userRole == UserRole.BUSINESS_HEAD && showEditButton && !showStartNowOption) {
                                                     DropdownMenuItem(
                                                         text = { Text("Complete Phase") },
                                                         onClick = {
@@ -3435,7 +3435,7 @@ private fun PhaseBudgetsSection(
                                 }
                             }
                         } else if (showStartNowOption && !isPhaseCompleted) {
-                            // For non-Production Head users, show only three dots if Start Now option is available
+                            // For non-Business Head users, show only three dots if Start Now option is available
                             // Hide three dots menu if phase is completed
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
@@ -3470,7 +3470,7 @@ private fun PhaseBudgetsSection(
                 }
             }
             
-            // Edit icon row below (only for Production Head in All Phases view - not in main Project Overview)
+            // Edit icon row below (only for Business Head in All Phases view - not in main Project Overview)
             // Only show edit icon in "View All Phases" (when showDaysRemaining = false), not in main Project Overview
             if (showEditButton && !showDaysRemaining) {
                 Row(
@@ -3516,7 +3516,7 @@ private fun PhaseBudgetsSection(
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
                         )
-                        // Edit icon - only for Production Head in All Phases view - placed right beside phase name
+                        // Edit icon - only for Business Head in All Phases view - placed right beside phase name
                         if (showEditButton) {
                             IconButton(
                                 onClick = onEditClick,
@@ -3690,7 +3690,7 @@ private fun PhaseBudgetsSection(
                         }
                         
                         // Row: Toggle on left, Column (Three dots above Plus icon) on right
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                        if (userRole == UserRole.BUSINESS_HEAD) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -3724,9 +3724,9 @@ private fun PhaseBudgetsSection(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    // Three dots menu - show if phase start date is in the future OR for Production Head
+                                    // Three dots menu - show if phase start date is in the future OR for Business Head
                                     // Hide three dots menu if phase is completed
-                                    if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
+                                    if ((showStartNowOption || (userRole == UserRole.BUSINESS_HEAD && showEditButton)) && !isPhaseCompleted) {
                                         var showMenu by remember { mutableStateOf(false) }
                                         Box {
                                             IconButton(
@@ -3794,9 +3794,9 @@ private fun PhaseBudgetsSection(
                                                     )
                                                 }
                                                 
-                                                // Complete Phase option - only for Production Head
+                                                // Complete Phase option - only for Business Head
                                                 // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
-                                                if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                                if (userRole == UserRole.BUSINESS_HEAD && showEditButton && !showStartNowOption) {
                                                     DropdownMenuItem(
                                                         text = { Text("Complete Phase") },
                                                         onClick = {
@@ -3828,7 +3828,7 @@ private fun PhaseBudgetsSection(
                                 }
                             }
                         } else if (showStartNowOption && !isPhaseCompleted) {
-                            // For non-Production Head users, show only three dots if Start Now option is available
+                            // For non-Business Head users, show only three dots if Start Now option is available
                             // Hide three dots menu if phase is completed
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
@@ -3971,8 +3971,8 @@ private fun PhaseBudgetsSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Toggle switch - only for Production Head
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                        // Toggle switch - only for Business Head
+                        if (userRole == UserRole.BUSINESS_HEAD) {
                             var activeState by remember(phaseId) { mutableStateOf(isActive) }
                             Switch(
                                 checked = activeState,
@@ -3996,9 +3996,9 @@ private fun PhaseBudgetsSection(
                             )
                         }
                         
-                        // Three dots menu - show if phase start date is in the future OR for Production Head in All Phases view
+                        // Three dots menu - show if phase start date is in the future OR for Business Head in All Phases view
                         // Hide three dots menu if phase is completed
-                        if ((showStartNowOption || (userRole == UserRole.PRODUCTION_HEAD && showEditButton)) && !isPhaseCompleted) {
+                        if ((showStartNowOption || (userRole == UserRole.BUSINESS_HEAD && showEditButton)) && !isPhaseCompleted) {
                             var showMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(
@@ -4066,9 +4066,9 @@ private fun PhaseBudgetsSection(
                                         )
                                     }
                                     
-                                    // Complete Phase option - only for Production Head in All Phases view
+                                    // Complete Phase option - only for Business Head in All Phases view
                                     // Don't show "Complete Phase" if phase start date is in the future (only show "Start Now")
-                                    if (userRole == UserRole.PRODUCTION_HEAD && showEditButton && !showStartNowOption) {
+                                    if (userRole == UserRole.BUSINESS_HEAD && showEditButton && !showStartNowOption) {
                                         DropdownMenuItem(
                                             text = { Text("Complete Phase") },
                                             onClick = {
@@ -4082,8 +4082,8 @@ private fun PhaseBudgetsSection(
                             }
                         }
                         
-                        // Plus icon - only for Production Head - improved styling
-                        if (userRole == UserRole.PRODUCTION_HEAD) {
+                        // Plus icon - only for Business Head - improved styling
+                        if (userRole == UserRole.BUSINESS_HEAD) {
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
@@ -4104,7 +4104,7 @@ private fun PhaseBudgetsSection(
             }
         }
         
-        if (!isOngoing && showAddButton && userRole == UserRole.PRODUCTION_HEAD) {
+        if (!isOngoing && showAddButton && userRole == UserRole.BUSINESS_HEAD) {
             IconButton(onClick = { showAddDeptSheet = true }) {
                 Icon(
                     imageVector = Icons.Default.Add,

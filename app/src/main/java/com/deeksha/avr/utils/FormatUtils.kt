@@ -147,4 +147,57 @@ object FormatUtils {
             else -> formatDateShort(timestamp)
         }
     }
+    
+    // Format timestamp for message documents: "26 November 2025 at 16:19:02 UTC+5:30"
+    fun formatMessageTimestamp(timestamp: Timestamp): String {
+        val date = timestamp.toDate()
+        val calendar = Calendar.getInstance()
+        calendar.time = date
+        
+        val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
+        val monthNames = arrayOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        )
+        val monthName = monthNames[calendar.get(Calendar.MONTH)]
+        val year = calendar.get(Calendar.YEAR)
+        val hour = calendar.get(Calendar.HOUR_OF_DAY)
+        val minute = calendar.get(Calendar.MINUTE)
+        val second = calendar.get(Calendar.SECOND)
+        
+        // Get timezone offset
+        val timeZone = calendar.timeZone
+        val offsetInMillis = timeZone.getOffset(date.time)
+        val offsetHours = offsetInMillis / (1000 * 60 * 60)
+        val offsetMinutes = Math.abs(offsetInMillis / (1000 * 60)) % 60
+        val offsetSign = if (offsetInMillis >= 0) "+" else "-"
+        val offsetString = String.format("%s%02d:%02d", offsetSign, Math.abs(offsetHours), offsetMinutes)
+        
+        return String.format(
+            "%d %s %d at %02d:%02d:%02d UTC%s",
+            dayOfMonth, monthName, year, hour, minute, second, offsetString
+        )
+    }
+    
+    // Parse timestamp string format "26 November 2025 at 16:19:02 UTC+5:30" back to Date
+    fun parseMessageTimestamp(timestampString: String): Date? {
+        if (timestampString.isBlank()) return null
+        
+        return try {
+            // Pattern: "26 November 2025 at 16:19:02 UTC+5:30"
+            val pattern = "d MMMM yyyy 'at' HH:mm:ss 'UTC'z"
+            val formatter = SimpleDateFormat(pattern, Locale.ENGLISH)
+            formatter.parse(timestampString)
+        } catch (e: Exception) {
+            // Try alternative parsing if the first fails
+            try {
+                // Handle without UTC prefix: "26 November 2025 at 16:19:02 +5:30"
+                val pattern2 = "d MMMM yyyy 'at' HH:mm:ss z"
+                val formatter2 = SimpleDateFormat(pattern2, Locale.ENGLISH)
+                formatter2.parse(timestampString)
+            } catch (e2: Exception) {
+                null
+            }
+        }
+    }
 } 

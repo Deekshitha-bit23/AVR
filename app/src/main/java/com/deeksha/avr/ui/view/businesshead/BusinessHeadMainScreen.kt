@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -18,7 +18,7 @@ import com.deeksha.avr.ui.common.CreateProjectOptionsModalSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadMainScreen(
+fun BusinessHeadMainScreen(
     onNavigateToProject: (String) -> Unit,
     onNavigateToCreateUser: () -> Unit,
     onNavigateToViewAllUsers: () -> Unit,
@@ -113,7 +113,7 @@ fun ProductionHeadMainScreen(
     ) { paddingValues ->
         Box(modifier = Modifier.padding(paddingValues)) {
             when (selectedTab) {
-                0 -> ProductionHeadProjectsTab(
+                0 -> BusinessHeadProjectsTab(
                     onNavigateToProject = onNavigateToProject,
                     onNavigateToNewProject = onNavigateToNewProject,
                     onNavigateToEditProject = onNavigateToEditProject,
@@ -122,7 +122,7 @@ fun ProductionHeadMainScreen(
                     onNavigateToNotifications = onNavigateToNotifications,
                     onLogout = onLogout
                 )
-                1 -> ProductionHeadUserManagementTab(
+                1 -> BusinessHeadUserManagementTab(
                     onNavigateToCreateUser = onNavigateToCreateUser,
                     onNavigateToViewAllUsers = onNavigateToViewAllUsers,
                     onNavigateToRoleManagement = onNavigateToRoleManagement,

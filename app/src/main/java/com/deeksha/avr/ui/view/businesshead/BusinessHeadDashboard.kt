@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +27,7 @@ import com.deeksha.avr.utils.FormatUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadDashboard(
+fun BusinessHeadDashboard(
     onNavigateToProjectSelection: () -> Unit,
     onNavigateToPendingApprovals: () -> Unit,
     onNavigateToOverallReports: () -> Unit,
@@ -382,7 +382,7 @@ fun ProductionHeadDashboard(
                 
                 // Show first 3 projects
                 items(projects.take(3)) { project ->
-                    ProductionHeadProjectCard(
+                    BusinessHeadProjectCard(
                         project = project,
                         onClick = { project.id?.let { onNavigateToProject(it) } }
                     )
@@ -488,7 +488,7 @@ fun ProductionHeadDashboard(
 }
 
 @Composable
-fun ProductionHeadProjectCard(
+fun BusinessHeadProjectCard(
     project: Project,
     onClick: () -> Unit
 ) {
@@ -593,7 +593,7 @@ fun ProductionHeadProjectCard(
                 val maintenanceStatus = remember(project.maintenanceDate) {
                     // Check if maintenance date is set
                     if (project.maintenanceDate.isNullOrBlank()) {
-                        android.util.Log.d("ProductionHeadDashboard", "Maintenance check: No maintenance date set")
+                        android.util.Log.d("BusinessHeadDashboard", "Maintenance check: No maintenance date set")
                         null // No maintenance date, use project status
                     } else {
                         try {
@@ -601,7 +601,7 @@ fun ProductionHeadProjectCard(
                             dateFormatter.isLenient = false
                             val maintenanceDate = dateFormatter.parse(project.maintenanceDate)
                             
-                            android.util.Log.d("ProductionHeadDashboard", "Maintenance check - maintenanceDate: ${project.maintenanceDate}")
+                            android.util.Log.d("BusinessHeadDashboard", "Maintenance check - maintenanceDate: ${project.maintenanceDate}")
                             
                             if (maintenanceDate != null) {
                                 val today = java.util.Calendar.getInstance().apply {
@@ -622,24 +622,24 @@ fun ProductionHeadProjectCard(
                                 // Compare dates: if today > maintenance date, it has passed
                                 val isMaintenanceDatePassed = today.time > maintenanceDateAtMidnight.time
                                 
-                                android.util.Log.d("ProductionHeadDashboard", "Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
-                                android.util.Log.d("ProductionHeadDashboard", "Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed")
+                                android.util.Log.d("BusinessHeadDashboard", "Maintenance check - Today: ${dateFormatter.format(today)}, MaintenanceDate: ${dateFormatter.format(maintenanceDateAtMidnight)}")
+                                android.util.Log.d("BusinessHeadDashboard", "Maintenance check - IsMaintenanceDatePassed: $isMaintenanceDatePassed")
                                 
                                 // If maintenance date has passed (today > maintenance date), show COMPLETED
                                 // If maintenance date is today or future (today <= maintenance date), show MAINTENANCE
                                 if (isMaintenanceDatePassed) {
-                                    android.util.Log.d("ProductionHeadDashboard", "✅ Showing COMPLETED (maintenance date has passed)")
+                                    android.util.Log.d("BusinessHeadDashboard", "✅ Showing COMPLETED (maintenance date has passed)")
                                     "COMPLETED"
                                 } else {
-                                    android.util.Log.d("ProductionHeadDashboard", "✅ Showing MAINTENANCE (maintenance date is today or future)")
+                                    android.util.Log.d("BusinessHeadDashboard", "✅ Showing MAINTENANCE (maintenance date is today or future)")
                                     "MAINTENANCE"
                                 }
                             } else {
-                                android.util.Log.d("ProductionHeadDashboard", "Maintenance check: Failed to parse maintenance date")
+                                android.util.Log.d("BusinessHeadDashboard", "Maintenance check: Failed to parse maintenance date")
                                 null
                             }
                         } catch (e: Exception) {
-                            android.util.Log.e("ProductionHeadDashboard", "Maintenance check error: ${e.message}", e)
+                            android.util.Log.e("BusinessHeadDashboard", "Maintenance check error: ${e.message}", e)
                             null
                         }
                     }
@@ -647,7 +647,7 @@ fun ProductionHeadProjectCard(
                 
                 // Priority: Suspension > Maintenance > Project Status
                 val displayStatus = suspensionStatus ?: maintenanceStatus ?: project.status
-                android.util.Log.d("ProductionHeadDashboard", "Display status: $displayStatus (project status: ${project.status}, suspensionStatus: $suspensionStatus, maintenanceStatus: $maintenanceStatus)")
+                android.util.Log.d("BusinessHeadDashboard", "Display status: $displayStatus (project status: ${project.status}, suspensionStatus: $suspensionStatus, maintenanceStatus: $maintenanceStatus)")
                 
                 // Status color based on project status
                 val statusColor = when {

@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductionHeadProjectSelectionScreen(
+fun BusinessHeadProjectSelectionScreen(
     onProjectSelected: (String) -> Unit,
     onCreateUser: () -> Unit,
     onNewProject: () -> Unit,
@@ -96,7 +96,7 @@ fun ProductionHeadProjectSelectionScreen(
     
     // Refresh user data when screen opens to ensure current user is loaded
     LaunchedEffect(Unit) {
-        println("🎬 ProductionHeadProjectSelectionScreen: Refreshing user data...")
+        println("🎬 BusinessHeadProjectSelectionScreen: Refreshing user data...")
         authViewModel.refreshUserData()
     }
     
@@ -261,7 +261,7 @@ fun ProductionHeadProjectSelectionScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filteredProjects) { project ->
-                    ProductionHeadProjectCard(
+                    BusinessHeadProjectCard(
                         project = project,
                         onClick = { 
                             project.id?.let { projectId ->
@@ -368,7 +368,7 @@ fun ProductionHeadProjectSelectionScreen(
 }
 
 @Composable
-fun ProductionHeadProjectCard(
+fun BusinessHeadProjectCard(
     project: Project,
     onClick: () -> Unit,
     onEditClick: () -> Unit = {}

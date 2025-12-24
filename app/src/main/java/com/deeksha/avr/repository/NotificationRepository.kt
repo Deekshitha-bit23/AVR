@@ -267,7 +267,7 @@ class NotificationRepository @Inject constructor(
                     Log.d("NotificationRepository", "👤 USER role: showing ${unreadNotifications.size} unread notifications out of ${notifications.size} total")
                     unreadNotifications
                 }
-                "APPROVER", "PRODUCTION_HEAD", "ADMIN" -> {
+                "APPROVER", "BUSINESS_HEAD", "ADMIN" -> {
                     // For other roles, also only show unread notifications
                     val unreadNotifications = notifications.filter { !it.isRead }
                     Log.d("NotificationRepository", "👥 ${userRole} role: showing ${unreadNotifications.size} unread notifications out of ${notifications.size} total")
@@ -351,7 +351,7 @@ class NotificationRepository @Inject constructor(
                             Log.d("NotificationRepository", "👤 USER role: showing ${unreadNotifications.size} unread notifications out of ${notifications.size} total")
                             unreadNotifications
                         }
-                        "APPROVER", "PRODUCTION_HEAD", "ADMIN" -> {
+                        "APPROVER", "BUSINESS_HEAD", "ADMIN" -> {
                             // For other roles, also only show unread notifications
                             val unreadNotifications = notifications.filter { !it.isRead }
                             Log.d("NotificationRepository", "👥 ${userRole} role: showing ${unreadNotifications.size} unread notifications out of ${notifications.size} total")

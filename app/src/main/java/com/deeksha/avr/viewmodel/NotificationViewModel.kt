@@ -349,7 +349,7 @@ class NotificationViewModel @Inject constructor(
     fun hasUnreadNotifications(): Boolean = _notificationBadge.value.hasUnread
     
     // Update badge for Production Head based on declined projects count
-    fun updateBadgeForProductionHead(declinedProjectsCount: Int) {
+    fun updateBadgeForBusinessHead(declinedProjectsCount: Int) {
         Log.d("NotificationViewModel", "🔄 Updating badge for Production Head: declinedProjectsCount=$declinedProjectsCount")
         val badge = NotificationBadge(
             count = declinedProjectsCount,

@@ -239,19 +239,19 @@ fun ChatListScreen(
                     
                     // Individual team member chats
                     items(chatState.teamMembers) { member ->
-                        // Find PRIVATE chat for this member (exactly 2 members, not group chat)
+                        // Find PRIVATE chat for this member (exactly 2 participants, not group chat)
                         val memberChat = chatState.chats.find { chat ->
                             // Exclude group chats
+                            val participants = chat.participantsList
                             val isGroupChat = chat.id == "group_chat_$projectId" || 
-                                            (chat.members.size > 2) // Group chats have more than 2 members
+                                            (participants.size > 2) // Group chats have more than 2 participants
                             
                             if (isGroupChat) {
                                 return@find false
                             }
                             
-                            // Check if this is a private chat (exactly 2 members) containing both users
-                            val members = chat.members
-                            val isPrivateChat = members.size == 2 // Private chats must have exactly 2 members
+                            // Check if this is a private chat (exactly 2 participants) containing both users
+                            val isPrivateChat = participants.size == 2 // Private chats must have exactly 2 participants
                             
                             if (!isPrivateChat) {
                                 return@find false
@@ -259,12 +259,12 @@ fun ChatListScreen(
                             
                             val currentUserPhone = currentUser?.phone ?: ""
                             // Check if chat contains current user and member (by userId or phone)
-                            val containsCurrentUser = members.contains(currentUserPhone) || 
-                                                      (currentUser?.uid != null && members.contains(currentUser.uid))
-                            val containsMember = members.contains(member.userId) || 
-                                                members.contains(member.phone)
+                            val containsCurrentUser = participants.contains(currentUserPhone) || 
+                                                      (currentUser?.uid != null && participants.contains(currentUser.uid))
+                            val containsMember = participants.contains(member.userId) || 
+                                                participants.contains(member.phone)
                             
-                            // Only match if it's a private chat with exactly 2 members
+                            // Only match if it's a private chat with exactly 2 participants
                             containsCurrentUser && containsMember
                         }
                         
@@ -503,7 +503,7 @@ fun TeamMemberChatItem(
 private fun getRoleColor(role: UserRole): Color {
     return when (role) {
         UserRole.APPROVER -> Color(0xFFFF9800)
-        UserRole.PRODUCTION_HEAD -> Color(0xFF9C27B0)
+        UserRole.BUSINESS_HEAD -> Color(0xFF9C27B0)
         UserRole.ADMIN -> Color(0xFFF44336)
         UserRole.USER -> Color(0xFF2196F3)
     }
@@ -512,7 +512,7 @@ private fun getRoleColor(role: UserRole): Color {
 private fun getRoleDisplayName(role: UserRole): String {
     return when (role) {
         UserRole.APPROVER -> "Approver"
-        UserRole.PRODUCTION_HEAD -> "Production Head"
+        UserRole.BUSINESS_HEAD -> "Production Head"
         UserRole.ADMIN -> "Admin"
         UserRole.USER -> "User"
     }

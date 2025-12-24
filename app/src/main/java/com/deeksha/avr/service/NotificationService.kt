@@ -93,14 +93,14 @@ class NotificationService @Inject constructor(
             @Suppress("UNCHECKED_CAST")
             val approverIds = (projectData["approverIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             @Suppress("UNCHECKED_CAST")
-            val productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+            val BusinessHeadIds = (projectData["BusinessHeadIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             val managerId = projectData["managerId"] as? String ?: ""
             @Suppress("UNCHECKED_CAST")
             val managerIds = (projectData["managerIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             
             Log.d("NotificationService", "📋 Project: $projectName")
             Log.d("NotificationService", "📋 Project approverIds: $approverIds")
-            Log.d("NotificationService", "📋 Project productionHeadIds: $productionHeadIds")
+            Log.d("NotificationService", "📋 Project BusinessHeadIds: $BusinessHeadIds")
             Log.d("NotificationService", "📋 Project managerId: $managerId")
             Log.d("NotificationService", "📋 Project managerIds: $managerIds")
             Log.d("NotificationService", "📋 Project teamMembers: ${projectData["teamMembers"]}")
@@ -109,7 +109,7 @@ class NotificationService @Inject constructor(
             // Use the same approach as chat notifications: read directly from project document
             // No need to call getAllUsers() - we use the IDs from the project document directly
             val approverIdsList = mutableListOf<String>()
-            val productionHeadIdsList = mutableListOf<String>()
+            val BusinessHeadIdsList = mutableListOf<String>()
 
             // Add project-specific approvers directly from project document (same as chat notifications)
             // approverIds are phone numbers stored in the project document
@@ -121,11 +121,11 @@ class NotificationService @Inject constructor(
             }
             
             // Add project-specific production heads directly from project document (same as chat notifications)
-            // productionHeadIds are phone numbers stored in the project document
-            productionHeadIds.forEach { productionHeadId ->
-                if (productionHeadId.isNotEmpty() && !productionHeadIdsList.contains(productionHeadId)) {
-                    productionHeadIdsList.add(productionHeadId)
-                    Log.d("NotificationService", "✅ Added production head from project productionHeadIds: $productionHeadId")
+            // BusinessHeadIds are phone numbers stored in the project document
+            BusinessHeadIds.forEach { BusinessHeadId ->
+                if (BusinessHeadId.isNotEmpty() && !BusinessHeadIdsList.contains(BusinessHeadId)) {
+                    BusinessHeadIdsList.add(BusinessHeadId)
+                    Log.d("NotificationService", "✅ Added production head from project BusinessHeadIds: $BusinessHeadId")
                 }
             }
             
@@ -144,7 +144,7 @@ class NotificationService @Inject constructor(
                 }
             }
             
-            Log.d("NotificationService", "📋 Final: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
+            Log.d("NotificationService", "📋 Final: ${approverIdsList.size} approvers and ${BusinessHeadIdsList.size} production heads")
             
             // Check for temporary approver directly from project document (same as chat notifications)
             val temporaryApproverPhone = projectData["temporaryApproverPhone"] as? String
@@ -173,15 +173,15 @@ class NotificationService @Inject constructor(
             }
             
             // Log final production head count
-            Log.d("NotificationService", "📋 Found ${productionHeadIdsList.size} production heads from project document")
+            Log.d("NotificationService", "📋 Found ${BusinessHeadIdsList.size} production heads from project document")
             
             // If no production heads found, log warning
-            if (productionHeadIdsList.isEmpty()) {
+            if (BusinessHeadIdsList.isEmpty()) {
                 Log.w("NotificationService", "⚠️ No production heads found in project document for project: $projectName")
-                Log.w("NotificationService", "⚠️ Project productionHeadIds: $productionHeadIds")
+                Log.w("NotificationService", "⚠️ Project BusinessHeadIds: $BusinessHeadIds")
             }
             
-            Log.d("NotificationService", "📋 Final count: ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
+            Log.d("NotificationService", "📋 Final count: ${approverIdsList.size} approvers and ${BusinessHeadIdsList.size} production heads")
             
             // Send notifications to approvers ALWAYS (both when budget is exceeded and not exceeded)
             // Approvers need to know about all expense submissions for approval
@@ -251,8 +251,8 @@ class NotificationService @Inject constructor(
             }
 
             // Send notifications to production heads (always, but with special message if budget exceeded)
-            productionHeadIdsList.forEach { productionHeadId ->
-                if (productionHeadId.isNotEmpty()) {
+            BusinessHeadIdsList.forEach { BusinessHeadId ->
+                if (BusinessHeadId.isNotEmpty()) {
                     val message = if (budgetExceeded) {
                         "Budget exceeded: New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy in ${projectName} (Category: $category) - Requires your approval"
                     } else {
@@ -260,8 +260,8 @@ class NotificationService @Inject constructor(
                     }
                     
                     val notification = Notification(
-                        recipientId = productionHeadId,
-                        recipientRole = "PRODUCTION_HEAD",
+                        recipientId = BusinessHeadId,
+                        recipientRole = "BUSINESS_HEAD",
                         title = if (budgetExceeded) "Budget Exceeded - Expense Requires Approval" else "New Expense Submitted",
                         message = message,
                         type = NotificationType.EXPENSE_SUBMITTED,
@@ -283,9 +283,9 @@ class NotificationService @Inject constructor(
                         CoroutineScope(Dispatchers.IO).launch {
                             fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
                         }
-                        Log.d("NotificationService", "✅ Notification created and push notification queued for production head: $productionHeadId")
+                        Log.d("NotificationService", "✅ Notification created and push notification queued for production head: $BusinessHeadId")
                     } else {
-                        Log.e("NotificationService", "❌ Failed to create notification for production head: $productionHeadId")
+                        Log.e("NotificationService", "❌ Failed to create notification for production head: $BusinessHeadId")
                     }
                 } else {
                     Log.w("NotificationService", "⚠️ Skipping notification for empty production head ID")
@@ -294,11 +294,11 @@ class NotificationService @Inject constructor(
             
             // This service focuses on storing notifications in Firestore
             
-            val totalNotificationsSent = approverIdsList.size + productionHeadIdsList.size
+            val totalNotificationsSent = approverIdsList.size + BusinessHeadIdsList.size
             Log.d("NotificationService", "✅ Successfully sent expense submission notifications")
             Log.d("NotificationService", "   - Total notifications sent: $totalNotificationsSent")
             Log.d("NotificationService", "   - Approvers notified: ${approverIdsList.size}")
-            Log.d("NotificationService", "   - Production heads notified: ${productionHeadIdsList.size}")
+            Log.d("NotificationService", "   - Production heads notified: ${BusinessHeadIdsList.size}")
             Log.d("NotificationService", "   - Project: $projectName ($projectId)")
             Log.d("NotificationService", "   - Expense: $expenseId")
             Log.d("NotificationService", "   - Submitted by: $submittedBy")
@@ -343,7 +343,7 @@ class NotificationService @Inject constructor(
             Log.d("NotificationService", "📋 Fallback: Retrieved ${allUsers.size} total users from Firestore")
             
             val approverIdsList = mutableListOf<String>()
-            val productionHeadIdsList = mutableListOf<String>()
+            val BusinessHeadIdsList = mutableListOf<String>()
             
             // Find all approvers and production heads
             allUsers.forEach { user ->
@@ -358,10 +358,10 @@ class NotificationService @Inject constructor(
                             Log.w("NotificationService", "⚠️ Skipping approver ${user.name}: phone empty or already in list")
                         }
                     }
-                    com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> {
+                    com.deeksha.avr.model.UserRole.BUSINESS_HEAD -> {
                         val phoneNumber = user.phone
-                        if (!phoneNumber.isNullOrEmpty() && !productionHeadIdsList.contains(phoneNumber)) {
-                            productionHeadIdsList.add(phoneNumber)
+                        if (!phoneNumber.isNullOrEmpty() && !BusinessHeadIdsList.contains(phoneNumber)) {
+                            BusinessHeadIdsList.add(phoneNumber)
                             Log.d("NotificationService", "✅ Added fallback production head: ${user.name} ($phoneNumber)")
                         } else {
                             Log.w("NotificationService", "⚠️ Skipping production head ${user.name}: phone empty or already in list")
@@ -373,8 +373,8 @@ class NotificationService @Inject constructor(
                 }
             }
             
-            Log.d("NotificationService", "📋 Fallback: Found ${approverIdsList.size} approvers and ${productionHeadIdsList.size} production heads")
-            if (approverIdsList.isEmpty() && productionHeadIdsList.isEmpty()) {
+            Log.d("NotificationService", "📋 Fallback: Found ${approverIdsList.size} approvers and ${BusinessHeadIdsList.size} production heads")
+            if (approverIdsList.isEmpty() && BusinessHeadIdsList.isEmpty()) {
                 Log.e("NotificationService", "❌ CRITICAL: No approvers or production heads found in fallback!")
                 Log.e("NotificationService", "❌ This means notifications cannot be sent to anyone!")
                 Log.e("NotificationService", "❌ Total users retrieved: ${allUsers.size}")
@@ -420,10 +420,10 @@ class NotificationService @Inject constructor(
             }
             
             // Send to production heads
-            productionHeadIdsList.forEach { productionHeadId ->
+            BusinessHeadIdsList.forEach { BusinessHeadId ->
                 val notification = Notification(
-                    recipientId = productionHeadId,
-                    recipientRole = "PRODUCTION_HEAD",
+                    recipientId = BusinessHeadId,
+                    recipientRole = "BUSINESS_HEAD",
                     title = if (budgetExceeded) "Budget Exceeded - Expense Requires Approval" else "New Expense Submitted",
                     message = if (budgetExceeded) {
                         "Budget exceeded: New expense of ₹${String.format("%.2f", amount)} submitted by $submittedBy (Category: $category) - Requires your approval"
@@ -449,9 +449,9 @@ class NotificationService @Inject constructor(
                     CoroutineScope(Dispatchers.IO).launch {
                         fcmPushNotificationService.sendPushNotificationFromModel(notificationWithId)
                     }
-                    Log.d("NotificationService", "✅ Fallback notification created and push notification queued for production head: $productionHeadId")
+                    Log.d("NotificationService", "✅ Fallback notification created and push notification queued for production head: $BusinessHeadId")
                 } else {
-                    Log.e("NotificationService", "❌ Failed to create fallback notification for production head: $productionHeadId")
+                    Log.e("NotificationService", "❌ Failed to create fallback notification for production head: $BusinessHeadId")
                 }
             }
             
@@ -602,7 +602,7 @@ class NotificationService @Inject constructor(
                 navigationTarget = when (user.role) {
                     com.deeksha.avr.model.UserRole.USER -> "user_project_dashboard/$projectId"
                     com.deeksha.avr.model.UserRole.APPROVER -> "approver_project_dashboard/$projectId"
-                    com.deeksha.avr.model.UserRole.PRODUCTION_HEAD -> "production_head_project_dashboard/$projectId"
+                    com.deeksha.avr.model.UserRole.BUSINESS_HEAD -> "BUSINESS_HEAD_project_dashboard/$projectId"
                     else -> "project_selection"
                 },
                 createdAt = Timestamp.now()
@@ -651,18 +651,18 @@ class NotificationService @Inject constructor(
             val projectData = projectDoc.data ?: return Result.failure(Exception("Project data is null"))
             val projectName = projectData["name"] as? String ?: "Unknown Project"
             @Suppress("UNCHECKED_CAST")
-            val productionHeadIds = (projectData["productionHeadIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+            val BusinessHeadIds = (projectData["BusinessHeadIds"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             
             // Get all users to find production heads
             val allUsers = authRepository.getAllUsers()
             
             // Send to project-specific production heads
-            productionHeadIds.forEach { productionHeadId ->
-                val user = allUsers.find { it.uid == productionHeadId }
-                if (user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD) {
+            BusinessHeadIds.forEach { BusinessHeadId ->
+                val user = allUsers.find { it.uid == BusinessHeadId }
+                if (user?.role == com.deeksha.avr.model.UserRole.BUSINESS_HEAD) {
                     val notification = Notification(
-                        recipientId = productionHeadId,
-                        recipientRole = "PRODUCTION_HEAD",
+                        recipientId = BusinessHeadId,
+                        recipientRole = "BUSINESS_HEAD",
                         title = "Pending Approvals",
                         message = "$pendingCount expenses awaiting approval in ${projectName}",
                         type = NotificationType.PENDING_APPROVAL,

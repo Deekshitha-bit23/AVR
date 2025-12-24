@@ -120,12 +120,12 @@ class ChatRepository @Inject constructor(
             Log.d("ChatRepository", "📋 Raw project data - managerIds: ${rawProjectData?.get("managerIds")}")
             Log.d("ChatRepository", "📋 Raw project data - approverIds: ${rawProjectData?.get("approverIds")}")
             Log.d("ChatRepository", "📋 Raw project data - managerId: ${rawProjectData?.get("managerId")}")
-            Log.d("ChatRepository", "📋 Raw project data - productionHeadIds: ${rawProjectData?.get("productionHeadIds")}")
+            Log.d("ChatRepository", "📋 Raw project data - BusinessHeadIds: ${rawProjectData?.get("BusinessHeadIds")}")
             
             // Check both managerIds (new field) and approverIds (legacy field)
             val managerIds = projectData.managerIds ?: emptyList()
             val approverIds = projectData.approverIds ?: emptyList()
-            val productionHeadIds = projectData.productionHeadIds ?: emptyList()
+            val BusinessHeadIds = projectData.BusinessHeadIds ?: emptyList()
             val managerId = projectData.managerId ?: ""
             
             // Combine managerIds and approverIds (approvers/managers are the same)
@@ -134,7 +134,7 @@ class ChatRepository @Inject constructor(
             Log.d("ChatRepository", "Project data - ManagerIds: ${managerIds.size} ($managerIds), " +
                     "ApproverIds (legacy): ${approverIds.size} ($approverIds), " +
                     "Combined Approvers: ${allApproverIds.size} ($allApproverIds), " +
-                    "Production Heads: ${productionHeadIds.size} ($productionHeadIds), " +
+                    "Production Heads: ${BusinessHeadIds.size} ($BusinessHeadIds), " +
                     "Team Members: ${projectData.teamMembers.size} (${projectData.teamMembers.take(3)}...), " +
                     "Manager (singular): $managerId")
             
@@ -184,7 +184,7 @@ class ChatRepository @Inject constructor(
                     val roleString = currentUserData["role"] as? String
                     currentUserRole = when (roleString?.uppercase()?.replace(" ", "_")) {
                         "APPROVER" -> UserRole.APPROVER
-                        "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
+                        "BUSINESS_HEAD" -> UserRole.BUSINESS_HEAD
                         "ADMIN" -> UserRole.ADMIN
                         else -> UserRole.USER
                     }
@@ -208,9 +208,9 @@ class ChatRepository @Inject constructor(
             
             // Add production heads from project data ONLY if current user is NOT a Production Head
             // Production Heads should see Approvers and Users, but NOT other Production Heads
-            if (currentUserRole != UserRole.PRODUCTION_HEAD) {
-                allMemberIds.addAll(productionHeadIds)
-                Log.d("ChatRepository", "Added ${productionHeadIds.size} production heads to member list")
+            if (currentUserRole != UserRole.BUSINESS_HEAD) {
+                allMemberIds.addAll(BusinessHeadIds)
+                Log.d("ChatRepository", "Added ${BusinessHeadIds.size} production heads to member list")
             } else {
                 Log.d("ChatRepository", "Current user is Production Head - excluding production heads from list")
             }
@@ -299,7 +299,7 @@ class ChatRepository @Inject constructor(
                         val roleString = userData["role"] as? String
                         val userRole = when (roleString?.uppercase()?.replace(" ", "_")) {
                             "APPROVER" -> UserRole.APPROVER
-                            "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
+                            "BUSINESS_HEAD" -> UserRole.BUSINESS_HEAD
                             "ADMIN" -> UserRole.ADMIN
                             else -> UserRole.USER
                         }
@@ -344,33 +344,33 @@ class ChatRepository @Inject constructor(
             }
             
             // Add Production Head by role if not already in the list AND current user is NOT a Production Head
-            if (currentUserRole != UserRole.PRODUCTION_HEAD) {
-                val productionHead = getProductionHeadByRole()
-                if (productionHead != null) {
-                    val productionHeadPhone = productionHead.phone
-                    val productionHeadUserId = productionHead.userId
+            if (currentUserRole != UserRole.BUSINESS_HEAD) {
+                val BusinessHead = getBusinessHeadByRole()
+                if (BusinessHead != null) {
+                    val BusinessHeadPhone = BusinessHead.phone
+                    val BusinessHeadUserId = BusinessHead.userId
                     
                     // Check if this Production Head is the current user by comparing both phone and UID
-                    val isCurrentUser = (productionHeadPhone == currentUserPhone) || 
-                                      (productionHeadPhone == currentUserId) ||
-                                      (productionHeadUserId == currentUserUid) ||
-                                      (productionHeadUserId == currentUserId)
+                    val isCurrentUser = (BusinessHeadPhone == currentUserPhone) || 
+                                      (BusinessHeadPhone == currentUserId) ||
+                                      (BusinessHeadUserId == currentUserUid) ||
+                                      (BusinessHeadUserId == currentUserId)
                     
                     // Also check if already in the member list
-                    val alreadyInList = allMemberIds.contains(productionHeadPhone) || 
-                                      allMemberIds.contains(productionHeadUserId) ||
-                                      members.any { it.phone == productionHeadPhone || it.userId == productionHeadUserId }
+                    val alreadyInList = allMemberIds.contains(BusinessHeadPhone) || 
+                                      allMemberIds.contains(BusinessHeadUserId) ||
+                                      members.any { it.phone == BusinessHeadPhone || it.userId == BusinessHeadUserId }
                     
                     if (!isCurrentUser && !alreadyInList) {
                         // Use phone number as userId for chat operations (consistent with how chats are created)
-                        val productionHeadMember = productionHead.copy(
-                            userId = productionHeadPhone.ifEmpty { productionHeadUserId }
+                        val BusinessHeadMember = BusinessHead.copy(
+                            userId = BusinessHeadPhone.ifEmpty { BusinessHeadUserId }
                         )
-                        members.add(productionHeadMember)
-                        Log.d("ChatRepository", "Added Production Head by role: ${productionHead.name} (${productionHead.role}) with phone: $productionHeadPhone, userId: $productionHeadUserId")
+                        members.add(BusinessHeadMember)
+                        Log.d("ChatRepository", "Added Production Head by role: ${BusinessHead.name} (${BusinessHead.role}) with phone: $BusinessHeadPhone, userId: $BusinessHeadUserId")
                     } else {
                         if (isCurrentUser) {
-                            Log.d("ChatRepository", "Skipping Production Head - it's the current user (prodHeadPhone: $productionHeadPhone, prodHeadUID: $productionHeadUserId, currentUserPhone: $currentUserPhone, currentUserUID: $currentUserUid, currentUserId: $currentUserId)")
+                            Log.d("ChatRepository", "Skipping Production Head - it's the current user (prodHeadPhone: $BusinessHeadPhone, prodHeadUID: $BusinessHeadUserId, currentUserPhone: $currentUserPhone, currentUserUID: $currentUserUid, currentUserId: $currentUserId)")
                         } else {
                             Log.d("ChatRepository", "Skipping Production Head - already in member list")
                         }
@@ -483,7 +483,7 @@ class ChatRepository @Inject constructor(
     /**
      * Generate chat document ID based on user roles and phone numbers
      * Format (as per screenshot):
-     * - phoneNumber_productionHead - for chats between user and production head
+     * - phoneNumber_BusinessHead - for chats between user and production head
      * - phoneNumber_Admin - for chats between user and admin
      * - phoneNumber_phoneNumber - for chats between two users
      * - group_<uniqueId> - for group chats
@@ -509,24 +509,24 @@ class ChatRepository @Inject constructor(
             Log.d("ChatRepository", "Generating chat ID - Current: $currentPhone ($currentRole), Other: $otherPhone ($otherRole)")
             
             // Determine which user is the regular user and which is production head/admin
-            val isCurrentUserPH = currentRole == "PRODUCTION_HEAD"
+            val isCurrentUserPH = currentRole == "BUSINESS_HEAD"
             val isCurrentUserAdmin = currentRole == "ADMIN"
-            val isOtherUserPH = otherRole == "PRODUCTION_HEAD"
+            val isOtherUserPH = otherRole == "BUSINESS_HEAD"
             val isOtherUserAdmin = otherRole == "ADMIN"
             
             // Check if either user is Production Head or Admin
             if (isCurrentUserPH || isCurrentUserAdmin || isOtherUserPH || isOtherUserAdmin) {
-                // Format: phoneNumber_productionHead or phoneNumber_Admin
+                // Format: phoneNumber_BusinessHead or phoneNumber_Admin
                 // Always put the regular user's phone first, then the role suffix
                 val (userPhone, roleSuffix) = when {
-                    isCurrentUserPH -> Pair(otherPhone, "productionHead")
-                    isOtherUserPH -> Pair(currentPhone, "productionHead")
+                    isCurrentUserPH -> Pair(otherPhone, "BusinessHead")
+                    isOtherUserPH -> Pair(currentPhone, "BusinessHead")
                     isCurrentUserAdmin -> Pair(otherPhone, "Admin")
                     isOtherUserAdmin -> Pair(currentPhone, "Admin")
                     else -> {
                         // Fallback (shouldn't happen)
                         val sortedPhones = listOf(currentPhone, otherPhone).sorted()
-                        Pair(sortedPhones[0], "productionHead")
+                        Pair(sortedPhones[0], "BusinessHead")
                     }
                 }
                 
@@ -714,8 +714,8 @@ class ChatRepository @Inject constructor(
             }
             
             // Get production heads
-            val productionHeadIds = projectDoc.get("productionHeadIds") as? List<*>
-            productionHeadIds?.filterIsInstance<String>()?.forEach { prodHeadId ->
+            val BusinessHeadIds = projectDoc.get("BusinessHeadIds") as? List<*>
+            BusinessHeadIds?.filterIsInstance<String>()?.forEach { prodHeadId ->
                 approvers.add(prodHeadId)
                 Log.d("ChatRepository", "📋 Added production head: $prodHeadId")
             }
@@ -767,7 +767,7 @@ class ChatRepository @Inject constructor(
             // Get all member IDs (don't filter by current user role for group chat)
             val managerIds = projectData.managerIds ?: emptyList()
             val approverIds = projectData.approverIds ?: emptyList()
-            val productionHeadIds = projectData.productionHeadIds ?: emptyList()
+            val BusinessHeadIds = projectData.BusinessHeadIds ?: emptyList()
             val teamMembers = projectData.teamMembers
             val managerId = projectData.managerId ?: ""
             
@@ -780,7 +780,7 @@ class ChatRepository @Inject constructor(
             allMemberIds.addAll(allApproverIds)
             
             // Add ALL production heads (for group chat, include everyone)
-            allMemberIds.addAll(productionHeadIds)
+            allMemberIds.addAll(BusinessHeadIds)
             
             // Add ALL team members/users (for group chat, include everyone)
             allMemberIds.addAll(teamMembers)
@@ -909,30 +909,34 @@ class ChatRepository @Inject constructor(
             
             // Find group chat that contains current user and is for this project
             val existingGroupChat = existingGroupChats.documents.firstOrNull { doc ->
-                val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                val participants = (doc.get("participants") as? List<*>)?.filterIsInstance<String>() 
+                    ?: (doc.get("members") as? List<*>)?.filterIsInstance<String>() // Backward compatibility
+                    ?: emptyList()
                 val currentChatUserId = getChatUserId(currentUserId)
-                members.contains(currentChatUserId)
+                participants.contains(currentChatUserId)
             }
             
             if (existingGroupChat != null) {
                 val existingChatId = existingGroupChat.id
                 Log.d("ChatRepository", "✅ Group chat already exists: $existingChatId")
                 
-                // Update members list to ensure all current project members are included
-                val currentMembers = (existingGroupChat.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() ?: mutableSetOf()
+                // Update participants list to ensure all current project members are included
+                val currentParticipants = (existingGroupChat.get("participants") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() 
+                    ?: (existingGroupChat.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() // Backward compatibility
+                    ?: mutableSetOf()
                 val allMemberIds = getAllProjectMembersForGroupChat(projectId, currentUserId).toSet()
                 
-                // Add any missing members
-                val membersUpdated = allMemberIds.any { !currentMembers.contains(it) }
-                if (membersUpdated) {
-                    val updatedMembers = (currentMembers + allMemberIds).toList()
+                // Add any missing participants
+                val participantsUpdated = allMemberIds.any { !currentParticipants.contains(it) }
+                if (participantsUpdated) {
+                    val updatedParticipants = (currentParticipants + allMemberIds).toList()
                     chatsCollection.document(existingChatId).update(
                         mapOf(
-                            "members" to updatedMembers,
+                            "participants" to updatedParticipants,
                             "updatedAt" to Timestamp.now()
                         )
                     ).await()
-                    Log.d("ChatRepository", "✅ Updated group chat members: ${updatedMembers.size} total")
+                    Log.d("ChatRepository", "✅ Updated group chat participants: ${updatedParticipants.size} total")
                 }
                 
                 // If existing chat doesn't follow new format, migrate it
@@ -962,11 +966,11 @@ class ChatRepository @Inject constructor(
                 return ""
             }
             
-            // Create unread count map for all members
+            // Create unread count map for all participants
             val initialUnreadCount = allMemberIds.associateWith { 0 }
             
             val groupChatData = hashMapOf(
-                "members" to allMemberIds,
+                "participants" to allMemberIds,
                 "lastMessage" to "",
                 "lastMessageTime" to Timestamp.now(),
                 "lastMessageSenderId" to "",
@@ -996,7 +1000,7 @@ class ChatRepository @Inject constructor(
             val currentChatUserId = getChatUserId(currentUserId)
             val otherChatUserId = getChatUserId(otherUserId)
             
-            // Generate chat document ID based on format: phoneNumber_productionHead, phoneNumber_phoneNumber, etc.
+            // Generate chat document ID based on format: phoneNumber_BusinessHead, phoneNumber_phoneNumber, etc.
             val chatDocumentId = generateChatDocumentId(currentUserId, otherUserId, isGroupChat = false)
             
             Log.d("ChatRepository", "🔍 Looking for existing PRIVATE chat between $currentUserId ($currentChatUserId) and $otherUserId ($otherChatUserId)")
@@ -1009,26 +1013,38 @@ class ChatRepository @Inject constructor(
                 Log.d("ChatRepository", "✅ Found existing private chat with document ID: $chatDocumentId")
                 
                 // Verify it contains both users
-                val members = (existingChatDoc.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                val containsBothUsers = members.contains(currentChatUserId) && members.contains(otherChatUserId)
+                val participants = (existingChatDoc.get("participants") as? List<*>)?.filterIsInstance<String>() 
+                    ?: (existingChatDoc.get("members") as? List<*>)?.filterIsInstance<String>() // Backward compatibility
+                    ?: emptyList()
+                val containsBothUsers = participants.contains(currentChatUserId) && participants.contains(otherChatUserId)
                 
                 if (containsBothUsers) {
                     Log.d("ChatRepository", "✅ Existing chat contains both users, using: $chatDocumentId")
                     return chatDocumentId
                 } else {
-                    Log.w("ChatRepository", "⚠️ Chat document exists but doesn't contain both users. Members: $members")
+                    Log.w("ChatRepository", "⚠️ Chat document exists but doesn't contain both users. Participants: $participants")
                 }
             }
             
             // Also check for existing chats using old format (backward compatibility)
             val existingChats = chatsCollection
-                .whereArrayContains("members", currentChatUserId)
+                .whereArrayContains("participants", currentChatUserId)
                 .get()
                 .await()
             
-            Log.d("ChatRepository", "🔍 Found ${existingChats.documents.size} chats containing current user (checking for backward compatibility)")
+            // If no results, try with old "members" field for backward compatibility
+            val existingChatsOld = if (existingChats.isEmpty) {
+                chatsCollection
+                    .whereArrayContains("members", currentChatUserId)
+                    .get()
+                    .await()
+            } else {
+                existingChats
+            }
             
-            val existingChat = existingChats.documents.firstOrNull { doc ->
+            Log.d("ChatRepository", "🔍 Found ${existingChatsOld.documents.size} chats containing current user (checking for backward compatibility)")
+            
+            val existingChat = existingChatsOld.documents.firstOrNull { doc ->
                 val chatId = doc.id
                 val isGroupChat = chatId.startsWith("group_") || 
                                  chatId == "group_chat_$projectId" ||
@@ -1040,13 +1056,15 @@ class ChatRepository @Inject constructor(
                     return@firstOrNull false
                 }
                 
-                val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                val containsOtherUser = members.contains(otherChatUserId)
-                val isPrivateChat = members.size == 2 // Private chats should have exactly 2 members
+                val participants = (doc.get("participants") as? List<*>)?.filterIsInstance<String>() 
+                    ?: (doc.get("members") as? List<*>)?.filterIsInstance<String>() // Backward compatibility
+                    ?: emptyList()
+                val containsOtherUser = participants.contains(otherChatUserId)
+                val isPrivateChat = participants.size == 2 // Private chats should have exactly 2 participants
                 
-                Log.d("ChatRepository", "🔍 Chat ${doc.id} - members: $members (size: ${members.size}), contains other user: $containsOtherUser, is private: $isPrivateChat")
+                Log.d("ChatRepository", "🔍 Chat ${doc.id} - participants: $participants (size: ${participants.size}), contains other user: $containsOtherUser, is private: $isPrivateChat")
                 
-                // Only match if it's a private chat (2 members) AND contains both users
+                // Only match if it's a private chat (2 participants) AND contains both users
                 containsOtherUser && isPrivateChat
             }
             
@@ -1066,9 +1084,9 @@ class ChatRepository @Inject constructor(
             }
             
             Log.d("ChatRepository", "🆕 No existing private chat found, creating new one with document ID: $chatDocumentId")
-            // Create new PRIVATE chat with exactly 2 members using the generated document ID
+            // Create new PRIVATE chat with exactly 2 participants using the generated document ID
             val chatData = hashMapOf(
-                "members" to listOf(currentChatUserId, otherChatUserId),
+                "participants" to listOf(currentChatUserId, otherChatUserId),
                 "lastMessage" to "",
                 "lastMessageTime" to Timestamp.now(),
                 "lastMessageSenderId" to "",
@@ -1079,7 +1097,7 @@ class ChatRepository @Inject constructor(
             )
             
             chatsCollection.document(chatDocumentId).set(chatData).await()
-            Log.d("ChatRepository", "✅ Created new private chat with document ID: $chatDocumentId with 2 members: [$currentChatUserId, $otherChatUserId]")
+            Log.d("ChatRepository", "✅ Created new private chat with document ID: $chatDocumentId with 2 participants: [$currentChatUserId, $otherChatUserId]")
             chatDocumentId
         } catch (e: Exception) {
             Log.e("ChatRepository", "❌ Error creating chat: ${e.message}", e)
@@ -1130,11 +1148,11 @@ class ChatRepository @Inject constructor(
                     Log.d("ChatRepository", "📋 Sender Role: $senderRole")
                     
                     try {
-                        val members = mutableSetOf<String>()
+                        val participants = mutableSetOf<String>()
                         
                         // Add the current sender
-                        members.add(senderId)
-                        Log.d("ChatRepository", "📋 ✅ Added sender to members: $senderId")
+                        participants.add(senderId)
+                        Log.d("ChatRepository", "📋 ✅ Added sender to participants: $senderId")
                         
                         // Get expense details to find the user who submitted it
                         val expense = getExpenseFromChatId(projectId, chatId)
@@ -1145,8 +1163,8 @@ class ChatRepository @Inject constructor(
                             
                             // ALWAYS add expense submitter to ensure they receive notifications
                             if (expense.userId != senderId) {
-                                members.add(expense.userId)
-                                Log.d("ChatRepository", "📋 ✅ Added expense submitter to members: ${expense.userId}")
+                                participants.add(expense.userId)
+                                Log.d("ChatRepository", "📋 ✅ Added expense submitter to participants: ${expense.userId}")
                             } else {
                                 Log.d("ChatRepository", "📋 ✓ Sender is the expense submitter")
                             }
@@ -1158,8 +1176,8 @@ class ChatRepository @Inject constructor(
                                 val managerId = projectDoc.get("managerId") as? String
                                 Log.d("ChatRepository", "📋 Project manager: ${managerId ?: "none"}")
                                 if (!managerId.isNullOrEmpty()) {
-                                    members.add(managerId)
-                                    Log.d("ChatRepository", "📋 ✅ Added project manager to members: $managerId")
+                                    participants.add(managerId)
+                                    Log.d("ChatRepository", "📋 ✅ Added project manager to participants: $managerId")
                                 }
                                 
                                 // CRITICAL: Add ALL approvers to ensure notifications work
@@ -1167,28 +1185,28 @@ class ChatRepository @Inject constructor(
                                 if (approverIds != null && approverIds.isNotEmpty()) {
                                     Log.d("ChatRepository", "📋 Found ${approverIds.size} approvers")
                                     approverIds.filterIsInstance<String>().forEach { approverId ->
-                                        members.add(approverId)
-                                        Log.d("ChatRepository", "📋 ✅ Added approver to members: $approverId")
+                                        participants.add(approverId)
+                                        Log.d("ChatRepository", "📋 ✅ Added approver to participants: $approverId")
                                     }
                                 } else {
                                     Log.w("ChatRepository", "📋 ⚠️ No approvers found in approverIds")
                                 }
                                 
                                 // Add production heads
-                                val productionHeadIds = projectDoc.get("productionHeadIds") as? List<*>
-                                if (productionHeadIds != null && productionHeadIds.isNotEmpty()) {
-                                    Log.d("ChatRepository", "📋 Found ${productionHeadIds.size} production heads")
-                                    productionHeadIds.filterIsInstance<String>().forEach { headId ->
-                                        members.add(headId)
-                                        Log.d("ChatRepository", "📋 ✅ Added production head to members: $headId")
+                                val BusinessHeadIds = projectDoc.get("BusinessHeadIds") as? List<*>
+                                if (BusinessHeadIds != null && BusinessHeadIds.isNotEmpty()) {
+                                    Log.d("ChatRepository", "📋 Found ${BusinessHeadIds.size} production heads")
+                                    BusinessHeadIds.filterIsInstance<String>().forEach { headId ->
+                                        participants.add(headId)
+                                        Log.d("ChatRepository", "📋 ✅ Added production head to participants: $headId")
                                     }
                                 }
                                 
                                 // Add temporary approver if exists
                                 val tempApprover = projectDoc.get("temporaryApproverPhone") as? String
                                 if (!tempApprover.isNullOrEmpty()) {
-                                    members.add(tempApprover)
-                                    Log.d("ChatRepository", "📋 ✅ Added temporary approver to members: $tempApprover")
+                                    participants.add(tempApprover)
+                                    Log.d("ChatRepository", "📋 ✅ Added temporary approver to participants: $tempApprover")
                                 }
                             } else {
                                 Log.w("ChatRepository", "📋 ⚠️ Project document not found: $projectId")
@@ -1198,12 +1216,12 @@ class ChatRepository @Inject constructor(
                             // Fallback: Get all approvers if expense not found
                             val allApprovers = getApproversForExpenseChat(projectId, chatId)
                             Log.d("ChatRepository", "📋 Fallback: Found ${allApprovers.size} approvers")
-                            members.addAll(allApprovers)
+                            participants.addAll(allApprovers)
                         }
                         
-                        Log.d("ChatRepository", "📋 ✅ Creating chat with ${members.size} members: $members")
+                        Log.d("ChatRepository", "📋 ✅ Creating chat with ${participants.size} participants: $participants")
                         Log.d("ChatRepository", "📋 ========== CHAT CREATION COMPLETE ==========")
-                        members.toList()
+                        participants.toList()
                     } catch (e: Exception) {
                         Log.e("ChatRepository", "📋 ❌ Error creating expense chat members: ${e.message}")
                         e.printStackTrace()
@@ -1216,13 +1234,13 @@ class ChatRepository @Inject constructor(
                     listOf(senderId)
                 }
                 
-                Log.d("ChatRepository", "📋 Final initial members list: $initialMembers (size: ${initialMembers.size})")
+                Log.d("ChatRepository", "📋 Final initial participants list: $initialMembers (size: ${initialMembers.size})")
                 
-                // Create unread count map for all members
+                // Create unread count map for all participants
                 val initialUnreadCount = initialMembers.associateWith { 0 }
                 
                 val chatData = hashMapOf(
-                    "members" to initialMembers,
+                    "participants" to initialMembers,
                     "lastMessage" to "",
                     "lastMessageTime" to Timestamp.now(),
                     "lastMessageSenderId" to "",
@@ -1231,17 +1249,19 @@ class ChatRepository @Inject constructor(
                     "updatedAt" to Timestamp.now()
                 )
                 chatsCollection.document(chatId).set(chatData).await()
-                Log.d("ChatRepository", "Created chat: $chatId with ${initialMembers.size} members")
+                Log.d("ChatRepository", "Created chat: $chatId with ${initialMembers.size} participants")
             } else {
                 Log.d("ChatRepository", "✅ Chat $chatId already exists")
                 
-                // Get current chat members for logging
-                val existingMembers = (chatDoc.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                Log.d("ChatRepository", "✅ Existing chat members: $existingMembers (size: ${existingMembers.size})")
+                // Get current chat participants for logging
+                val existingParticipants = (chatDoc.get("participants") as? List<*>)?.filterIsInstance<String>() 
+                    ?: (chatDoc.get("members") as? List<*>)?.filterIsInstance<String>() // Backward compatibility
+                    ?: emptyList()
+                Log.d("ChatRepository", "✅ Existing chat participants: $existingParticipants (size: ${existingParticipants.size})")
                 
-                // Chat exists - FOR EXPENSE APPROVAL CHATS: Ensure both user and approver are ALWAYS members
+                // Chat exists - FOR EXPENSE APPROVAL CHATS: Ensure both user and approver are ALWAYS participants
                 if (chatId.startsWith("expense_approval_")) {
-                    Log.d("ChatRepository", "📋 ========== EXPENSE CHAT MEMBER UPDATE ==========")
+                    Log.d("ChatRepository", "📋 ========== EXPENSE CHAT PARTICIPANT UPDATE ==========")
                     Log.d("ChatRepository", "📋 Chat ID: $chatId")
                     Log.d("ChatRepository", "📋 Project ID: $projectId")
                     Log.d("ChatRepository", "📋 Sender ID: $senderId")
@@ -1249,20 +1269,22 @@ class ChatRepository @Inject constructor(
                     Log.d("ChatRepository", "📋 Sender Role: $senderRole")
                     
                     try {
-                        // Get current chat members
-                        val currentMembers = (chatDoc.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() ?: mutableSetOf()
-                        Log.d("ChatRepository", "📋 Current chat members: $currentMembers (count: ${currentMembers.size})")
+                        // Get current chat participants
+                        val currentParticipants = (chatDoc.get("participants") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() 
+                            ?: (chatDoc.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableSet() // Backward compatibility
+                            ?: mutableSetOf()
+                        Log.d("ChatRepository", "📋 Current chat participants: $currentParticipants (count: ${currentParticipants.size})")
                         
-                        var membersUpdated = false
-                        val originalSize = currentMembers.size
+                        var participantsUpdated = false
+                        val originalSize = currentParticipants.size
                         
-                        // Always add sender if not already in members
-                        if (!currentMembers.contains(senderId)) {
-                            currentMembers.add(senderId)
-                            Log.d("ChatRepository", "📋 ✅ Added sender to chat members: $senderId")
-                            membersUpdated = true
+                        // Always add sender if not already in participants
+                        if (!currentParticipants.contains(senderId)) {
+                            currentParticipants.add(senderId)
+                            Log.d("ChatRepository", "📋 ✅ Added sender to chat participants: $senderId")
+                            participantsUpdated = true
                         } else {
-                            Log.d("ChatRepository", "📋 ✓ Sender already in members: $senderId")
+                            Log.d("ChatRepository", "📋 ✓ Sender already in participants: $senderId")
                         }
                         
                         // CRITICAL: For expense chats, ensure BOTH submitter AND manager/approver are included
@@ -1272,59 +1294,59 @@ class ChatRepository @Inject constructor(
                             Log.d("ChatRepository", "📋 Expense submitter: ${expense.userId}")
                             Log.d("ChatRepository", "📋 Expense status: ${expense.status}")
                             
-                            // Add expense submitter if not already in members
-                            if (!currentMembers.contains(expense.userId)) {
-                                currentMembers.add(expense.userId)
-                                Log.d("ChatRepository", "📋 ✅ Added expense submitter to members: ${expense.userId}")
-                                membersUpdated = true
+                            // Add expense submitter if not already in participants
+                            if (!currentParticipants.contains(expense.userId)) {
+                                currentParticipants.add(expense.userId)
+                                Log.d("ChatRepository", "📋 ✅ Added expense submitter to participants: ${expense.userId}")
+                                participantsUpdated = true
                             } else {
-                                Log.d("ChatRepository", "📋 ✓ Expense submitter already in members: ${expense.userId}")
+                                Log.d("ChatRepository", "📋 ✓ Expense submitter already in participants: ${expense.userId}")
                             }
                             
                             // Get project details to find manager/approvers from correct path
                             val projectDoc = projectRepository.getProjectDocument(projectId)
                             if (projectDoc != null && projectDoc.exists()) {
-                                // Add manager if exists and not already in members
+                                // Add manager if exists and not already in participants
                                 val managerId = projectDoc.get("managerId") as? String
                                 Log.d("ChatRepository", "📋 Project manager: ${managerId ?: "none"}")
-                                if (!managerId.isNullOrEmpty() && !currentMembers.contains(managerId)) {
-                                    currentMembers.add(managerId)
-                                    Log.d("ChatRepository", "📋 ✅ Added project manager to members: $managerId")
-                                    membersUpdated = true
-                                } else if (managerId != null && currentMembers.contains(managerId)) {
-                                    Log.d("ChatRepository", "📋 ✓ Project manager already in members: $managerId")
+                                if (!managerId.isNullOrEmpty() && !currentParticipants.contains(managerId)) {
+                                    currentParticipants.add(managerId)
+                                    Log.d("ChatRepository", "📋 ✅ Added project manager to participants: $managerId")
+                                    participantsUpdated = true
+                                } else if (managerId != null && currentParticipants.contains(managerId)) {
+                                    Log.d("ChatRepository", "📋 ✓ Project manager already in participants: $managerId")
                                 }
                                 
                                 // IMPORTANT: Also add ALL approvers to ensure notifications reach the right people
                                 val approverIds = projectDoc.get("approverIds") as? List<*>
                                 if (approverIds != null && approverIds.isNotEmpty()) {
                                     approverIds.filterIsInstance<String>().forEach { approverId ->
-                                        if (!currentMembers.contains(approverId)) {
-                                            currentMembers.add(approverId)
-                                            Log.d("ChatRepository", "📋 ✅ Added approver to members: $approverId")
-                                            membersUpdated = true
+                                        if (!currentParticipants.contains(approverId)) {
+                                            currentParticipants.add(approverId)
+                                            Log.d("ChatRepository", "📋 ✅ Added approver to participants: $approverId")
+                                            participantsUpdated = true
                                         }
                                     }
                                 }
                                 
                                 // Add production head if exists
-                                val productionHeadIds = projectDoc.get("productionHeadIds") as? List<*>
-                                if (productionHeadIds != null && productionHeadIds.isNotEmpty()) {
-                                    productionHeadIds.filterIsInstance<String>().forEach { headId ->
-                                        if (!currentMembers.contains(headId)) {
-                                            currentMembers.add(headId)
-                                            Log.d("ChatRepository", "📋 ✅ Added production head to members: $headId")
-                                            membersUpdated = true
+                                val BusinessHeadIds = projectDoc.get("BusinessHeadIds") as? List<*>
+                                if (BusinessHeadIds != null && BusinessHeadIds.isNotEmpty()) {
+                                    BusinessHeadIds.filterIsInstance<String>().forEach { headId ->
+                                        if (!currentParticipants.contains(headId)) {
+                                            currentParticipants.add(headId)
+                                            Log.d("ChatRepository", "📋 ✅ Added production head to participants: $headId")
+                                            participantsUpdated = true
                                         }
                                     }
                                 }
                                 
                                 // Add temporary approver if exists
                                 val tempApprover = projectDoc.get("temporaryApproverPhone") as? String
-                                if (!tempApprover.isNullOrEmpty() && !currentMembers.contains(tempApprover)) {
-                                    currentMembers.add(tempApprover)
-                                    Log.d("ChatRepository", "📋 ✅ Added temporary approver to members: $tempApprover")
-                                    membersUpdated = true
+                                if (!tempApprover.isNullOrEmpty() && !currentParticipants.contains(tempApprover)) {
+                                    currentParticipants.add(tempApprover)
+                                    Log.d("ChatRepository", "📋 ✅ Added temporary approver to participants: $tempApprover")
+                                    participantsUpdated = true
                                 }
                             } else {
                                 Log.w("ChatRepository", "📋 ⚠️ Project document not found: $projectId")
@@ -1334,45 +1356,45 @@ class ChatRepository @Inject constructor(
                             Log.w("ChatRepository", "📋 ⚠️ This may cause notification issues!")
                         }
                         
-                        // Update chat members and unread counts if needed
-                        // IMPORTANT: Only update members for expense approval chats, NEVER for private chats
+                        // Update chat participants and unread counts if needed
+                        // IMPORTANT: Only update participants for expense approval chats, NEVER for private chats
                         val isExpenseChat = chatId.startsWith("expense_approval_")
                         val isPrivateChat = !isExpenseChat && 
-                                          currentMembers.size == 2 && 
+                                          currentParticipants.size == 2 && 
                                           (chatDoc.get("isGroupChat") as? Boolean) != true
                         
-                        if (membersUpdated && isExpenseChat && !isPrivateChat) {
-                            // Only update members for expense chats, never for private chats
+                        if (participantsUpdated && isExpenseChat && !isPrivateChat) {
+                            // Only update participants for expense chats, never for private chats
                             val unreadCount = (chatDoc.get("unreadCount") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { it.value }?.toMutableMap() ?: mutableMapOf()
                             
-                            // Initialize unread count for all members
-                            currentMembers.forEach { memberId ->
-                                if (!unreadCount.containsKey(memberId)) {
-                                    unreadCount[memberId] = 0
-                                    Log.d("ChatRepository", "📋 Initialized unread count for: $memberId")
+                            // Initialize unread count for all participants
+                            currentParticipants.forEach { participantId ->
+                                if (!unreadCount.containsKey(participantId)) {
+                                    unreadCount[participantId] = 0
+                                    Log.d("ChatRepository", "📋 Initialized unread count for: $participantId")
                                 }
                             }
                             
                             chatsCollection.document(chatId).update(
                                 mapOf(
-                                    "members" to currentMembers.toList(),
+                                    "participants" to currentParticipants.toList(),
                                     "unreadCount" to unreadCount,
                                     "lastUpdated" to Timestamp.now()
                                 )
                             ).await()
                             
-                            val newSize = currentMembers.size
-                            Log.d("ChatRepository", "📋 ✅ Updated chat members: $originalSize -> $newSize members")
-                            Log.d("ChatRepository", "📋 ✅ Final members list: ${currentMembers.toList()}")
-                        } else if (isPrivateChat && membersUpdated) {
-                            Log.w("ChatRepository", "📋 ⚠️ Skipping member update for private chat (2 members only): $chatId")
-                            Log.w("ChatRepository", "📋 ⚠️ Private chats should never have members added - keeping at 2 members")
+                            val newSize = currentParticipants.size
+                            Log.d("ChatRepository", "📋 ✅ Updated chat participants: $originalSize -> $newSize participants")
+                            Log.d("ChatRepository", "📋 ✅ Final participants list: ${currentParticipants.toList()}")
+                        } else if (isPrivateChat && participantsUpdated) {
+                            Log.w("ChatRepository", "📋 ⚠️ Skipping participant update for private chat (2 participants only): $chatId")
+                            Log.w("ChatRepository", "📋 ⚠️ Private chats should never have participants added - keeping at 2 participants")
                         } else {
-                            Log.d("ChatRepository", "📋 ✓ No member updates needed (all members already present)")
-                            Log.d("ChatRepository", "📋 ✓ Current members (${currentMembers.size}): ${currentMembers.toList()}")
+                            Log.d("ChatRepository", "📋 ✓ No participant updates needed (all participants already present)")
+                            Log.d("ChatRepository", "📋 ✓ Current participants (${currentParticipants.size}): ${currentParticipants.toList()}")
                         }
                         
-                        Log.d("ChatRepository", "📋 ========== MEMBER UPDATE COMPLETE ==========")
+                        Log.d("ChatRepository", "📋 ========== PARTICIPANT UPDATE COMPLETE ==========")
                     } catch (e: Exception) {
                         Log.e("ChatRepository", "📋 ❌ Error updating expense chat members: ${e.message}")
                         e.printStackTrace()
@@ -1383,18 +1405,34 @@ class ChatRepository @Inject constructor(
                 }
             }
             
-            val messageData = hashMapOf(
-                "chatId" to chatId,
-                "senderId" to senderId,
-                "messageType" to messageType,
-                "message" to message,
-                "mediaUrl" to mediaUrl,
-                "timestamp" to Timestamp.now(),
-                // Additional fields for UI
-                "senderName" to senderName,
-                "senderRole" to senderRole,
+            // Get chat participants to determine if it's a group message
+            val chatParticipants = (chatDoc.get("participants") as? List<*>)?.filterIsInstance<String>() 
+                ?: (chatDoc.get("members") as? List<*>)?.filterIsInstance<String>() // Backward compatibility
+                ?: emptyList()
+            val isGroupMessage = chatParticipants.size > 2
+            
+            // Format timestamp
+            val timestampNow = Timestamp.now()
+            val timestampString = com.deeksha.avr.utils.FormatUtils.formatMessageTimestamp(timestampNow)
+            
+            // Determine message type (text or media)
+            val messageTypeString = if (messageType == "Media" || mediaUrl != null) "media" else "text"
+            
+            // Use message text or media placeholder
+            val messageText = if (messageType == "Media" && mediaUrl != null) {
+                "📷 Image" // Or use the message parameter if it contains text
+            } else {
+                message
+            }
+            
+            // Store only the fields as per screenshot: isGroupMessage, isRead, senderId, text, timestamp, type
+            val messageData = hashMapOf<String, Any>(
+                "isGroupMessage" to isGroupMessage,
                 "isRead" to false,
-                "readBy" to listOf(senderId)
+                "senderId" to senderId,
+                "text" to messageText,
+                "timestamp" to timestampString,
+                "type" to messageTypeString
             )
             
             val messageDocRef = messagesCollection.add(messageData).await()
@@ -1458,58 +1496,60 @@ class ChatRepository @Inject constructor(
                 )
             ).await()
             
-            // Increment unread count for other members
+            // Increment unread count for other participants
             Log.d("ChatRepository", "📊 Fetching chat to update unread counts...")
             val chat = chatsCollection.document(chatId).get().await()
-            val members = (chat.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-            Log.d("ChatRepository", "📊 Retrieved members from chat: $members (size: ${members.size})")
+            val participants = (chat.get("participants") as? List<*>)?.filterIsInstance<String>() 
+                ?: (chat.get("members") as? List<*>)?.filterIsInstance<String>() // Backward compatibility
+                ?: emptyList()
+            Log.d("ChatRepository", "📊 Retrieved participants from chat: $participants (size: ${participants.size})")
             
             val unreadCount = (chat.get("unreadCount") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { it.value } ?: emptyMap()
             val updatedUnreadCount = mutableMapOf<String, Any>()
             unreadCount.forEach { (k, v) -> updatedUnreadCount[k] = v ?: 0 }
             
-            members.forEach { memberId ->
-                if (memberId != senderId) {
-                    val currentCount = (updatedUnreadCount[memberId] as? Number)?.toInt() ?: 0
-                    updatedUnreadCount[memberId] = currentCount + 1
-                    Log.d("ChatRepository", "📊 Incremented unread count for $memberId: $currentCount -> ${currentCount + 1}")
+            participants.forEach { participantId ->
+                if (participantId != senderId) {
+                    val currentCount = (updatedUnreadCount[participantId] as? Number)?.toInt() ?: 0
+                    updatedUnreadCount[participantId] = currentCount + 1
+                    Log.d("ChatRepository", "📊 Incremented unread count for $participantId: $currentCount -> ${currentCount + 1}")
                 }
             }
             
             chatsCollection.document(chatId).update("unreadCount", updatedUnreadCount).await()
             Log.d("ChatRepository", "📊 Updated unread counts in Firestore")
             
-            // Send notifications to other members
+            // Send notifications to other participants
             Log.d("ChatRepository", "💬 ========== NOTIFICATION PREPARATION ==========")
             Log.d("ChatRepository", "💬 Chat ID: $chatId")
             Log.d("ChatRepository", "💬 Is Expense Chat: ${chatId.startsWith("expense_approval_")}")
-            Log.d("ChatRepository", "💬 All members: $members")
-            Log.d("ChatRepository", "💬 All members count: ${members.size}")
+            Log.d("ChatRepository", "💬 All participants: $participants")
+            Log.d("ChatRepository", "💬 All participants count: ${participants.size}")
             Log.d("ChatRepository", "💬 SenderId: $senderId")
             Log.d("ChatRepository", "💬 SenderName: $senderName")
             Log.d("ChatRepository", "💬 SenderRole: $senderRole")
             Log.d("ChatRepository", "💬 SenderId type: ${senderId.javaClass.simpleName}")
             Log.d("ChatRepository", "💬 Message: $message")
             
-            val otherMembers = members.filter { it != senderId }
-            Log.d("ChatRepository", "💬 Other members (after filtering sender): $otherMembers")
-            Log.d("ChatRepository", "💬 Other members count: ${otherMembers.size}")
+            val otherParticipants = participants.filter { it != senderId }
+            Log.d("ChatRepository", "💬 Other participants (after filtering sender): $otherParticipants")
+            Log.d("ChatRepository", "💬 Other participants count: ${otherParticipants.size}")
             
-            // Check if senderId matches any member
-            members.forEachIndexed { index, memberId ->
-                Log.d("ChatRepository", "💬 Member[$index]: '$memberId' (equals senderId: ${memberId == senderId})")
+            // Check if senderId matches any participant
+            participants.forEachIndexed { index, participantId ->
+                Log.d("ChatRepository", "💬 Participant[$index]: '$participantId' (equals senderId: ${participantId == senderId})")
             }
             
             // Additional check for expense chat
             if (chatId.startsWith("expense_approval_")) {
                 Log.d("ChatRepository", "💬 📋 EXPENSE CHAT - Notification Recipients:")
-                otherMembers.forEach { memberId ->
-                    Log.d("ChatRepository", "💬 📋   - Will notify: $memberId")
+                otherParticipants.forEach { participantId ->
+                    Log.d("ChatRepository", "💬 📋   - Will notify: $participantId")
                 }
             }
             
-            if (otherMembers.isNotEmpty()) {
-                Log.d("ChatRepository", "✅ Creating notifications for ${otherMembers.size} members")
+            if (otherParticipants.isNotEmpty()) {
+                Log.d("ChatRepository", "✅ Creating notifications for ${otherParticipants.size} participants")
                 
                 // Get project name for notification from correct path: customers/{customerId}/Projects/{projectId}
                 val projectDoc = projectRepository.getProjectDocument(projectId)
@@ -1521,7 +1561,7 @@ class ChatRepository @Inject constructor(
                 
                 // Create notifications for each receiver
                 // Note: Entire function is already wrapped in NonCancellable
-                for (receiverId in otherMembers) {
+                for (receiverId in otherParticipants) {
                     try {
                             // Get the normalized user ID for notification (same as chat creation)
                             val normalizedReceiverId = getChatUserId(receiverId)
@@ -1563,7 +1603,7 @@ class ChatRepository @Inject constructor(
                 }
                 
                 Log.d("ChatRepository", "💬 ========== NOTIFICATION SUMMARY ==========")
-                Log.d("ChatRepository", "💬 Total notifications attempted: ${otherMembers.size}")
+                Log.d("ChatRepository", "💬 Total notifications attempted: ${otherParticipants.size}")
                 Log.d("ChatRepository", "💬 Chat ID: $chatId")
                 Log.d("ChatRepository", "💬 Sender: $senderName ($senderId)")
                 Log.d("ChatRepository", "💬 Is Expense Chat: ${chatId.startsWith("expense_approval_")}")
@@ -1579,66 +1619,66 @@ class ChatRepository @Inject constructor(
                         val projectNameForPH = projectDocForPH.get("name") as? String ?: "Unknown Project"
                         
                         // Get production head IDs from project document
-                        val productionHeadIds = projectDocForPH.get("productionHeadIds") as? List<*>
+                        val BusinessHeadIds = projectDocForPH.get("BusinessHeadIds") as? List<*>
                         val ownerID = projectDocForPH.get("ownerID") as? String
                         
                         // Collect all production head IDs
-                        val allProductionHeadIds = mutableListOf<String>()
+                        val allBusinessHeadIds = mutableListOf<String>()
                         
-                        // Add productionHeadIds from list
-                        if (productionHeadIds != null && productionHeadIds.isNotEmpty()) {
-                            productionHeadIds.filterIsInstance<String>().forEach { phId ->
-                                if (phId.isNotEmpty() && !allProductionHeadIds.contains(phId)) {
-                                    allProductionHeadIds.add(phId)
+                        // Add BusinessHeadIds from list
+                        if (BusinessHeadIds != null && BusinessHeadIds.isNotEmpty()) {
+                            BusinessHeadIds.filterIsInstance<String>().forEach { phId ->
+                                if (phId.isNotEmpty() && !allBusinessHeadIds.contains(phId)) {
+                                    allBusinessHeadIds.add(phId)
                                 }
                             }
                         }
                         
                         // Add ownerID if it exists and is not already in the list
-                        if (!ownerID.isNullOrEmpty() && !allProductionHeadIds.contains(ownerID)) {
-                            allProductionHeadIds.add(ownerID)
+                        if (!ownerID.isNullOrEmpty() && !allBusinessHeadIds.contains(ownerID)) {
+                            allBusinessHeadIds.add(ownerID)
                         }
                         
-                        Log.d("ChatRepository", "👔 Found ${allProductionHeadIds.size} production head(s) to notify")
-                        Log.d("ChatRepository", "👔 Production Head IDs: $allProductionHeadIds")
+                        Log.d("ChatRepository", "👔 Found ${allBusinessHeadIds.size} production head(s) to notify")
+                        Log.d("ChatRepository", "👔 Production Head IDs: $allBusinessHeadIds")
                         
                         // Notify each production head
-                        for (productionHeadId in allProductionHeadIds) {
+                        for (BusinessHeadId in allBusinessHeadIds) {
                             try {
                                 // Skip if production head is the sender
-                                if (productionHeadId == senderId || getChatUserId(productionHeadId) == getChatUserId(senderId)) {
-                                    Log.d("ChatRepository", "👔 Skipping production head (is sender): $productionHeadId")
+                                if (BusinessHeadId == senderId || getChatUserId(BusinessHeadId) == getChatUserId(senderId)) {
+                                    Log.d("ChatRepository", "👔 Skipping production head (is sender): $BusinessHeadId")
                                     continue
                                 }
                                 
-                                // Check if production head is already in otherMembers (already notified)
-                                val alreadyNotified = otherMembers.any { 
-                                    getChatUserId(it) == getChatUserId(productionHeadId) 
+                                // Check if production head is already in otherParticipants (already notified)
+                                val alreadyNotified = otherParticipants.any { 
+                                    getChatUserId(it) == getChatUserId(BusinessHeadId) 
                                 }
                                 
                                 if (alreadyNotified) {
-                                    Log.d("ChatRepository", "👔 Production head already notified in chat members: $productionHeadId")
+                                    Log.d("ChatRepository", "👔 Production head already notified in chat members: $BusinessHeadId")
                                     // Still send notification to ensure production head gets it
                                 }
                                 
                                 // Get production head's role - try multiple ways to find the user document
-                                var productionHeadRole = "PRODUCTION_HEAD"
+                                var BusinessHeadRole = "BUSINESS_HEAD"
                                 try {
-                                    val normalizedPHId = getChatUserId(productionHeadId)
+                                    val normalizedPHId = getChatUserId(BusinessHeadId)
                                     val phDoc = usersCollection.document(normalizedPHId).get().await()
                                     if (phDoc.exists()) {
-                                        productionHeadRole = phDoc.get("role") as? String ?: "PRODUCTION_HEAD"
-                                        Log.d("ChatRepository", "👔 Found production head role: $productionHeadRole")
+                                        BusinessHeadRole = phDoc.get("role") as? String ?: "BUSINESS_HEAD"
+                                        Log.d("ChatRepository", "👔 Found production head role: $BusinessHeadRole")
                                     } else {
                                         // Try by phone number field
-                                        Log.d("ChatRepository", "👔 User not found by normalized ID, trying by phoneNumber field: $productionHeadId")
-                                        val phoneQuery = usersCollection.whereEqualTo("phoneNumber", productionHeadId).limit(1).get().await()
+                                        Log.d("ChatRepository", "👔 User not found by normalized ID, trying by phoneNumber field: $BusinessHeadId")
+                                        val phoneQuery = usersCollection.whereEqualTo("phoneNumber", BusinessHeadId).limit(1).get().await()
                                         if (!phoneQuery.isEmpty) {
                                             val userDoc = phoneQuery.documents.first()
-                                            productionHeadRole = userDoc.get("role") as? String ?: "PRODUCTION_HEAD"
-                                            Log.d("ChatRepository", "👔 Found production head by phoneNumber field, role: $productionHeadRole")
+                                            BusinessHeadRole = userDoc.get("role") as? String ?: "BUSINESS_HEAD"
+                                            Log.d("ChatRepository", "👔 Found production head by phoneNumber field, role: $BusinessHeadRole")
                                         } else {
-                                            Log.w("ChatRepository", "👔 ⚠️ Production head user not found in Firestore, using default role: PRODUCTION_HEAD")
+                                            Log.w("ChatRepository", "👔 ⚠️ Production head user not found in Firestore, using default role: BUSINESS_HEAD")
                                         }
                                     }
                                 } catch (e: Exception) {
@@ -1647,7 +1687,7 @@ class ChatRepository @Inject constructor(
                                 }
                                 
                                 // Create notification for production head
-                                // Use productionHeadId (phone number) directly as recipientId
+                                // Use BusinessHeadId (phone number) directly as recipientId
                                 val phNotificationTitle = if (chatId.startsWith("expense_approval_")) {
                                     "New message about pending expense from $senderName"
                                 } else {
@@ -1655,8 +1695,8 @@ class ChatRepository @Inject constructor(
                                 }
                                 
                                 val phNotification = Notification(
-                                    recipientId = productionHeadId, // Use phone number directly
-                                    recipientRole = productionHeadRole,
+                                    recipientId = BusinessHeadId, // Use phone number directly
+                                    recipientRole = BusinessHeadRole,
                                     title = phNotificationTitle,
                                     message = message,
                                     type = NotificationType.CHAT_MESSAGE,
@@ -1672,7 +1712,7 @@ class ChatRepository @Inject constructor(
                                 // Notification creation removed - notifications are now handled by FCM only
                                 Log.d("ChatRepository", "👔 Production head notification will be sent via FCM (not stored in Firestore)")
                             } catch (e: Exception) {
-                                Log.e("ChatRepository", "👔 ❌ Error notifying production head $productionHeadId: ${e.message}")
+                                Log.e("ChatRepository", "👔 ❌ Error notifying production head $BusinessHeadId: ${e.message}")
                                 e.printStackTrace()
                             }
                         }
@@ -1700,7 +1740,7 @@ class ChatRepository @Inject constructor(
                             // Check if expense is PENDING and sender is a USER (not approver)
                             val isPending = expense.status == com.deeksha.avr.model.ExpenseStatus.PENDING
                             val isUserSender = senderRole.uppercase() != "APPROVER" && 
-                                              senderRole.uppercase() != "PRODUCTION_HEAD" &&
+                                              senderRole.uppercase() != "BUSINESS_HEAD" &&
                                               senderRole.uppercase() != "PRODUCTION HEAD"
                             
                             Log.d("ChatRepository", "🔔 Expense is PENDING: $isPending")
@@ -1738,8 +1778,8 @@ class ChatRepository @Inject constructor(
                                         val normalizedApproverId = getChatUserId(approverId)
                                         Log.d("ChatRepository", "🔔 Notifying approver: $approverId -> $normalizedApproverId")
                                         
-                                        // Check if this approver already received a notification (is in otherMembers)
-                                        val alreadyNotified = otherMembers.any { getChatUserId(it) == normalizedApproverId }
+                                        // Check if this approver already received a notification (is in otherParticipants)
+                                        val alreadyNotified = otherParticipants.any { getChatUserId(it) == normalizedApproverId }
                                         if (alreadyNotified) {
                                             Log.d("ChatRepository", "🔔 Approver already notified in chat members: $normalizedApproverId")
                                             // Still send the specific notification for pending expense
@@ -1842,7 +1882,7 @@ class ChatRepository @Inject constructor(
                 // Send FCM push notifications if context is available
                 if (context != null) {
                     try {
-                        Log.d("ChatRepository", "Message sent successfully to ${otherMembers.size} recipients")
+                        Log.d("ChatRepository", "Message sent successfully to ${otherParticipants.size} recipients")
                         // FCM notifications are handled by the notification system
                         // when messages are stored in Firestore
                     } catch (e: Exception) {
@@ -1853,12 +1893,12 @@ class ChatRepository @Inject constructor(
                 }
             } else {
                 Log.w("ChatRepository", "⚠️ ========== NO NOTIFICATIONS SENT ==========")
-                Log.w("ChatRepository", "⚠️ No other members to notify! otherMembers is empty.")
+                Log.w("ChatRepository", "⚠️ No other participants to notify! otherParticipants is empty.")
                 Log.w("ChatRepository", "⚠️ This means either:")
-                Log.w("ChatRepository", "⚠️   1. Chat has no members")
-                Log.w("ChatRepository", "⚠️   2. Sender ID doesn't match any member (ID format mismatch)")
-                Log.w("ChatRepository", "⚠️   3. Chat only has 1 member (the sender)")
-                Log.w("ChatRepository", "⚠️ Chat members: $members")
+                Log.w("ChatRepository", "⚠️   1. Chat has no participants")
+                Log.w("ChatRepository", "⚠️   2. Sender ID doesn't match any participant (ID format mismatch)")
+                Log.w("ChatRepository", "⚠️   3. Chat only has 1 participant (the sender)")
+                Log.w("ChatRepository", "⚠️ Chat participants: $participants")
                 Log.w("ChatRepository", "⚠️ SenderId: $senderId")
                 Log.w("ChatRepository", "⚠️ Is Expense Chat: ${chatId.startsWith("expense_approval_")}")
                 if (chatId.startsWith("expense_approval_")) {
@@ -1971,8 +2011,8 @@ class ChatRepository @Inject constructor(
         
         Log.d("ChatRepository", "Setting up message listener for project: $projectId, chat: $chatId")
         
+        // Get all messages and sort in memory (handles both old and new formats)
         val listener = messagesCollection
-            .orderBy("timestamp", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("ChatRepository", "Error listening to messages: ${error.message}")
@@ -1987,12 +2027,39 @@ class ChatRepository @Inject constructor(
                         Log.d("ChatRepository", "Processing message document: ${doc.id}")
                         Log.d("ChatRepository", "Message data: ${doc.data}")
                         
-                        val message = doc.toObject(Message::class.java)?.copy(id = doc.id)
-                        if (message != null) {
-                            Log.d("ChatRepository", "Successfully parsed message: ${message.message} from ${message.senderName}")
+                        // Parse message - new format only has: isGroupMessage, isRead, senderId, text, timestamp, type
+                        val data = doc.data ?: return@mapNotNull null
+                        
+                        // Get timestamp string and parse it to Date for sorting
+                        val timestampString = data["timestamp"] as? String ?: ""
+                        val timestampDate = if (timestampString.isNotBlank()) {
+                            com.deeksha.avr.utils.FormatUtils.parseMessageTimestamp(timestampString)
                         } else {
-                            Log.w("ChatRepository", "Failed to parse message document: ${doc.id}")
+                            null
                         }
+                        val timestampTimestamp = timestampDate?.let { Timestamp(it) }
+                        
+                        val message = Message(
+                            id = doc.id,
+                            chatId = "", // Not stored in new format
+                            senderId = (data["senderId"] as? String) ?: "",
+                            isGroupMessage = (data["isGroupMessage"] as? Boolean) ?: false,
+                            isRead = (data["isRead"] as? Boolean) ?: false,
+                            text = (data["text"] as? String) ?: "",
+                            timestamp = timestampString,
+                            type = (data["type"] as? String) ?: "text",
+                            // Legacy fields (for backward compatibility with old messages)
+                            messageType = (data["messageType"] as? String) ?: "Text",
+                            message = (data["message"] as? String) ?: (data["text"] as? String) ?: "",
+                            mediaUrl = (data["mediaUrl"] as? String),
+                            timestampTimestamp = timestampTimestamp ?: (data["timestampTimestamp"] as? Timestamp),
+                            // UI fields (for backward compatibility)
+                            senderName = (data["senderName"] as? String) ?: "",
+                            senderRole = (data["senderRole"] as? String) ?: "",
+                            readBy = (data["readBy"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                        )
+                        
+                        Log.d("ChatRepository", "Successfully parsed message: ${message.text} from senderId: ${message.senderId}")
                         message
                     } catch (e: Exception) {
                         Log.e("ChatRepository", "Error parsing message: ${e.message}", e)
@@ -2000,13 +2067,21 @@ class ChatRepository @Inject constructor(
                     }
                 } ?: emptyList()
                 
-                Log.d("ChatRepository", "Sending ${messages.size} messages to UI")
-                trySend(messages)
+                // Sort messages by timestamp (parse string timestamp if timestampTimestamp is null)
+                val sortedMessages = messages.sortedBy { msg ->
+                    msg.timestampTimestamp?.toDate()?.time 
+                        ?: (msg.timestamp.takeIf { it.isNotBlank() }?.let { 
+                            com.deeksha.avr.utils.FormatUtils.parseMessageTimestamp(it)?.time 
+                        } ?: 0L)
+                }
+                
+                Log.d("ChatRepository", "Sending ${sortedMessages.size} messages to UI")
+                trySend(sortedMessages)
             }
         
         awaitClose { 
             Log.d("ChatRepository", "Removing message listener")
-            listener.remove() 
+            listener.remove()
         }
     }
 
@@ -2029,11 +2104,11 @@ class ChatRepository @Inject constructor(
                 Log.d("ChatRepository", "📖 Found ${messages.size()} unread messages to mark as read")
                 
                 messages.documents.forEach { doc ->
-                    val readBy = (doc.get("readBy") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                    if (!readBy.contains(userId)) {
+                    // Update isRead field (readBy field is not stored in new format)
+                    val currentIsRead = doc.get("isRead") as? Boolean ?: false
+                    if (!currentIsRead) {
                         messagesCollection.document(doc.id).update(
                             mapOf(
-                                "readBy" to (readBy + userId),
                                 "isRead" to true
                             )
                         ).await()
@@ -2132,52 +2207,67 @@ class ChatRepository @Inject constructor(
             
             Log.d("ChatRepository", "📡 Setting up real-time listener for chats - userId: $userId, projectId: $projectId")
             
+            // Helper function to handle chat snapshot (defined before use)
+            fun handleChatSnapshot(snapshot: com.google.firebase.firestore.QuerySnapshot?, error: Exception?, flow: kotlinx.coroutines.channels.ProducerScope<List<Chat>>, userId: String) {
+                if (error != null) {
+                    Log.e("ChatRepository", "❌ Error listening to chats: ${error.message}")
+                    // Send empty list instead of closing with error to prevent crash
+                    flow.trySend(emptyList())
+                    return
+                }
+                
+                Log.d("ChatRepository", "📡 ========== REAL-TIME CHAT UPDATE ==========")
+                Log.d("ChatRepository", "📡 Received ${snapshot?.documents?.size ?: 0} chats")
+                Log.d("ChatRepository", "📡 Has pending writes: ${snapshot?.metadata?.hasPendingWrites()}")
+                Log.d("ChatRepository", "📡 Is from cache: ${snapshot?.metadata?.isFromCache}")
+                
+                val chats = snapshot?.documents?.mapNotNull { doc ->
+                    try {
+                        val chat = doc.toObject(Chat::class.java)?.copy(id = doc.id)
+                        // Log unread counts for debugging
+                        chat?.let {
+                            val unreadCount = it.unreadCount
+                            val rawUnreadCount = doc.get("unreadCount") as? Map<*, *>
+                            Log.d("ChatRepository", "📡 Chat ${doc.id}:")
+                            Log.d("ChatRepository", "📡   - Parsed unreadCount: $unreadCount")
+                            Log.d("ChatRepository", "📡   - Raw unreadCount: $rawUnreadCount")
+                            // Check specific user's unread count
+                            val userUnreadCount = (unreadCount[userId] as? Number)?.toInt() ?: 0
+                            Log.d("ChatRepository", "📡   - User ($userId) unread count: $userUnreadCount")
+                        }
+                        chat
+                    } catch (e: Exception) {
+                        Log.e("ChatRepository", "❌ Error parsing chat: ${e.message}", e)
+                        null
+                    }
+                } ?: emptyList()
+                
+                // Sort by lastMessageTime in memory (descending - most recent first)
+                val sortedChats = chats.sortedByDescending { chat ->
+                    chat.lastMessageTime?.seconds ?: 0L
+                }
+                
+                Log.d("ChatRepository", "📡 Sending ${sortedChats.size} chats to UI")
+                flow.trySend(sortedChats)
+            }
+            
             // Remove orderBy to avoid requiring a composite index
             // We'll sort in memory instead
-            listener = chatsCollection
-                .whereArrayContains("members", userId)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.e("ChatRepository", "❌ Error listening to chats: ${error.message}")
-                        // Send empty list instead of closing with error to prevent crash
-                        trySend(emptyList())
-                        return@addSnapshotListener
+            // Try participants first, fallback to members for backward compatibility
+            listener = try {
+                chatsCollection
+                    .whereArrayContains("participants", userId)
+                    .addSnapshotListener { snapshot, error ->
+                        handleChatSnapshot(snapshot, error, this@callbackFlow, userId)
                     }
-                    
-                    Log.d("ChatRepository", "📡 ========== REAL-TIME CHAT UPDATE ==========")
-                    Log.d("ChatRepository", "📡 Received ${snapshot?.documents?.size ?: 0} chats")
-                    Log.d("ChatRepository", "📡 Has pending writes: ${snapshot?.metadata?.hasPendingWrites()}")
-                    Log.d("ChatRepository", "📡 Is from cache: ${snapshot?.metadata?.isFromCache}")
-                    
-                    val chats = snapshot?.documents?.mapNotNull { doc ->
-                        try {
-                            val chat = doc.toObject(Chat::class.java)?.copy(id = doc.id)
-                            // Log unread counts for debugging
-                            chat?.let {
-                                val unreadCount = it.unreadCount
-                                val rawUnreadCount = doc.get("unreadCount") as? Map<*, *>
-                                Log.d("ChatRepository", "📡 Chat ${doc.id}:")
-                                Log.d("ChatRepository", "📡   - Parsed unreadCount: $unreadCount")
-                                Log.d("ChatRepository", "📡   - Raw unreadCount: $rawUnreadCount")
-                                // Check specific user's unread count
-                                val userUnreadCount = (unreadCount[userId] as? Number)?.toInt() ?: 0
-                                Log.d("ChatRepository", "📡   - User ($userId) unread count: $userUnreadCount")
-                            }
-                            chat
-                        } catch (e: Exception) {
-                            Log.e("ChatRepository", "❌ Error parsing chat: ${e.message}", e)
-                            null
-                        }
-                    } ?: emptyList()
-                    
-                    // Sort by lastMessageTime in memory (descending - most recent first)
-                    val sortedChats = chats.sortedByDescending { chat ->
-                        chat.lastMessageTime?.seconds ?: 0L
+            } catch (e: Exception) {
+                // Fallback to old "members" field for backward compatibility
+                chatsCollection
+                    .whereArrayContains("members", userId)
+                    .addSnapshotListener { snapshot, error ->
+                        handleChatSnapshot(snapshot, error, this@callbackFlow, userId)
                     }
-                    
-                    Log.d("ChatRepository", "📡 Sending ${sortedChats.size} chats to UI")
-                    trySend(sortedChats)
-                }
+            }
         } catch (e: Exception) {
             Log.e("ChatRepository", "❌ Error setting up chat listener: ${e.message}", e)
             e.printStackTrace()
@@ -2192,11 +2282,11 @@ class ChatRepository @Inject constructor(
     }
 
     // Get Production Head by role
-    private suspend fun getProductionHeadByRole(): ChatMember? {
+    private suspend fun getBusinessHeadByRole(): ChatMember? {
         return try {
             Log.d("ChatRepository", "Fetching Production Head by role...")
             // Try different role formats
-            val roleVariations = listOf("PRODUCTION_HEAD", "Production Head", "production_head", "PRODUCTION HEAD")
+            val roleVariations = listOf("BUSINESS_HEAD", "Production Head", "BUSINESS_HEAD", "PRODUCTION HEAD")
             
             for (roleFormat in roleVariations) {
                 Log.d("ChatRepository", "Trying role format: '$roleFormat'")
@@ -2218,7 +2308,7 @@ class ChatRepository @Inject constructor(
                             userId = document.id,
                             name = userData["name"] as? String ?: "Unknown",
                             phone = userData["phoneNumber"] as? String ?: userData["phone"] as? String ?: "",
-                            role = UserRole.PRODUCTION_HEAD,
+                            role = UserRole.BUSINESS_HEAD,
                             isOnline = isOnline,
                             lastSeen = lastLoginAt
                         )
@@ -2255,7 +2345,7 @@ class ChatRepository @Inject constructor(
                 val roleString = userData["role"] as? String
                 val userRole = when (roleString?.uppercase()?.replace(" ", "_")) {
                     "APPROVER" -> UserRole.APPROVER
-                    "PRODUCTION_HEAD" -> UserRole.PRODUCTION_HEAD
+                    "BUSINESS_HEAD" -> UserRole.BUSINESS_HEAD
                     "ADMIN" -> UserRole.ADMIN
                     else -> UserRole.USER
                 }

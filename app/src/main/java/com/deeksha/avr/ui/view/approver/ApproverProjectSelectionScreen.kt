@@ -466,7 +466,7 @@ fun ApproverProjectSelectionScreen(
             }
             projects.isEmpty() -> {
                 // Check if user is a production head
-                val isProductionHead = currentUser?.role == UserRole.PRODUCTION_HEAD
+                val isBusinessHead = currentUser?.role == UserRole.BUSINESS_HEAD
                 
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -476,7 +476,7 @@ fun ApproverProjectSelectionScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(16.dp)
                     ) {
-                        if (isProductionHead) {
+                        if (isBusinessHead) {
                             // Production Head first login message
                             Text(
                                 text = "🎯 Create Your First Project",

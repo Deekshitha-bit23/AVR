@@ -1,13 +1,13 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.runtime.*
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.deeksha.avr.ui.view.productionhead.reports.TracuraDashboardReports
+import com.deeksha.avr.ui.view.businesshead.reports.TracuraDashboardReports
 import com.deeksha.avr.viewmodel.OverallReportsViewModel
 import com.deeksha.avr.viewmodel.ProjectViewModel
 
 @Composable
-fun ProductionHeadOverallReports(
+fun BusinessHeadOverallReports(
     onNavigateBack: () -> Unit,
     onNavigateToProject: ((String) -> Unit)? = null,
     overallReportsViewModel: OverallReportsViewModel = hiltViewModel(),

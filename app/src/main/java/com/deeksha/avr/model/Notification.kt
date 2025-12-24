@@ -5,7 +5,7 @@ import com.google.firebase.Timestamp
 data class Notification(
     val id: String = "",
     val recipientId: String = "",
-    val recipientRole: String = "", // USER, APPROVER, PRODUCTION_HEAD
+    val recipientRole: String = "", // USER, APPROVER, BUSINESS_HEAD
     val title: String = "",
     val message: String = "",
     val type: NotificationType = NotificationType.INFO,

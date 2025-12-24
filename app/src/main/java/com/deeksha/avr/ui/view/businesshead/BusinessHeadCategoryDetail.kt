@@ -1,10 +1,10 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.runtime.Composable
 import com.deeksha.avr.ui.view.approver.CategoryDetailScreen
 
 @Composable
-fun ProductionHeadCategoryDetail(
+fun BusinessHeadCategoryDetail(
     projectId: String,
     categoryName: String,
     onNavigateBack: () -> Unit

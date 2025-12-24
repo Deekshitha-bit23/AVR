@@ -87,17 +87,17 @@ fun ProjectNotificationListScreen(
     }
     
     // Determine if user is Production Head - use multiple checks for robustness
-    val isProductionHead = remember(effectiveUserRole, authState.user?.role) {
-        effectiveUserRole == "PRODUCTION_HEAD" || 
-        authState.user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD
+    val isBusinessHead = remember(effectiveUserRole, authState.user?.role) {
+        effectiveUserRole == "BUSINESS_HEAD" || 
+        authState.user?.role == com.deeksha.avr.model.UserRole.BUSINESS_HEAD
     }
     
     // State for showing bottom sheet with all notifications
     var showAllNotificationsSheet by remember { mutableStateOf(false) }
     
     // For Production Head: Show DECLINED projects (check both DECLINED and REVIEW REJECTED status)
-    val declinedProjects = remember(projects, isProductionHead) {
-        if (isProductionHead) {
+    val declinedProjects = remember(projects, isBusinessHead) {
+        if (isBusinessHead) {
             val filtered = projects.filter { 
                 val status = it.status?.trim() ?: ""
                 val isDeclined = status.equals("DECLINED", ignoreCase = true) || 
@@ -169,8 +169,8 @@ fun ProjectNotificationListScreen(
     
     // Load projects, phase requests, and notifications for Production Head
     // Use both effectiveUserRole and authState.user?.role for robustness
-    LaunchedEffect(isProductionHead, currentUserId, authState.user) {
-        if (isProductionHead) {
+    LaunchedEffect(isBusinessHead, currentUserId, authState.user) {
+        if (isBusinessHead) {
             Log.d("ProjectNotificationListScreen", "🔄 Loading data for Production Head")
             // Force reload projects to ensure we have the latest data including declined projects
             // For Production Head, load all projects (pass null or empty to get all projects)
@@ -211,7 +211,7 @@ fun ProjectNotificationListScreen(
     
     // Ensure role is refreshed from authState if not set initially (handles login timing issues)
     LaunchedEffect(authState.user?.role, authState.user) {
-        if (authState.user?.role == com.deeksha.avr.model.UserRole.PRODUCTION_HEAD && isProductionHead) {
+        if (authState.user?.role == com.deeksha.avr.model.UserRole.BUSINESS_HEAD && isBusinessHead) {
             // Force reload data when role is confirmed
             projectViewModel.loadProjects(null)
             projectViewModel.loadAllPhaseRequests()
@@ -291,7 +291,7 @@ fun ProjectNotificationListScreen(
                 // Scrollable content
                 // For Production Head, ALWAYS show the three sections (Phase Requests, Declined Projects, Notifications)
                 // regardless of loading state, error, or empty data
-                if (isProductionHead) {
+                if (isBusinessHead) {
                         // Calculate latest notifications outside LazyColumn
                         val sortedNotifications = remember(notifications) {
                             notifications.sortedByDescending { it.createdAt.seconds }
@@ -631,7 +631,7 @@ fun ProjectNotificationListScreen(
                 }
                 
                 // Bottom buttons - View All and Close (only for Production Head)
-                if (isProductionHead) {
+                if (isBusinessHead) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

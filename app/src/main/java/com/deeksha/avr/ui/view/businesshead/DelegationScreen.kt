@@ -1,4 +1,4 @@
-package com.deeksha.avr.ui.view.productionhead
+package com.deeksha.avr.ui.view.businesshead
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,7 +42,7 @@ import com.deeksha.avr.model.UserRole
 import com.deeksha.avr.utils.FormatUtils
 import com.deeksha.avr.viewmodel.TemporaryApproverViewModel
 import com.deeksha.avr.viewmodel.AuthViewModel
-import com.deeksha.avr.viewmodel.ProductionHeadViewModel
+import com.deeksha.avr.viewmodel.BusinessHeadViewModel
 import com.deeksha.avr.repository.AuthRepository
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
@@ -58,7 +58,7 @@ fun DelegationScreen(
     onNavigateBack: () -> Unit,
     temporaryApproverViewModel: TemporaryApproverViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
-    productionHeadViewModel: ProductionHeadViewModel = hiltViewModel()
+    BusinessHeadViewModel: BusinessHeadViewModel = hiltViewModel()
 ) {
     val temporaryApprovers by temporaryApproverViewModel.temporaryApprovers.collectAsState()
     val isLoading by temporaryApproverViewModel.isLoading.collectAsState()
@@ -66,7 +66,7 @@ fun DelegationScreen(
     val authState by authViewModel.authState.collectAsState()
     
     // Project data for filtering
-    val editingProject by productionHeadViewModel.editingProject.collectAsState()
+    val editingProject by BusinessHeadViewModel.editingProject.collectAsState()
     
     // State for approver selection
     var showingApproverSelection by remember { mutableStateOf(false) }
@@ -98,7 +98,7 @@ fun DelegationScreen(
     // Load data when screen opens
     LaunchedEffect(projectId) {
         temporaryApproverViewModel.loadTemporaryApprovers(projectId)
-        productionHeadViewModel.loadProjectForEdit(projectId)
+        BusinessHeadViewModel.loadProjectForEdit(projectId)
     }
     
     // Reload temporary approvers when assignment completes
