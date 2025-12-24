@@ -181,6 +181,8 @@ fun NewProjectScreen(
     var selectedDraftIdState by remember { mutableStateOf<String?>(null) } // Start with null, will be set by LaunchedEffect
     // Track the last loaded draft ID to prevent reloading the same draft
     var lastLoadedDraftId by remember { mutableStateOf<String?>(null) }
+    // Flag to prevent draft reloading after successful project creation
+    var justSubmittedProject by remember { mutableStateOf(false) }
     
     // Update selectedDraftIdState when prop changes (from navigation) - this is critical for draft loading
     LaunchedEffect(selectedDraftId) {
@@ -676,6 +678,8 @@ fun NewProjectScreen(
     
     // Reconstruct approver and team members when they become available
     LaunchedEffect(selectedDraftIdState, availableApprovers, availableUsers) {
+        // Don't load if we just submitted a project
+        if (justSubmittedProject) return@LaunchedEffect
         selectedDraftIdState?.let { draftId ->
             val draft = draftManager.loadDraftById(draftId)
             if (draft != null) {
@@ -712,9 +716,17 @@ fun NewProjectScreen(
         // Only load autosave draft if no selected draft is being loaded and form is empty
         // Wait a bit to ensure selectedDraftId is processed first
         kotlinx.coroutines.delay(300) // Increased delay to ensure draft loading happens first
-        // Don't load autosave if we have a selected draft ID to load or if template is loaded
-        if (reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null && activeTemplate == null) {
-            android.util.Log.d("NewProjectScreen", "📥 Loading autosave draft (no selected draft ID)")
+        // Don't load autosave if we just submitted a project, have a selected draft ID to load, or if template is loaded
+        android.util.Log.d("NewProjectScreen", "📥 [INIT DRAFT] Checking conditions - justSubmittedProject: $justSubmittedProject, reviewData.projectName: '${reviewData.projectName}', isDraftLoaded: $isDraftLoaded, projectName: '$projectName'")
+        // Safeguard: If form is empty but reviewData exists, form was just cleared after submission - don't load draft
+        if (projectName.isEmpty() && reviewData.projectName.isNotEmpty()) {
+            android.util.Log.d("NewProjectScreen", "⏸️ [INIT DRAFT] Skipping - form empty but reviewData exists (form was just cleared)")
+            isDraftLoaded = true // Mark as loaded to prevent further attempts
+            return@LaunchedEffect
+        }
+        // Only load draft if form is empty (fresh form) and reviewData is also empty
+        if (!justSubmittedProject && reviewData.projectName.isEmpty() && !isDraftLoaded && selectedDraftIdState == null && selectedDraftId == null && activeTemplate == null && projectName.isEmpty()) {
+            android.util.Log.d("NewProjectScreen", "📥 [INIT DRAFT] Loading autosave draft (no selected draft ID)")
             val draft = draftManager.loadDraft()
             if (draft != null) {
                 android.util.Log.d("NewProjectScreen", "📥 Loading draft data")
@@ -781,7 +793,8 @@ fun NewProjectScreen(
     
     // Reconstruct approver and team members when available users/approvers are loaded
     LaunchedEffect(availableApprovers, availableUsers, isDraftLoaded) {
-        if (isDraftLoaded) {
+        // Don't load draft if we just submitted a project
+        if (!justSubmittedProject && isDraftLoaded) {
             val draft = draftManager.loadDraft()
             if (draft != null && reviewData.projectName.isEmpty()) {
                 // Reconstruct approver if not already set
@@ -808,6 +821,20 @@ fun NewProjectScreen(
     // Load data from reviewData when available (e.g., when returning from Review screen via Edit button)
     // This happens when user clicks "Edit" on Review screen and navigates back
     LaunchedEffect(reviewData.projectName) {
+        // Don't load reviewData if we just submitted a project (to prevent reloading after successful submission)
+        if (justSubmittedProject) {
+            android.util.Log.d("NewProjectScreen", "⏸️ [REVIEW DATA] Skipping load - just submitted project (flag: true)")
+            return@LaunchedEffect
+        }
+        
+        // Additional safeguard: Don't load if form is empty (indicating we just cleared it after submission)
+        // This prevents reloading even if justSubmittedProject flag timing is off
+        if (projectName.isEmpty() && reviewData.projectName.isNotEmpty()) {
+            android.util.Log.d("NewProjectScreen", "⏸️ [REVIEW DATA] Skipping load - form is empty but reviewData exists (likely just cleared after submission)")
+            android.util.Log.d("NewProjectScreen", "⏸️ [REVIEW DATA] projectName: '$projectName', reviewData.projectName: '${reviewData.projectName}'")
+            return@LaunchedEffect
+        }
+        
         // Create a unique key from reviewData to detect changes
         val reviewDataKey = if (reviewData.projectName.isNotEmpty()) {
             "${reviewData.projectName}_${reviewData.phases.size}_${reviewData.teamMembers.size}"
@@ -818,7 +845,8 @@ fun NewProjectScreen(
         // Load if we have reviewData and haven't loaded this specific data yet
         // Don't load if template is already loaded
         if (reviewData.projectName.isNotEmpty() && loadedReviewDataKey != reviewDataKey && activeTemplate == null) {
-            android.util.Log.d("NewProjectScreen", "Loading data from reviewData: ${reviewData.projectName}")
+            android.util.Log.d("NewProjectScreen", "📥 [REVIEW DATA] Loading data from reviewData: ${reviewData.projectName}")
+            android.util.Log.d("NewProjectScreen", "📥 [REVIEW DATA] justSubmittedProject: $justSubmittedProject, loadedReviewDataKey: $loadedReviewDataKey, reviewDataKey: $reviewDataKey")
             
             // Populate all form fields from reviewData
             projectName = reviewData.projectName
@@ -874,17 +902,106 @@ fun NewProjectScreen(
         }
     }
     
-    // Handle success
+    // Handle success - Clear form fields but keep reviewData intact
     LaunchedEffect(successMessage) {
         if (successMessage != null) {
-            // Clear review data after successful project creation
-            viewModel.setReviewData("", "", "", "", "", null, null, null, emptyList(), null, emptyList())
-            loadedReviewDataKey = null
-            // Clear draft data after successful project creation
+            android.util.Log.d("NewProjectScreen", "🔄 [SUCCESS HANDLER] Processing success message - clearing form fields only")
+            android.util.Log.d("NewProjectScreen", "🔄 [SUCCESS HANDLER] Current projectName: '$projectName', reviewData.projectName: '${reviewData.projectName}'")
+            
+            // Set flag IMMEDIATELY to prevent any LaunchedEffects from reloading data
+            justSubmittedProject = true
+            android.util.Log.d("NewProjectScreen", "✅ [SUCCESS HANDLER] justSubmittedProject flag set to true (preventing reload)")
+            
+            // Clear draft data (but keep reviewData intact as requested)
             draftManager.clearDraft()
-            android.util.Log.d("NewProjectScreen", "✅ Draft cleared after successful project creation")
-            onProjectCreated()
+            android.util.Log.d("NewProjectScreen", "✅ [SUCCESS HANDLER] Draft cleared")
+            
+            // Clear all form fields to reset form to initial state (FAST - no delays)
+            projectName = ""
+            description = ""
+            client = ""
+            location = ""
+            currency = "INR"
+            plannedStartDate = null
+            handoverDate = null
+            maintenanceDate = null
+            startDate = null
+            endDate = null
+            selectedApprover = null
+            selectedTeamMembers = emptyList()
+            
+            // Clear phases and add one empty phase
+            phases.clear()
+            phases.add(PhaseDraft())
+            
+            // Clear categories
+            projectCategories = emptyList()
+            
+            // Clear template selection
+            selectedTemplateInternal = null
+            isTemplateLoaded = false
+            templateDropdownExpanded = false
+            
+            // Reset expanded phases to first phase
+            expandedPhases = setOf(0)
+            
+            // Clear field errors
+            fieldError = null
+            fieldErrorPhaseIndex = null
+            
+            // Clear UI states
+            showApproverSearch = false
+            showTeamMemberSearch = false
+            approverSearchQuery = ""
+            teamMemberSearchQuery = ""
+            showPlannedStartDatePicker = false
+            showHandoverDatePicker = false
+            showMaintenanceDatePicker = false
+            showStartDatePicker = false
+            showEndDatePicker = false
+            showMaintenanceDateDropdown = false
+            selectedMaintenanceOption = null
+            handoverDateError = null
+            maintenanceDateError = null
+            
+            // Reset date picker states
+            plannedStartDatePickerState.selectedDateMillis = null
+            handoverDatePickerState.selectedDateMillis = null
+            maintenanceDatePickerState.selectedDateMillis = null
+            startDatePickerState.selectedDateMillis = null
+            endDatePickerState.selectedDateMillis = null
+            
+            // Reset draft loaded state - set to true to prevent autosave from reloading
+            isDraftLoaded = true
+            selectedDraftIdState = null
+            lastLoadedDraftId = null
+            
+            // Reset loadedReviewDataKey to prevent reviewData from reloading
+            loadedReviewDataKey = null
+            
+            android.util.Log.d("NewProjectScreen", "✅ [SUCCESS HANDLER] Form fields cleared - projectName: '$projectName', phases: ${phases.size}")
+            android.util.Log.d("NewProjectScreen", "✅ [SUCCESS HANDLER] reviewData.projectName (kept intact): '${reviewData.projectName}'")
+            
+            // Clear success message and navigate immediately (FAST)
             viewModel.clearSuccessMessage()
+            android.util.Log.d("NewProjectScreen", "✅ [SUCCESS HANDLER] Success message cleared, navigating back")
+            
+            // Navigate back immediately (no delay for speed)
+            onProjectCreated()
+            
+            // Reset the flag after navigation completes (longer delay to ensure recomposition doesn't reload)
+            kotlinx.coroutines.delay(3000) // Increased to 3 seconds to ensure all recompositions complete
+            justSubmittedProject = false
+            android.util.Log.d("NewProjectScreen", "✅ [SUCCESS HANDLER] justSubmittedProject flag reset - autosave can resume")
+        }
+    }
+    
+    // Reset justSubmittedProject flag when user starts entering data
+    LaunchedEffect(projectName, description, client, location) {
+        // If user starts typing in any field, reset the flag to allow autosave
+        if (justSubmittedProject && (projectName.isNotEmpty() || description.isNotEmpty() || client.isNotEmpty() || location.isNotEmpty())) {
+            justSubmittedProject = false
+            android.util.Log.d("NewProjectScreen", "✅ User started entering data - justSubmittedProject flag reset")
         }
     }
     
@@ -895,9 +1012,10 @@ fun NewProjectScreen(
         selectedApprover?.uid, selectedTeamMembers.map { it.uid },
         phases.size, projectCategories
     ) {
+        // Don't save if we just submitted a project (to prevent saving empty form)
         // Only save if draft has been loaded (to avoid saving empty initial state)
         // and if reviewData is empty (to avoid conflicts with edit flow)
-        if (isDraftLoaded && reviewData.projectName.isEmpty()) {
+        if (!justSubmittedProject && isDraftLoaded && reviewData.projectName.isEmpty()) {
             val draft = ProjectDraft(
                 projectName = projectName,
                 description = description,
@@ -920,7 +1038,8 @@ fun NewProjectScreen(
     
     // Autosave: Save draft whenever phases change (content, not just size)
     LaunchedEffect(phases) {
-        if (isDraftLoaded && reviewData.projectName.isEmpty()) {
+        // Don't save if we just submitted a project (to prevent saving empty form)
+        if (!justSubmittedProject && isDraftLoaded && reviewData.projectName.isEmpty()) {
             val draft = ProjectDraft(
                 projectName = projectName,
                 description = description,
