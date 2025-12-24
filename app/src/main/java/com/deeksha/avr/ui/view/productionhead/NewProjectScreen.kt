@@ -1308,8 +1308,24 @@ fun NewProjectScreen(
                             expanded = templateDropdownExpanded,
                             onExpandedChange = { templateDropdownExpanded = it }
                         ) {
+                            // Gradient background brush (blue to purple with 0.15 opacity)
+                            val gradientBrush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Blue.copy(alpha = 0.15f),
+                                    Color(0xFF9C27B0).copy(alpha = 0.15f) // Purple
+                                ),
+                                start = Offset(0f, 0f), // topLeading
+                                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY) // bottomTrailing
+                            )
+                            
                             Box(
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start =100.dp)
+                                    .background(
+                                        brush = gradientBrush,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
                             ) {
                                 OutlinedTextField(
                                     value = activeTemplate?.name ?: "",
@@ -1317,7 +1333,7 @@ fun NewProjectScreen(
                                     readOnly = true,
                                     placeholder = {
                                         Text(
-                                            "Select a template (optional)",
+                                            "Select a template",
                                             color = Color(0xFF8E8E93)
                                         )
                                     },
@@ -1357,12 +1373,12 @@ fun NewProjectScreen(
                                                     },
                                                     modifier = Modifier.size(24.dp)
                                                 ) {
-                                                    Icon(
+                                                    /*Icon(
                                                         Icons.Default.Close,
                                                         contentDescription = "Clear Template",
                                                         tint = Color(0xFF8E8E93),
                                                         modifier = Modifier.size(16.dp)
-                                                    )
+                                                    )*/
                                                 }
                                             }
                                             Icon(
@@ -1378,12 +1394,12 @@ fun NewProjectScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .menuAnchor()
-                                        .padding(start = 70.dp)
+                                        /*.padding(start = 70.dp)*/
                                         .clickable { templateDropdownExpanded = true },
                                     shape = RoundedCornerShape(8.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color.White,
-                                        unfocusedContainerColor = Color.White,
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
                                         focusedBorderColor = Color.Transparent,
                                         unfocusedBorderColor = Color.Transparent,
                                         focusedTextColor = if (activeTemplate != null) Color.Black else Color(0xFF8E8E93),
