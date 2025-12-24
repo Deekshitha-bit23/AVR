@@ -51,24 +51,75 @@ class BudgetValidationService @Inject constructor(
             
             var departmentBudget = 0.0
             
-            // If phaseId is provided, check budget in that specific phase
+            // If phaseId is provided, check budget in that specific phase from subcollection
             if (!phaseId.isNullOrEmpty()) {
-                val phases = projectRepository.getPhasesForProject(projectId)
-                val selectedPhase = phases.find { it.id == phaseId }
-                
-                if (selectedPhase != null) {
-                    // Get department budget from the phase's departments map
-                    departmentBudget = selectedPhase.departments[department] ?: 0.0
-                    android.util.Log.d("BudgetValidationService", "📊 Phase-based budget check: Phase=${selectedPhase.phaseName}, Department=$department, Budget=$departmentBudget")
-                } else {
-                    android.util.Log.w("BudgetValidationService", "⚠️ Phase not found: phaseId=$phaseId")
+                try {
+                    // Find customerId for this project
+                    val customerId = projectRepository.findCustomerIdForProject(projectId)
+                    if (customerId != null) {
+                        // Get departments from subcollection for this phase
+                        val departments = projectRepository.getDepartmentsForPhase(customerId, projectId, phaseId)
+                        
+                        // Find department by name (case-insensitive matching)
+                        val matchingDepartment = departments.find { 
+                            it.name.trim().equals(department.trim(), ignoreCase = true) 
+                        }
+                        
+                        if (matchingDepartment != null) {
+                            // Get budget from department's totalBudget (calculated from lineItems)
+                            departmentBudget = matchingDepartment.totalBudget
+                            android.util.Log.d("BudgetValidationService", "📊 Phase-based budget from subcollection: Phase=$phaseId, Department='${matchingDepartment.name}', Budget=₹$departmentBudget")
+                        } else {
+                            android.util.Log.w("BudgetValidationService", "⚠️ Department '$department' not found in phase $phaseId subcollection. Available departments: ${departments.map { it.name }}")
+                            
+                            // Try fallback to phase.departments map (for backward compatibility)
+                            val phases = projectRepository.getPhasesForProject(projectId)
+                            val selectedPhase = phases.find { it.id == phaseId }
+                            if (selectedPhase != null) {
+                                // Try exact match first
+                                departmentBudget = selectedPhase.departments[department] ?: 0.0
+                                
+                                // If not found, try case-insensitive match
+                                if (departmentBudget <= 0) {
+                                    selectedPhase.departments.forEach { (deptName, budget) ->
+                                        if (deptName.trim().equals(department.trim(), ignoreCase = true)) {
+                                            departmentBudget = budget
+                                            android.util.Log.d("BudgetValidationService", "📊 Found budget in phase.departments map (case-insensitive): $deptName = ₹$budget")
+                                        }
+                                    }
+                                }
+                                
+                                if (departmentBudget > 0) {
+                                    android.util.Log.d("BudgetValidationService", "📊 Phase-based budget from phase.departments map: Phase=${selectedPhase.phaseName}, Department=$department, Budget=₹$departmentBudget")
+                                }
+                            }
+                        }
+                    } else {
+                        android.util.Log.w("BudgetValidationService", "⚠️ Could not find customerId for project: $projectId")
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("BudgetValidationService", "❌ Error getting departments from subcollection: ${e.message}", e)
                 }
             }
             
             // Fallback to project-level department budgets if phase budget is 0 or phaseId not provided
             if (departmentBudget <= 0) {
+                // Try exact match first
                 departmentBudget = project.departmentBudgets?.get(department) ?: 0.0
-                android.util.Log.d("BudgetValidationService", "📊 Project-level budget check: Department=$department, Budget=$departmentBudget")
+                
+                // If not found, try case-insensitive match
+                if (departmentBudget <= 0 && project.departmentBudgets != null) {
+                    project.departmentBudgets.forEach { (deptName, budget) ->
+                        if (deptName.trim().equals(department.trim(), ignoreCase = true)) {
+                            departmentBudget = budget
+                            android.util.Log.d("BudgetValidationService", "📊 Found budget in project.departmentBudgets (case-insensitive): $deptName = ₹$budget")
+                        }
+                    }
+                }
+                
+                if (departmentBudget > 0) {
+                    android.util.Log.d("BudgetValidationService", "📊 Project-level budget check: Department=$department, Budget=₹$departmentBudget")
+                }
             }
             
             if (departmentBudget <= 0) {

@@ -91,6 +91,7 @@ class ExpenseRepository @Inject constructor(
             .collection("projects")
             .document(projectId)
             .collection("expenses")
+            .whereEqualTo("userId", userId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("ExpenseRepository", "❌ Error fetching expenses: ${error.message}")

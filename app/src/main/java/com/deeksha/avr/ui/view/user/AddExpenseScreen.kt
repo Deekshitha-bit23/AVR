@@ -427,7 +427,12 @@ fun AddExpenseScreen(
     
     // Real-time budget validation when amount, department, or phase changes
     LaunchedEffect(formData.amount, formData.department, formData.phaseId) {
-        if (formData.amount.isNotEmpty() && formData.department.isNotEmpty() && formData.phaseId.isNotEmpty()) {
+        // Skip validation if department name looks like a loading state or placeholder
+        val isDepartmentLoading = formData.department.contains("Checking", ignoreCase = true) || 
+                                  formData.department.contains("Loading", ignoreCase = true) ||
+                                  formData.department.contains("..", ignoreCase = false)
+        
+        if (formData.amount.isNotEmpty() && formData.department.isNotEmpty() && formData.phaseId.isNotEmpty() && !isDepartmentLoading) {
             val amount = formData.amount.toDoubleOrNull()
             if (amount != null && amount > 0) {
                 project.id?.let { expenseViewModel.validateBudget(it, formData.department, amount, formData.phaseId) }
